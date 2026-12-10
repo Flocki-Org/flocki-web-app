@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { inject, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -15,6 +16,9 @@ const route = useRoute()
 const router = useRouter()
 const group = ref<Record<string, any> | null>(null)
 const series = ref<EventSeries[]>([])
+const loadingSeries = ref(true)
+const seriesFailed = ref(false)
+let seriesSequence = 0
 const tab = ref<'members' | 'events'>('members')
 const isLoading = ref(true)
 const showError = ref(false)
@@ -58,9 +62,21 @@ const loadGroup = (id) => {
       showError.value = true
       isLoading.value = false
     })
-  eventsApi.seriesList({ groupId: Number(id) }).then((rows) => {
-    series.value = rows
-  })
+  void loadSeries(id)
+}
+
+const loadSeries = async (id: unknown) => {
+  const request = ++seriesSequence
+  loadingSeries.value = true
+  seriesFailed.value = false
+  try {
+    const rows = await eventsApi.seriesList({ groupId: Number(id) })
+    if (request === seriesSequence) series.value = rows
+  } catch {
+    if (request === seriesSequence) seriesFailed.value = true
+  } finally {
+    if (request === seriesSequence) loadingSeries.value = false
+  }
 }
 
 loadGroup(route.params.id)
@@ -252,7 +268,11 @@ const addEvent = () => {
               <p class="text-sm text-gray-500">Events linked to this group.</p>
               <Button @click="addEvent">Add event</Button>
             </div>
-            <p v-if="series.length === 0" class="app-panel-pad pb-6 text-sm text-gray-400">This group has no events yet.</p>
+            <LoadingIndicator v-if="loadingSeries" label="Loading group events…" />
+            <p v-else-if="seriesFailed" class="app-panel-pad pb-6 text-sm text-red-700" role="alert">
+              Couldn't load group events. <button type="button" class="app-link-btn" @click="loadSeries(route.params.id)">Try again</button>
+            </p>
+            <p v-else-if="series.length === 0" class="app-panel-pad pb-6 text-sm text-gray-400">This group has no events yet.</p>
             <ul v-else class="divide-y divide-gray-100">
               <li v-for="item in series" :key="item.id" class="px-4 py-3 sm:px-6">
                 <router-link v-if="item.nextDate" class="font-medium no-underline" :to="{ name: 'event-occurrence', params: { seriesId: item.id, date: item.nextDate } }">{{ item.title }}</router-link>

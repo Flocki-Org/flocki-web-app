@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { ref, reactive, inject, computed} from 'vue'
@@ -21,8 +22,9 @@ const router = useRouter()
 
 const isOpenAddPersonDialog = ref(false)
 const isCreatingPerson = ref(false)
-const isLoadingPeople = ref(false)
-const showPeopleLoadingError = ref(false)
+const isLoadingPeople = ref(true)
+const loadFailed = ref(false)
+let loadSequence = 0
 const initialFocusRef = ref(null)
 
 const page = ref(1)
@@ -56,7 +58,9 @@ const people = computed(() => {
 const compactDate = (value?: string | null) => (value ? dayjs(value).format("D MMM YYYY") : '')
 
 const loadPeople = (currentPage, itemsPerPage) => {
+  const request = ++loadSequence
   isLoadingPeople.value = true
+  loadFailed.value = false
     const params: Record<string, string | number> = {
       page: currentPage,
       page_size: itemsPerPage,
@@ -72,6 +76,7 @@ const loadPeople = (currentPage, itemsPerPage) => {
       params,
     })
     .then(response => {
+      if (request !== loadSequence) return
       const personRepo = useRepo(Person);
 
       personRepo.flush();
@@ -81,11 +86,15 @@ const loadPeople = (currentPage, itemsPerPage) => {
       page.value = response.data.page;
       total.value = response.data.total;
       totalPages.value = Math.ceil( total.value/ response.data.size);
-      isLoadingPeople.value = false
     })
-    .catch((err) => {
-      showPeopleLoadingError.value = true
-      isLoadingPeople.value = false
+    .catch(() => {
+      if (request !== loadSequence) return
+      loadFailed.value = true
+      if (request !== loadSequence) return
+      loadFailed.value = true
+    })
+    .finally(() => {
+      if (request === loadSequence) isLoadingPeople.value = false
     })
 }
 
@@ -215,7 +224,6 @@ const createPerson = () => {
 </script>
 
 <template>  
-  <Toaster message="Couldn't retrieve people. Please try again later." type="error" :show="showPeopleLoadingError" @close="showPeopleLoadingError = false"></Toaster>
   <Toaster :message="actionError" type="error" :show="Boolean(actionError)" @close="actionError = ''"></Toaster>
   <Toaster :message="actionNotice" type="success" :show="Boolean(actionNotice)" @close="actionNotice = ''"></Toaster>
   <div class="app-page" id="people-list">
@@ -227,7 +235,11 @@ const createPerson = () => {
         </svg>Add person
       </Button>
     </div>
-    <div class="app-page-section" v-if="!isLoadingPeople && people.length === 0 && !searchTerm.trim() && !statusFilter">
+    <LoadingIndicator v-if="isLoadingPeople" class="app-page-section" label="Loading people…" />
+    <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
+      Couldn't retrieve people. <button type="button" class="app-link-btn" @click="loadPeople(page, perPage)">Try again</button>
+    </div>
+    <div class="app-page-section" v-if="!isLoadingPeople && !loadFailed && people.length === 0 && !searchTerm.trim() && !statusFilter">
       <div class="app-empty-state">
         <img class="h-24 w-auto opacity-80" src="@/assets/no-list-found.svg" alt="">
         <div>
@@ -236,7 +248,7 @@ const createPerson = () => {
         </div>
       </div>
     </div>
-    <div class="app-page-section" v-if="!isLoadingPeople && (people.length > 0 || searchTerm.trim() || statusFilter)">
+    <div class="app-page-section" v-if="!isLoadingPeople && !loadFailed && (people.length > 0 || searchTerm.trim() || statusFilter)">
       <div class="app-panel">
         <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:px-6">
           <div class="flex grow flex-wrap gap-1.5">

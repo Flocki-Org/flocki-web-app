@@ -1,20 +1,28 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import dayjs from 'dayjs'
 import { ref } from 'vue'
 import { eventsApi, type SongUsage } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
-import Toaster from '@/components/Widgets/Toaster.vue'
 
 const start = ref(dayjs().startOf('year').format('YYYY-MM-DD'))
 const end = ref(dayjs().format('YYYY-MM-DD'))
 const rows = ref<SongUsage[]>([])
-const error = ref('')
+const loadError = ref('')
+const loading = ref(true)
+let loadSequence = 0
 
 const load = async () => {
+  const request = ++loadSequence
+  loading.value = true
+  loadError.value = ''
   try {
-    rows.value = await eventsApi.songUsage(start.value, end.value)
+    const result = await eventsApi.songUsage(start.value, end.value)
+    if (request === loadSequence) rows.value = result
   } catch {
-    error.value = "Couldn't build the report."
+    if (request === loadSequence) loadError.value = "Couldn't build the report."
+  } finally {
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -32,7 +40,6 @@ const download = async () => {
 </script>
 
 <template>
-  <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <div class="app-page">
     <div class="app-page-header">
       <router-link class="inline-flex text-gray-600 no-underline" :to="{ name: 'songs' }" aria-label="Back to songs">
@@ -48,7 +55,11 @@ const download = async () => {
         <Button type="submit">Update</Button>
       </form>
       <p class="text-sm text-gray-500">Counts songs on saved plans. Cancelled dates are left out.</p>
-      <div class="app-panel">
+      <LoadingIndicator v-if="loading" label="Loading report…" />
+      <div v-else-if="loadError" class="app-empty-state" role="alert">
+        {{ loadError }} <button type="button" class="app-link-btn" @click="load">Try again</button>
+      </div>
+      <div v-else class="app-panel">
         <table class="app-data-table">
           <thead>
             <tr>

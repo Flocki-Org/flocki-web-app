@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
@@ -520,7 +521,7 @@ const printPlan = () => window.print()
         Template name
         <input v-model="templateName" :disabled="saving" maxlength="120" class="app-field mt-2 max-w-lg" placeholder="e.g. Communion service" />
       </label>
-      <p v-if="loading" class="app-empty-state" role="status">Loading the order of service…</p>
+      <LoadingIndicator v-if="loading" label="Loading the order of service…" />
       <p v-else-if="loadFailed" class="app-empty-state"><button type="button" class="app-link-btn" @click="load">Try loading again</button></p>
       <fieldset v-else :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
@@ -558,7 +559,7 @@ const printPlan = () => window.print()
           <button type="button" class="app-link-btn" @click="closeTemplatePanel">Close</button>
         </div>
         <p v-if="templateError" class="mt-3 text-sm text-red-700" role="alert">{{ templateError }}</p>
-        <p v-if="templateBusy && templatePanel === 'pick'" class="mt-3 text-sm text-slate-500" role="status">Loading templates…</p>
+        <LoadingIndicator v-if="templateBusy && templatePanel === 'pick'" label="Loading templates…" />
         <template v-if="templatePanel === 'pick'">
           <div v-if="templateChoices.length" class="mt-3 grid gap-4 md:grid-cols-[minmax(0,1fr)_2fr]">
             <div class="grid content-start gap-2">

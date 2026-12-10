@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosError } from 'axios'
 import dayjs from 'dayjs'
 import { computed, ref, watch } from 'vue'
@@ -28,6 +29,9 @@ const router = useRouter()
 const occurrence = ref<Occurrence | null>(null)
 const series = ref<EventSeries | null>(null)
 const error = ref('')
+const loading = ref(true)
+const loadFailed = ref(false)
+let loadSequence = 0
 const notice = ref('')
 const editing = ref<'date' | 'series' | null>(null)
 const scope = ref<EditScope>('all')
@@ -45,16 +49,21 @@ const seriesId = computed(() => Number(route.params.seriesId))
 const originalDate = computed(() => String(route.params.date))
 
 const load = async () => {
-  error.value = ''
+  const request = ++loadSequence
+  loading.value = true
+  loadFailed.value = false
   try {
     const [loadedOccurrence, loadedSeries] = await Promise.all([
       eventsApi.occurrence(seriesId.value, originalDate.value),
       eventsApi.series(seriesId.value),
     ])
+    if (request !== loadSequence) return
     occurrence.value = loadedOccurrence
     series.value = loadedSeries
   } catch {
-    error.value = "Couldn't open this event."
+    if (request === loadSequence) loadFailed.value = true
+  } finally {
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -227,7 +236,11 @@ function messageOf(err: unknown) {
 <template>
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <Toaster :message="notice" type="success" :show="Boolean(notice)" :timeout="2500" @close="notice = ''" />
-  <div class="app-page" v-if="occurrence && series">
+  <LoadingIndicator v-if="loading" class="app-page-section" label="Loading event…" />
+  <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
+    Couldn't open this event. <button type="button" class="app-link-btn" @click="load">Try again</button>
+  </div>
+  <div class="app-page" v-else-if="occurrence && series">
     <div class="app-page-header">
       <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="{ name: 'events' }" aria-label="Back to events">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>

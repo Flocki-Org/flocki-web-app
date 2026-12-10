@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import { ref } from 'vue'
 import { eventsApi, type EventType } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
@@ -6,6 +7,9 @@ import Toaster from '@/components/Widgets/Toaster.vue'
 
 const types = ref<EventType[]>([])
 const error = ref('')
+const loading = ref(true)
+const loadFailed = ref(false)
+let loadSequence = 0
 const notice = ref('')
 const draft = ref({
   name: '',
@@ -16,12 +20,20 @@ const draft = ref({
 })
 
 const load = async () => {
-  types.value = await eventsApi.types(true)
+  const request = ++loadSequence
+  loading.value = true
+  loadFailed.value = false
+  try {
+    const result = await eventsApi.types(true)
+    if (request === loadSequence) types.value = result
+  } catch {
+    if (request === loadSequence) loadFailed.value = true
+  } finally {
+    if (request === loadSequence) loading.value = false
+  }
 }
 
-load().catch(() => {
-  error.value = "Couldn't load event types."
-})
+void load()
 
 const addType = async () => {
   if (!draft.value.name.trim()) return
@@ -84,7 +96,11 @@ function detail(err: unknown) {
         <div class="md:col-span-6"><Button type="submit">Add type</Button></div>
       </form>
 
-      <div class="app-panel">
+      <LoadingIndicator v-if="loading" label="Loading event types…" />
+      <div v-else-if="loadFailed" class="app-empty-state" role="alert">
+        Couldn't load event types. <button type="button" class="app-link-btn" @click="load">Try again</button>
+      </div>
+      <div v-else class="app-panel">
         <div class="app-table-wrap">
           <table class="app-data-table min-w-[48rem]">
             <thead>

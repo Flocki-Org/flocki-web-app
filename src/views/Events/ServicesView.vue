@@ -1,19 +1,27 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import dayjs from 'dayjs'
 import { ref } from 'vue'
 import { eventsApi, type Occurrence } from '@/api/events'
-import Toaster from '@/components/Widgets/Toaster.vue'
 import { planRoute, timeRange, typeColour } from '@/utils/events'
 
 const services = ref<Occurrence[]>([])
 const days = ref(28)
-const error = ref('')
+const loadError = ref('')
+const loading = ref(true)
+let loadSequence = 0
 
 const load = async () => {
+  const request = ++loadSequence
+  loading.value = true
+  loadError.value = ''
   try {
-    services.value = await eventsApi.upcomingServices(days.value)
+    const result = await eventsApi.upcomingServices(days.value)
+    if (request === loadSequence) services.value = result
   } catch {
-    error.value = "Couldn't load services."
+    if (request === loadSequence) loadError.value = "Couldn't load services."
+  } finally {
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -27,7 +35,6 @@ const statusLabel: Record<string, string> = {
 </script>
 
 <template>
-  <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <div class="app-page">
     <div class="app-page-header">
       <h1 class="grow">Services</h1>
@@ -41,7 +48,11 @@ const statusLabel: Record<string, string> = {
       </select>
     </div>
     <div class="app-page-section">
-      <div v-if="services.length === 0" class="app-empty-state">
+      <LoadingIndicator v-if="loading" label="Loading services…" />
+      <div v-else-if="loadError" class="app-empty-state" role="alert">
+        {{ loadError }} <button type="button" class="app-link-btn" @click="load">Try again</button>
+      </div>
+      <div v-else-if="services.length === 0" class="app-empty-state">
         <p>No services with an order of service in this range.</p>
       </div>
       <div v-else class="app-panel">

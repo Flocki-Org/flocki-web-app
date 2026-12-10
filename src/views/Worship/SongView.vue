@@ -7,7 +7,9 @@ import { eventsApi, type SongUsageDetail } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import SongSheetsPanel from '@/components/worship/SongSheetsPanel.vue'
+import { updateCachedSong, type LibrarySong } from './songLibraryCache'
 
 const axios = inject<AxiosInstance>('axios')!
 const route = useRoute()
@@ -15,6 +17,7 @@ const song = ref<Record<string, any> | null>(null)
 const usage = ref<SongUsageDetail | null>(null)
 const error = ref('')
 const editing = ref(false)
+const loading = ref(true)
 const saving = ref(false)
 const draft = ref({
   name: '',
@@ -30,6 +33,7 @@ const draft = ref({
 watch(() => route.params.id, async (id, _, onCleanup) => {
   let cancelled = false
   onCleanup(() => { cancelled = true })
+  loading.value = true
   song.value = null
   usage.value = null
   error.value = ''
@@ -42,6 +46,8 @@ watch(() => route.params.id, async (id, _, onCleanup) => {
     }
   } catch {
     if (!cancelled) error.value = "Couldn't load this song."
+  } finally {
+    if (!cancelled) loading.value = false
   }
 }, { immediate: true })
 
@@ -67,7 +73,7 @@ const saveSong = async () => {
   }
   saving.value = true
   try {
-    const response = await axios.put(`/song/${song.value.id}`, {
+    const response = await axios.put<LibrarySong>(`/song/${song.value.id}`, {
       name: draft.value.name.trim(),
       secondaryName: draft.value.secondaryName.trim() || null,
       code: draft.value.code.trim() || null,
@@ -78,6 +84,7 @@ const saveSong = async () => {
       videoLink: draft.value.videoLink.trim() || null,
     })
     song.value = response.data
+    updateCachedSong(response.data)
     editing.value = false
   } catch (err) {
     const detail = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail
@@ -90,9 +97,13 @@ const saveSong = async () => {
 
 <template>
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
-  <div class="app-page" v-if="song && usage">
+  <LoadingIndicator v-if="loading" class="app-page" label="Loading song…" />
+  <div v-else-if="!song || !usage" class="app-page app-empty-state">
+    <p>Couldn't load this song.</p><router-link :to="{ name: 'songs', query: route.query }">Back to songs</router-link>
+  </div>
+  <div v-else class="app-page">
     <div class="app-page-header">
-      <router-link class="inline-flex text-gray-600 no-underline" :to="{ name: 'songs' }" aria-label="Back to songs">
+      <router-link class="inline-flex text-gray-600 no-underline" :to="{ name: 'songs', query: route.query }" aria-label="Back to songs">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>
       </router-link>
       <div class="grow">

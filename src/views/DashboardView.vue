@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { computed, inject, ref } from 'vue'
@@ -30,6 +31,8 @@ interface Summary {
 
 const axios = inject<AxiosInstance>('axios')!
 const error = ref('')
+const loading = ref(true)
+const loadFailed = ref(false)
 const editing = ref(false)
 const saving = ref(false)
 const customised = ref(false)
@@ -47,6 +50,8 @@ const labelFor = (id: string) => catalogue.value.find((entry) => entry.id === id
 const visibleWidgets = computed(() => widgets.value.filter((widget) => editing.value || widget.visible))
 
 const load = async () => {
+  loading.value = true
+  loadFailed.value = false
   try {
     const layout = await axios.get('/dashboard/layout')
     widgets.value = layout.data.widgets
@@ -70,7 +75,9 @@ const load = async () => {
     recentPeople.value = recentResponse.data.items ?? []
     topSongs.value = songs
   } catch {
-    error.value = "Couldn't load the dashboard."
+    loadFailed.value = true
+  } finally {
+    loading.value = false
   }
 }
 
@@ -120,15 +127,19 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
         <h1>Dashboard</h1>
         <p class="mt-1 text-sm text-gray-500">{{ customised ? 'Your layout' : 'Default layout' }}. Each staff member keeps their own.</p>
       </div>
-      <Button v-if="!editing" stealth @click="editing = true">Arrange</Button>
-      <template v-else>
+      <Button v-if="!loading && !loadFailed && !editing" stealth @click="editing = true">Arrange</Button>
+      <template v-else-if="editing">
         <Button stealth @click="resetLayout">Reset</Button>
         <Button stealth @click="editing = false">Done</Button>
         <Button :show-loader="saving" @click="saveLayout">Save layout</Button>
       </template>
     </div>
 
-    <div class="app-page-section grid gap-4 pb-10 lg:grid-cols-2">
+    <LoadingIndicator v-if="loading" class="app-page-section" label="Loading dashboard…" />
+    <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
+      Couldn't load the dashboard. <button type="button" class="app-link-btn" @click="load">Try again</button>
+    </div>
+    <div v-else class="app-page-section grid gap-4 pb-10 lg:grid-cols-2">
       <section v-for="(widget, index) in visibleWidgets" :key="widget.id" class="app-panel" :class="{ 'opacity-50': editing && !widget.visible }">
         <header class="flex items-center gap-2 border-b border-gray-100 px-4 py-3">
           <h2 class="grow text-base">{{ labelFor(widget.id) }}</h2>

@@ -1,3 +1,4 @@
+import { clearLibrarySnapshot, takeLibraryScroll } from '@/views/Worship/songLibraryCache'
 import { axios } from '@/axios'
 import {
   createRouter,
@@ -163,7 +164,12 @@ const router = createRouter({
       ],
     },
   ],
-  scrollBehavior(to) {
+  scrollBehavior(to, from, savedPosition) {
+    if (to.name === 'songs' && from.name === 'song') {
+      return takeLibraryScroll() ?? savedPosition ?? { top: 0 }
+    }
+    if (to.name === 'songs' && from.name === 'songs') return false
+    if (savedPosition) return savedPosition
     if (to.hash) {
       return { el: to.hash }
     }
@@ -190,7 +196,18 @@ function checkIfChurchExists(
     })
 }
 
+const isSongLibraryRoute = (name: unknown) => name === 'songs' || name === 'song'
+
+router.afterEach((to, _from, failure) => {
+  if (!failure && !isSongLibraryRoute(to.name)) clearLibrarySnapshot()
+})
+
 router.beforeEach((to, from, next) => {
+  // The church was resolved on entry; avoid blocking drill-down and Back on a network round trip.
+  if (isSongLibraryRoute(to.name) && isSongLibraryRoute(from.name)) {
+    next()
+    return
+  }
   axios
     .get('/church')
     .then((response) => {
