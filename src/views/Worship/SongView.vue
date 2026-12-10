@@ -9,6 +9,7 @@ import Dialog from '@/components/Widgets/Dialog.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import SongSheetsPanel from '@/components/worship/SongSheetsPanel.vue'
+import SongClassificationPanel from '@/components/worship/SongClassificationPanel.vue'
 import { updateCachedSong, type LibrarySong } from './songLibraryCache'
 
 const axios = inject<AxiosInstance>('axios')!
@@ -50,6 +51,11 @@ watch(() => route.params.id, async (id, _, onCleanup) => {
     if (!cancelled) loading.value = false
   }
 }, { immediate: true })
+
+const saveClassification = (updated: LibrarySong) => {
+  updateCachedSong(updated, true)
+  if (song.value?.id === updated.id) song.value = { ...song.value, ...updated }
+}
 
 const openEdit = () => {
   if (!song.value) return
@@ -135,6 +141,7 @@ const saveSong = async () => {
           <div v-if="song.authors?.length"><dt class="text-gray-500">Authors</dt><dd>{{ song.authors.map((author) => author.name).join(', ') }}</dd></div>
         </dl>
       </div>
+      <SongClassificationPanel :key="song.id" :song-id="song.id" :classification="song" @saved="saveClassification" />
       <div class="app-panel lg:col-span-3">
         <h2 class="app-panel-pad py-4">Where it has been planned</h2>
         <p v-if="usage.history.length === 0" class="px-5 pb-5 text-sm text-gray-500">This song is not on a saved plan yet.</p>
