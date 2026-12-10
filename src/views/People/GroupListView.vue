@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { inject, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -13,7 +14,9 @@ const axios = inject<AxiosInstance>('axios')
 const router = useRouter()
 
 const groups = ref<Record<string, any>[]>([])
-const isLoading = ref(false)
+const isLoading = ref(true)
+const loadFailed = ref(false)
+let loadSequence = 0
 const showError = ref(false)
 const page = ref(1)
 const perPage = ref(10)
@@ -26,18 +29,23 @@ const draft = reactive({
 })
 
 const loadGroups = (currentPage, itemsPerPage) => {
+  const request = ++loadSequence
   isLoading.value = true
+  loadFailed.value = false
   axios
     .get('/groups', { params: { page: currentPage, page_size: itemsPerPage } })
     .then((response) => {
+      if (request !== loadSequence) return
       groups.value = response.data.items
       page.value = response.data.page
       totalPages.value = Math.ceil(response.data.total / response.data.size)
-      isLoading.value = false
     })
     .catch(() => {
-      showError.value = true
-      isLoading.value = false
+      if (request !== loadSequence) return
+      loadFailed.value = true
+    })
+    .finally(() => {
+      if (request === loadSequence) isLoading.value = false
     })
 }
 
@@ -70,7 +78,11 @@ const createGroup = () => {
       <h1 class="grow min-w-0">Groups</h1>
       <Button @click="isOpen = true">Add group</Button>
     </div>
-    <div class="app-page-section" v-if="!isLoading && groups.length === 0">
+    <LoadingIndicator v-if="isLoading" class="app-page-section" label="Loading groups…" />
+    <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
+      Couldn't retrieve groups. <button type="button" class="app-link-btn" @click="loadGroups(page, perPage)">Try again</button>
+    </div>
+    <div class="app-page-section" v-if="!isLoading && !loadFailed && groups.length === 0">
       <div class="app-empty-state">
         <div>
           <p class="font-medium text-gray-800">No groups yet</p>
@@ -78,7 +90,7 @@ const createGroup = () => {
         </div>
       </div>
     </div>
-    <div class="app-page-section" v-if="groups.length > 0">
+    <div class="app-page-section" v-if="!loadFailed && groups.length > 0">
       <div class="app-panel">
         <div class="app-table-wrap">
           <table class="app-data-table min-w-[40rem]">

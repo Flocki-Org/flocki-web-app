@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import dayjs from 'dayjs'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -20,7 +21,8 @@ const selectedTypeIds = ref<number[]>([])
 const groupId = ref<number | ''>('')
 const groups = ref<{ id: number; name: string }[]>([])
 const occurrences = ref<Occurrence[]>([])
-const loading = ref(false)
+const loading = ref(true)
+const loadFailed = ref(false)
 const error = ref('')
 const showCreate = ref(false)
 const creating = ref(false)
@@ -50,20 +52,23 @@ const agendaDays = computed(() =>
 
 const onDate = (date: string) => byDate.value.get(date) ?? []
 
+let loadSequence = 0
 const load = async () => {
+  const request = ++loadSequence
   loading.value = true
-  error.value = ''
+  loadFailed.value = false
   try {
-    occurrences.value = await eventsApi.occurrences({
+    const result = await eventsApi.occurrences({
       start: isoDate(range.value.start),
       end: isoDate(range.value.end),
       typeIds: selectedTypeIds.value,
       groupId: groupId.value || null,
     })
+    if (request === loadSequence) occurrences.value = result
   } catch {
-    error.value = "Couldn't load the calendar."
+    if (request === loadSequence) loadFailed.value = true
   } finally {
-    loading.value = false
+    if (request === loadSequence) loading.value = false
   }
 }
 
@@ -171,7 +176,11 @@ function messageOf(err: unknown) {
         </button>
       </div>
 
-      <p v-if="loading" class="text-sm text-gray-500">Loading events…</p>
+      <LoadingIndicator v-if="loading" label="Loading events…" />
+
+      <div v-else-if="loadFailed" class="app-empty-state" role="alert">
+        Couldn't load the calendar. <button type="button" class="app-link-btn" @click="load">Try again</button>
+      </div>
 
       <div v-else-if="mode === 'month'" class="app-panel overflow-hidden">
         <div class="grid grid-cols-7 border-b border-gray-200 bg-gray-50 text-center text-xs font-medium uppercase tracking-wide text-gray-500">

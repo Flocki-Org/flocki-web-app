@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import {ref, reactive, inject, computed} from 'vue'
 
@@ -28,8 +29,9 @@ const router = useRouter()
 
 const isOpenAddHouseholdDialog = ref(false)
 const isCreatingHousehold = ref(false)
-const isLoadingHousehold = ref(false)
-const showHouseholdLoadingError = ref(false)
+const isLoadingHousehold = ref(true)
+const loadFailed = ref(false)
+let loadSequence = 0
 const initialFocusRef = ref(null)
 const createHouseholdSuccess = ref(false)
 const createHouseholdFailed = ref(false)
@@ -58,7 +60,9 @@ const toggleAddHouseholdDialog = (val: boolean) => {
 }
 
 const loadHouseholds = (currentPage, itemsPerPage) => {
+  const request = ++loadSequence
   isLoadingHousehold.value = true
+  loadFailed.value = false
   axios
     .get('/households',{
             params: {
@@ -68,6 +72,7 @@ const loadHouseholds = (currentPage, itemsPerPage) => {
         }
     )
     .then(response => {
+      if (request !== loadSequence) return
       const householdRepo = useRepo(Household);
       householdRepo.flush();
       householdRepo.save(response.data.items)
@@ -75,10 +80,15 @@ const loadHouseholds = (currentPage, itemsPerPage) => {
       total.value = response.data.total;
       totalPages.value = Math.ceil( total.value/ response.data.size);
       console.log('totalPages: ', totalPages.value, 'total: ', total.value, 'page: ', page.value, 'perPage: ', perPage.value);
-      isLoadingHousehold.value = false
     })
-    .catch((err) => {
-      showHouseholdLoadingError.value = true
+    .catch(() => {
+      if (request !== loadSequence) return
+      loadFailed.value = true
+      if (request !== loadSequence) return
+      loadFailed.value = true
+    })
+    .finally(() => {
+      if (request === loadSequence) isLoadingHousehold.value = false
     })
 }
 
@@ -161,7 +171,6 @@ const redirectToPersonPage = (member) =>  {
 </script>
 
 <template>
-  <Toaster message="Couldn't retrieve people. Please try again later." type="error" :show="showHouseholdLoadingError" @close="showHouseholdLoadingError = false"></Toaster>
   <Toaster message="New household added" type="success" :show="createHouseholdSuccess" @close="createHouseholdSuccess = false" :timeout="3000"></Toaster>
   <Toaster message="Failed New household added" type="error" :show="createHouseholdFailed" @close="createHouseholdFailed = false" ></Toaster>
 
@@ -174,7 +183,11 @@ const redirectToPersonPage = (member) =>  {
         </svg>Add Household
       </Button>
     </div>
-    <div class="app-page-section" v-if="!isLoadingHousehold && households.length === 0">
+    <LoadingIndicator v-if="isLoadingHousehold" class="app-page-section" label="Loading households…" />
+    <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
+      Couldn't retrieve households. <button type="button" class="app-link-btn" @click="loadHouseholds(page, perPage)">Try again</button>
+    </div>
+    <div class="app-page-section" v-if="!isLoadingHousehold && !loadFailed && households.length === 0">
       <div class="app-empty-state">
         <img class="h-24 w-auto opacity-80" src="@/assets/no-list-found.svg" alt="">
         <div>
@@ -183,7 +196,7 @@ const redirectToPersonPage = (member) =>  {
         </div>
       </div>
     </div>
-    <div class="app-page-section" v-if="!isLoadingHousehold && households.length > 0">
+    <div class="app-page-section" v-if="!isLoadingHousehold && !loadFailed && households.length > 0">
       <div class="app-panel">
         <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:px-6">
           <div class="flex grow flex-wrap gap-1.5">

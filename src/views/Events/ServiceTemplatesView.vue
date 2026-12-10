@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import { ref } from 'vue'
 import { namedTemplatesApi, type NamedTemplateSummary } from '@/api/events'
 
@@ -49,7 +50,7 @@ void load()
         {{ error }}
         <button type="button" class="app-link-btn ml-2" @click="load">Try again</button>
       </div>
-      <p v-if="pending" role="status" class="app-empty-state">Loading templates…</p>
+      <LoadingIndicator v-if="pending" label="Loading templates…" />
       <p v-else-if="!error && templates.length === 0" class="app-empty-state">No templates available.</p>
       <ul v-if="!pending && templates.length" class="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
         <li v-for="template in templates" :key="template.id" class="flex flex-wrap items-center justify-between gap-3 p-4">

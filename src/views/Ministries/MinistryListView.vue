@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { inject, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -13,7 +14,9 @@ const axios = inject<AxiosInstance>('axios')!
 const router = useRouter()
 
 const ministries = ref<Record<string, any>[]>([])
-const isLoading = ref(false)
+const isLoading = ref(true)
+const loadFailed = ref(false)
+let loadSequence = 0
 const showError = ref(false)
 const errorMessage = ref("Couldn't load ministries. Please try again.")
 const creating = ref(false)
@@ -31,17 +34,22 @@ const messageOf = (err: unknown, fallback: string) => {
 }
 
 const loadMinistries = () => {
+  const request = ++loadSequence
   isLoading.value = true
+  loadFailed.value = false
   axios
     .get('/departments')
     .then((response) => {
+      if (request !== loadSequence) return
       ministries.value = response.data || []
-      isLoading.value = false
     })
     .catch(() => {
+      if (request !== loadSequence) return
+      loadFailed.value = true
       errorMessage.value = "Couldn't load ministries. Please try again."
-      showError.value = true
-      isLoading.value = false
+    })
+    .finally(() => {
+      if (request === loadSequence) isLoading.value = false
     })
 }
 
@@ -104,7 +112,11 @@ const createMinistry = async () => {
       <Button @click="openCreate">Add ministry</Button>
     </div>
 
-    <div class="app-page-section" v-if="!isLoading && ministries.length === 0">
+    <LoadingIndicator v-if="isLoading" class="app-page-section" label="Loading ministries…" />
+    <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
+      Couldn't retrieve ministries. <button type="button" class="app-link-btn" @click="loadMinistries()">Try again</button>
+    </div>
+    <div class="app-page-section" v-if="!isLoading && !loadFailed && ministries.length === 0">
       <div class="app-empty-state">
         <div>
           <p class="font-medium text-gray-800">No ministries yet</p>
@@ -113,7 +125,7 @@ const createMinistry = async () => {
       </div>
     </div>
 
-    <div class="app-page-section" v-if="ministries.length > 0">
+    <div class="app-page-section" v-if="!loadFailed && ministries.length > 0">
       <div class="app-panel">
         <div class="app-table-wrap">
           <table class="app-data-table min-w-[40rem]">

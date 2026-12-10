@@ -1,35 +1,45 @@
 <script setup lang="ts">
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
-import { inject, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
 import Paginator from '@/components/Paginator.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
+import { getLibrarySnapshot, saveLibraryScroll, setLibrarySnapshot, settleLibraryUsage, updateCachedSong, type LibrarySong, type LibraryUsage } from './songLibraryCache'
 
-interface Song {
-  id: number
-  name: string
-  code?: string | null
-  songKey?: string | null
-  ccliNumber?: string | null
-  secondaryName?: string | null
-}
+const columns = [
+  { key: 'code', label: 'Code' },
+  { key: 'name', label: 'Song' },
+  { key: 'song_key', label: 'Key' },
+  { key: 'ccli_number', label: 'CCLI' },
+  { key: 'last_used', label: 'Last planned' },
+  { key: 'services_last_3_months', label: 'Services in the last 3 months' },
+  { key: 'next_scheduled', label: 'Next scheduled' },
+] as const
+type SortKey = typeof columns[number]['key']
+type Direction = 'asc' | 'desc'
 
 const axios = inject<AxiosInstance>('axios')!
 const router = useRouter()
-const songs = ref<Song[]>([])
-interface SongUsage {
-  songId: number
-  lastUsed: string | null
-  nextScheduled?: string | null
-  timesUsedLast3Months: number
-}
-const songUsage = ref<Partial<Record<number, SongUsage>>>({})
+const route = useRoute()
+const songs = ref<LibrarySong[]>([])
+const songUsage = ref<Partial<Record<number, LibraryUsage>>>({})
+const loading = ref(true)
+const refreshing = ref(false)
 const loadingUsage = ref(false)
+const loadError = ref(false)
 let loadSequence = 0
-const search = ref('')
+const queryText = computed(() => typeof route.query.q === 'string' ? route.query.q : '')
+const search = ref(queryText.value)
+const requestedPage = computed(() => {
+  const number = Number(route.query.page)
+  return Number.isSafeInteger(number) && number > 0 ? number : 1
+})
+const sortKey = computed<SortKey>(() => columns.find(col => col.key === route.query.sort)?.key ?? 'code')
+const direction = computed<Direction>(() => route.query.direction === 'desc' ? 'desc' : 'asc')
 const page = ref(1)
 const totalPages = ref(1)
 const error = ref('')
@@ -37,40 +47,109 @@ const showAdd = ref(false)
 const saving = ref(false)
 const draft = ref({ name: '', songKey: '', ccliNumber: '', secondaryName: '' })
 
-const load = async (currentPage = 1) => {
+function listQuery(currentPage = 1, q = queryText.value, sort = sortKey.value, dir = direction.value) {
+  return { q: q || undefined, page: currentPage > 1 ? String(currentPage) : undefined, sort: sort === 'code' ? undefined : sort, direction: dir === 'asc' ? undefined : dir }
+}
+
+function showPage(currentPage: number, q?: string, sort?: SortKey, dir?: Direction) {
+  return router.replace({ name: 'songs', query: listQuery(currentPage, q, sort, dir) })
+}
+
+function sortBy(key: SortKey) {
+  return showPage(1, queryText.value, key, key === sortKey.value && direction.value === 'asc' ? 'desc' : 'asc')
+}
+
+function songRoute(id: number) {
+  return { name: 'song', params: { id }, query: listQuery(requestedPage.value) }
+}
+
+const load = async (allowCache = true) => {
   const request = ++loadSequence
-  let results: Song[]
+  const currentPage = requestedPage.value
+  const q = queryText.value
+  const sort = sortKey.value
+  const dir = direction.value
+  const key = JSON.stringify([q, currentPage, sort, dir])
+  const cached = allowCache ? getLibrarySnapshot(key) : undefined
+  loadError.value = false
+  loadingUsage.value = false
+  if (cached) {
+    songs.value = cached.songs
+    songUsage.value = cached.usage
+    page.value = cached.page
+    totalPages.value = cached.pages
+    loading.value = false
+    if (!cached.dirty) {
+      refreshing.value = false
+      if (cached.usagePending) {
+        loadingUsage.value = true
+        const usage = await cached.usagePending
+        if (request === loadSequence) {
+          songUsage.value = usage
+          loadingUsage.value = false
+        }
+      }
+      return
+    }
+  }
+  // A saved detail edit is immediately visible from cache; reconcile its sort position quietly.
+  const quiet = Boolean(cached)
+  refreshing.value = quiet
+  loading.value = !quiet
   try {
-    const response = await axios.get<{ items: Song[]; page: number; pages: number }>('/songs', {
-      params: { page: currentPage, page_size: 20, search: search.value || undefined },
+    const { data } = await axios.get<{ items: LibrarySong[]; page: number; pages: number }>('/songs', {
+      params: { page: currentPage, page_size: 20, search: q || undefined, sort_by: sort, sort_direction: dir },
     })
     if (request !== loadSequence) return
-    results = response.data.items
-    songUsage.value = {}
-    loadingUsage.value = results.length > 0
+    if (!data.items.length && currentPage > 1 && currentPage > (data.pages || 1)) {
+      await showPage(data.pages || 1)
+      return
+    }
+    const results = data.items
+    const previousUsage = quiet ? songUsage.value : {}
     songs.value = results
-    page.value = response.data.page
-    totalPages.value = response.data.pages || 1
+    songUsage.value = previousUsage
+    loadingUsage.value = results.length > 0
+    page.value = data.page
+    totalPages.value = data.pages || 1
+    loading.value = false
+    const usagePending = results.length ? (async () => {
+      const params = new URLSearchParams()
+      results.forEach(song => params.append('song_ids', String(song.id)))
+      try {
+        const response = await axios.get<LibraryUsage[]>('/songs/usage-summaries', { params })
+        return Object.fromEntries(response.data.map(summary => [summary.songId, summary]))
+      } catch {
+        // Missing summaries are not the same as zero services.
+        return previousUsage
+      }
+    })() : undefined
+    setLibrarySnapshot({ key, songs: results, usage: previousUsage, page: page.value, pages: totalPages.value, usagePending })
+    if (usagePending) {
+      const usage = await usagePending
+      settleLibraryUsage(key, usagePending, usage)
+      if (request === loadSequence) songUsage.value = usage
+    }
   } catch {
     if (request === loadSequence) {
-      loadingUsage.value = false
-      error.value = "Couldn't load songs."
+      loadError.value = !quiet
+      error.value = quiet ? "Couldn't refresh the songs. Your saved changes are shown." : "Couldn't load songs."
     }
-    return
-  }
-
-  if (!results.length) return
-  const params = new URLSearchParams()
-  results.forEach(song => params.append('song_ids', String(song.id)))
-  try {
-    const { data } = await axios.get<SongUsage[]>('/songs/usage-summaries', { params })
-    if (request === loadSequence) songUsage.value = Object.fromEntries(data.map(usage => [usage.songId, usage]))
-  } catch {
-    // The library remains usable; missing summaries are not reported as zero.
   } finally {
-    if (request === loadSequence) loadingUsage.value = false
+    if (request === loadSequence) {
+      loading.value = false
+      refreshing.value = false
+      loadingUsage.value = false
+    }
   }
 }
+
+watch([queryText, requestedPage, sortKey, direction], () => {
+  if (route.name !== 'songs') return
+  search.value = queryText.value
+  void load()
+}, { immediate: true })
+onBeforeUnmount(() => { ++loadSequence })
 
 function lastPlanned(songId: number) {
   const usage = songUsage.value[songId]
@@ -85,15 +164,14 @@ function nextScheduled(songId: number) {
   return usage.nextScheduled ? dayjs(usage.nextScheduled).format('D MMM YYYY') : 'None scheduled'
 }
 
-load()
-
 const createSong = async () => {
   if (!draft.value.name.trim()) return
   saving.value = true
   try {
-    const response = await axios.post<Song>('/song', draft.value)
+    const response = await axios.post<LibrarySong>('/song', draft.value)
+    updateCachedSong(response.data, true)
     showAdd.value = false
-    await router.push({ name: 'song', params: { id: response.data.id } })
+    await router.push(songRoute(response.data.id))
   } catch (err) {
     error.value = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail || "Couldn't add the song."
   } finally {
@@ -101,6 +179,7 @@ const createSong = async () => {
   }
 }
 </script>
+
 
 <template>
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
@@ -111,30 +190,34 @@ const createSong = async () => {
       <Button @click="showAdd = true">Add song</Button>
     </div>
     <div class="app-page-section space-y-4">
-      <form class="flex gap-2" @submit.prevent="load(1)">
+      <form class="flex gap-2" @submit.prevent="showPage(1, search.trim())">
         <input v-model="search" class="app-field max-w-md" placeholder="Search name, code or CCLI number" />
         <Button type="submit">Search</Button>
       </form>
-      <div v-if="songs.length === 0" class="app-empty-state"><p>No songs match.</p></div>
-      <div v-else class="app-panel">
+      <LoadingIndicator v-if="loading" label="Loading songs…" />
+      <div v-else-if="loadError" class="app-empty-state">
+        <p>Couldn't load songs.</p><Button @click="load(false)">Try again</Button>
+      </div>
+      <span v-if="refreshing" class="sr-only" role="status">Updating songs…</span>
+      <div v-if="!loading && !loadError && songs.length === 0" class="app-empty-state"><p>No songs match.</p></div>
+      <div v-else-if="!loading && !loadError" class="app-panel">
         <div class="overflow-x-auto">
           <table class="app-data-table">
             <thead>
               <tr>
-                <th>Code</th>
-                <th>Song</th>
-                <th>Key</th>
-                <th>CCLI</th>
-                <th class="whitespace-nowrap">Last planned</th>
-                <th>Services in the last 3 months</th>
-                <th class="whitespace-nowrap">Next scheduled</th>
+                <th v-for="column in columns" :key="column.key" :aria-sort="sortKey === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : undefined">
+                  <button type="button" class="inline-flex items-center gap-1 text-left" @click="sortBy(column.key)">
+                    {{ column.label }}
+                    <span aria-hidden="true" :class="sortKey === column.key ? '' : 'opacity-40'">{{ sortKey === column.key ? (direction === 'asc' ? '↑' : '↓') : '↕' }}</span>
+                  </button>
+                </th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="song in songs" :key="song.id">
                 <td class="text-gray-500">{{ song.code }}</td>
                 <td>
-                  <router-link class="font-medium no-underline" :to="{ name: 'song', params: { id: song.id } }">{{ song.name }}</router-link>
+                  <router-link class="font-medium no-underline" :to="songRoute(song.id)" @click="saveLibraryScroll">{{ song.name }}</router-link>
                   <p v-if="song.secondaryName" class="text-xs text-gray-400">{{ song.secondaryName }}</p>
                 </td>
                 <td>{{ song.songKey }}</td>
@@ -146,7 +229,7 @@ const createSong = async () => {
             </tbody>
           </table>
         </div>
-        <Paginator :page="page" :total-pages="totalPages" :items-per-page="20" :load-page="(next) => load(next)" />
+        <Paginator :page="page" :total-pages="totalPages" :items-per-page="20" :load-page="(next: number) => showPage(next)" />
       </div>
     </div>
   </div>
