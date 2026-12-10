@@ -3,13 +3,12 @@ import { onBeforeUnmount, ref } from 'vue'
 import { axios } from '@/axios'
 import { songTitle } from '@/utils/songTitle'
 import SongBookletDownloads from './SongBookletDownloads.vue'
-import type { BookletEntry } from './songBooklet'
 
 type Song = { id: number; name: string; code?: string; secondaryName?: string; songKey?: string }
 const title = ref('Custom song booklet')
 const query = ref('')
 const results = ref<Song[]>([])
-const selected = ref<BookletEntry[]>([])
+const selected = ref<{ id: number; title: string }[]>([])
 const revision = ref(0)
 const loading = ref(false)
 const searched = ref(false)
@@ -57,7 +56,7 @@ function move(index: number, offset: number) {
   selected.value.splice(at, 0, entry)
   revision.value++
 }
-const loadEntries = () => selected.value.map(item => ({ ...item }))
+const loadRequest = () => ({ songIds: selected.value.map(item => item.id) })
 </script>
 
 <template>
@@ -96,6 +95,6 @@ const loadEntries = () => selected.value.map(item => ({ ...item }))
       </li>
     </ol>
     <SongBookletDownloads :key="revision" :title="title.trim() || 'Custom song booklet'"
-      :load-entries="loadEntries" :disabled="!selected.length" />
+      :load-request="loadRequest" :disabled="!selected.length" />
   </section>
 </template>

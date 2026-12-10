@@ -1,27 +1,23 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { axios } from '@/axios'
-import { gatherBookletSheets, type BookletEntry } from './songBooklet'
+import { MissingBookletSheets, requestBooklet, type BookletRequest } from './songBooklet'
 import { sheetTypes, sheetTypeLabels, type SheetType } from './songSheets'
 
-const props = defineProps<{ title: string; loadEntries: () => BookletEntry[] | Promise<BookletEntry[]>; disabled?: boolean }>()
+const props = defineProps<{ title: string; loadRequest: () => BookletRequest | Promise<BookletRequest>; disabled?: boolean }>()
 const busy = ref<SheetType | null>(null)
 const error = ref('')
 const missing = ref<string[]>([])
-const partial = ref<{ files: ArrayBuffer[]; type: SheetType; title: string } | null>(null)
+const partial = ref<{ request: BookletRequest; type: SheetType; title: string } | null>(null)
 let active: AbortController | undefined
-watch(() => [props.title, props.loadEntries], () => {
+watch(() => [props.title, props.loadRequest], () => {
   missing.value = []
   partial.value = null
   error.value = ''
 })
 onBeforeUnmount(() => active?.abort())
 
-async function save(files: ArrayBuffer[], type: SheetType, title: string, signal: AbortSignal) {
-  const { composeSongBooklet } = await import('./songBookletPdf')
-  const pdf = await composeSongBooklet(files, title + ' - ' + sheetTypeLabels[type])
-  if (signal.aborted) return
-  const url = URL.createObjectURL(new Blob([new Uint8Array(pdf)], { type: 'application/pdf' }))
+function save(pdf: Blob, type: SheetType, title: string) {
+  const url = URL.createObjectURL(pdf)
   const link = document.createElement('a')
   link.href = url
   link.download = `${title.replace(/[\\/:*?"<>|]/g, '-').slice(0, 120)} - ${sheetTypeLabels[type]}.pdf`
@@ -40,17 +36,21 @@ async function download(type: SheetType, availableOnly = false) {
   busy.value = type
   error.value = ''
   if (!choice) { missing.value = []; partial.value = null }
+  let request: BookletRequest | undefined
   try {
-    const result = choice ?? await gatherBookletSheets(axios, await props.loadEntries(), type, controller.signal)
-    if ('missing' in result && result.missing.length) {
-      missing.value = result.missing
-      partial.value = result.files.length ? { files: result.files, type, title } : null
-      return
-    }
-    await save(result.files, type, title, controller.signal)
+    request = choice?.request ?? await props.loadRequest()
+    const pdf = await requestBooklet(request, type, title, Boolean(choice), controller.signal)
+    if (controller.signal.aborted) return
+    if (await pdf.slice(0, 5).text() !== '%PDF-') throw new Error('The server did not return a PDF.')
+    if (controller.signal.aborted) return
+    save(pdf, type, title)
     partial.value = null
   } catch (e) {
-    if (!controller.signal.aborted) {
+    if (controller.signal.aborted) return
+    if (e instanceof MissingBookletSheets && request) {
+      missing.value = e.missing
+      partial.value = e.available ? { request, type, title } : null
+    } else {
       error.value = e instanceof Error && !('isAxiosError' in e) ? e.message : "Couldn't get the private song sheets. Try again."
     }
   } finally { busy.value = null }
