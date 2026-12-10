@@ -125,6 +125,10 @@ export interface PlanItem {
   songDefaultKey?: string | null
   personDisplayName?: string | null
   plannedStart?: string | null
+  sermonId?: number | null
+  sermonRevision?: number | null
+  sermonSeriesName?: string | null
+  sermonYoutubeUrl?: string | null
 }
 
 export interface Plan {
@@ -304,7 +308,7 @@ export const eventsApi = {
     axios.get<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
   savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null) =>
     axios
-      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(itemPayload), service_theme: serviceTheme })
+      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(planItemPayload), service_theme: serviceTheme })
       .then((r) => r.data),
   resetPlan: (seriesId: number | string, date: string) =>
     axios.delete<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
@@ -335,6 +339,12 @@ export function itemPayload(item: PlanItem) {
     durationMinutes: item.durationMinutes ?? null,
     notes: item.notes || null,
   }
+}
+
+export function planItemPayload(item: PlanItem) {
+  return item.itemType === 'sermon'
+    ? { ...itemPayload(item), sermonId: item.sermonId ?? null, sermonRevision: item.sermonRevision ?? null }
+    : itemPayload(item)
 }
 
 export function draftPayload(draft: EventDraft) {
