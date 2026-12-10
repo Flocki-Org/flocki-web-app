@@ -538,9 +538,6 @@ const printPlan = () => window.print()
       <ServiceLeaderPicker v-if="!loading && !loadFailed && plan && !isTemplate"
         :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :assigned="serviceLeader"
         :cancelled="plan.occurrence.status === 'cancelled'" @assigned="serviceLeader = $event" />
-      <SongBookletDownloads v-if="!loading && !loadFailed && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
-        :key="seriesId + ':' + date" :title="plan.occurrence.title + ' ' + plan.occurrence.date"
-        :load-request="loadBookletRequest" :disabled="saving || (status === 'final' && hasUnsavedPlan)" />
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
       <section class="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-6">
@@ -706,6 +703,9 @@ const printPlan = () => window.print()
           </div>
         </article>
       </div>
+      <SongBookletDownloads v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
+        :key="seriesId + ':' + date" :title="plan.occurrence.title + ' ' + plan.occurrence.date"
+        collapsible :load-request="loadBookletRequest" :disabled="saving || (status === 'final' && hasUnsavedPlan)" />
       <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-md">
         <p class="mr-auto text-sm font-medium text-slate-600">{{ namedTemplate ? 'Template library' : template ? 'Series template' : status === 'final' ? 'Final plan' : 'Draft plan' }}</p>
         <Button v-if="isTemplate" :show-loader="saving" @click="save()">Save template</Button>

@@ -281,11 +281,11 @@ async function loadBookletRequest() {
             · {{ occurrence.planItemCount }} {{ occurrence.planItemCount === 1 ? 'item' : 'items' }}
           </p>
           <router-link class="app-link-btn mt-4" :to="planRoute(occurrence)">Open the plan</router-link>
+          <SongBookletDownloads
+            v-if="occurrence.status !== 'cancelled' && occurrence.planItemCount > 0" collapsible
+            class="mt-4" :key="seriesId + ':' + originalDate" :title="occurrence.title + ' ' + occurrence.date"
+            :load-request="loadBookletRequest" />
         </div>
-        <SongBookletDownloads
-          v-if="occurrence.eventType.hasOrderOfService && occurrence.status !== 'cancelled'"
-          :key="seriesId + ':' + originalDate" :title="occurrence.title + ' ' + occurrence.date"
-          :load-request="loadBookletRequest" />
       </div>
 
       <div class="app-detail-aside">

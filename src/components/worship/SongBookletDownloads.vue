@@ -3,7 +3,7 @@ import { onBeforeUnmount, ref, watch } from 'vue'
 import { MissingBookletSheets, requestBooklet, type BookletRequest } from './songBooklet'
 import { sheetTypes, sheetTypeLabels, type SheetType } from './songSheets'
 
-const props = defineProps<{ title: string; loadRequest: () => BookletRequest | Promise<BookletRequest>; disabled?: boolean }>()
+const props = defineProps<{ title: string; loadRequest: () => BookletRequest | Promise<BookletRequest>; disabled?: boolean; collapsible?: boolean }>()
 const busy = ref<SheetType | null>(null)
 const error = ref('')
 const missing = ref<string[]>([])
@@ -58,19 +58,29 @@ async function download(type: SheetType, availableOnly = false) {
 </script>
 
 <template>
-  <section class="app-panel app-panel-pad space-y-3 py-4" aria-label="Song booklets">
-    <h2>Song booklets</h2>
-    <div class="flex flex-wrap gap-3">
-      <button v-for="type in sheetTypes" :key="type" class="app-link-btn" type="button"
-        :disabled="Boolean(busy) || disabled" @click="download(type)">{{ sheetTypeLabels[type] }} PDF</button>
+  <component :is="collapsible ? 'details' : 'section'"
+    :class="collapsible ? 'group rounded-xl border border-slate-200 bg-slate-50 px-4' : 'app-panel app-panel-pad py-4'"
+    aria-label="Song booklets">
+    <summary v-if="collapsible" class="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
+      Song booklet downloads
+      <svg aria-hidden="true" viewBox="0 0 20 20" fill="currentColor" class="h-4 w-4 group-open:rotate-180">
+        <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.1 1.03l-4.27 4.53a.75.75 0 0 1-1.08 0L5.21 8.26a.75.75 0 0 1 .02-1.05Z" clip-rule="evenodd" />
+      </svg>
+    </summary>
+    <h2 v-else>Song booklets</h2>
+    <div :class="collapsible ? 'space-y-3 border-t border-slate-200 pt-3 pb-4' : 'mt-3 space-y-3'">
+      <div class="flex flex-wrap gap-2">
+        <button v-for="type in sheetTypes" :key="type" class="app-link-btn" type="button"
+          :disabled="Boolean(busy) || disabled" @click="download(type)">{{ sheetTypeLabels[type] }} PDF</button>
+      </div>
+      <p v-if="busy" role="status" class="text-sm text-slate-600">Preparing {{ sheetTypeLabels[busy] }} booklet…</p>
+      <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
+      <div v-if="missing.length" role="status" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
+        <p>No matching sheet for:</p>
+        <ul class="list-disc pl-5"><li v-for="song in missing" :key="song">{{ song }}</li></ul>
+        <button v-if="partial" type="button" class="app-link-btn mt-2" :disabled="Boolean(busy) || disabled"
+          @click="download(partial.type, true)">Download available sheets only</button>
+      </div>
     </div>
-    <p v-if="busy" role="status" class="text-sm text-slate-600">Preparing {{ sheetTypeLabels[busy] }} booklet…</p>
-    <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
-    <div v-if="missing.length" role="status" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">
-      <p>No matching sheet for:</p>
-      <ul class="list-disc pl-5"><li v-for="song in missing" :key="song">{{ song }}</li></ul>
-      <button v-if="partial" type="button" class="app-link-btn mt-2" :disabled="Boolean(busy) || disabled"
-        @click="download(partial.type, true)">Download available sheets only</button>
-    </div>
-  </section>
+  </component>
 </template>
