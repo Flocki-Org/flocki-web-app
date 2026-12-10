@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { songTitle } from '@/utils/songTitle'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -129,7 +130,7 @@ const error = ref('')
 const notice = ref('')
 const saving = ref(false)
 const songQuery = ref<Record<number, string>>({})
-type SongOption = { id: number; name: string; code?: string | null; songKey?: string | null }
+type SongOption = { id: number; name: string; secondaryName?: string | null; code?: string | null; songKey?: string | null }
 type SongUsage = { songId: number; lastUsed: string | null; timesUsedLast3Months: number }
 const songResults = ref<Record<number, SongOption[]>>({})
 const usageBefore = computed(() => plan.value?.occurrence.date ?? null)
@@ -633,7 +634,7 @@ const printPlan = () => window.print()
           <ul v-if="songResults[item.editorId]?.length" class="rounded-md border border-gray-200">
             <li v-for="song in songResults[item.editorId]" :key="song.id">
               <button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-gray-50" @click="chooseSong(index, song)">
-                <span v-if="song.code" class="mr-1 text-slate-600">{{ song.code }} ·</span>{{ song.name }}<span v-if="song.songKey" class="text-slate-600"> · {{ song.songKey }}</span>
+                <span v-if="song.code" class="mr-1 text-slate-600">{{ song.code }} ·</span>{{ songTitle(song) }}<span v-if="song.songKey" class="text-slate-600"> · {{ song.songKey }}</span>
                 <span class="block text-xs text-slate-600">{{ songUsageLabel(song.id) }}</span>
               </button>
             </li>

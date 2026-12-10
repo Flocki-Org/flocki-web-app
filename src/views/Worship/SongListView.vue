@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
+import { songTitle } from '@/utils/songTitle'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from '@/components/Forms/Button.vue'
@@ -191,7 +192,7 @@ const createSong = async () => {
     </div>
     <div class="app-page-section space-y-4">
       <form class="flex gap-2" @submit.prevent="showPage(1, search.trim())">
-        <input v-model="search" class="app-field max-w-md" placeholder="Search name, code or CCLI number" />
+        <input v-model="search" class="app-field max-w-md" placeholder="Search title, secondary name, code or CCLI" />
         <Button type="submit">Search</Button>
       </form>
       <LoadingIndicator v-if="loading" label="Loading songs…" />
@@ -217,8 +218,7 @@ const createSong = async () => {
               <tr v-for="song in songs" :key="song.id">
                 <td class="text-gray-500">{{ song.code }}</td>
                 <td>
-                  <router-link class="font-medium no-underline" :to="songRoute(song.id)" @click="saveLibraryScroll">{{ song.name }}</router-link>
-                  <p v-if="song.secondaryName" class="text-xs text-gray-400">{{ song.secondaryName }}</p>
+                  <router-link class="font-medium no-underline" :to="songRoute(song.id)" @click="saveLibraryScroll">{{ songTitle(song) }}</router-link>
                 </td>
                 <td>{{ song.songKey }}</td>
                 <td>{{ song.ccliNumber }}</td>
