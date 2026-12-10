@@ -9,6 +9,7 @@ import RecurrenceEditor from '@/components/events/RecurrenceEditor.vue'
 const props = defineProps<{
   modelValue: EventDraft
   mode?: 'create' | 'occurrence' | 'series'
+  serviceOnly?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -39,7 +40,7 @@ onMounted(async () => {
     axios.get('/groups', { params: { page: 1, page_size: 100 } }),
     axios.get<Address[]>('/addresses'),
   ])
-  types.value = typeResponse.data
+  types.value = props.serviceOnly ? typeResponse.data.filter(type => type.hasOrderOfService) : typeResponse.data
   groups.value = groupResponse.data.items ?? []
   addresses.value = addressResponse.data
   if (!props.modelValue.eventTypeId && types.value[0]) {
@@ -76,11 +77,11 @@ const saveAddress = async () => {
 <template>
   <div class="space-y-4">
     <div v-if="seriesFields">
-      <label class="app-label" for="event-type">Event type</label>
+      <label class="app-label" for="event-type">{{ serviceOnly ? 'Service type' : 'Event type' }}</label>
       <select id="event-type" class="app-field" :value="modelValue.eventTypeId ?? ''" @change="chooseType(Number(($event.target as HTMLSelectElement).value))">
         <option v-for="type in types" :key="type.id" :value="type.id">{{ type.name }}</option>
       </select>
-      <p v-if="selectedType" class="mt-1 text-xs text-gray-500">
+      <p v-if="selectedType && !serviceOnly" class="mt-1 text-xs text-gray-500">
         {{ selectedType.hasOrderOfService ? 'Has an order of service.' : 'No order of service.' }}
         {{ selectedType.tracksAttendance ? 'Attendance can be tracked later.' : '' }}
       </p>

@@ -191,15 +191,20 @@ const menu = [
         openForPath: '/events',
       },
       {
-        name: "Services",
-        to: { name: 'services' },
-        openForPath: '/services',
-      },
-      {
         name: "Event types",
         to: { name: 'event-types' },
       },
     ]
+  },
+  {
+    name: "Services",
+    to: { name: 'services' },
+    svgIcon: "M4,3H20V5H4V3M4,8H20V10H4V8M4,13H20V15H4V13M4,18H15V20H4V18Z",
+    subMenu: [
+      { name: "All services", to: { name: 'services' }, openForPath: '/services' },
+      { name: "Create service plan", to: { name: 'new-service-plan' } },
+      { name: "Create template", to: { name: 'new-service-template' } },
+    ],
   },
   {
     name: "Giving",
