@@ -10,7 +10,7 @@ import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { eventsApi, itemPayload, namedTemplatesApi, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
+import { eventsApi, planItemPayload, namedTemplatesApi, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
@@ -314,7 +314,10 @@ const load = async () => {
   }
 }
 
-const draftSnapshot = computed(() => JSON.stringify({ theme: serviceTheme.value.trim(), items: items.value.map(itemPayload) }))
+function planSnapshot(theme: string | null, rows: PlanItem[]) {
+  return JSON.stringify({ theme: theme?.trim() || '', items: rows.map(planItemPayload) })
+}
+const draftSnapshot = computed(() => planSnapshot(serviceTheme.value, items.value))
 const savedDraftSnapshot = ref('')
 const hasUnsavedPlan = computed(() => !isTemplate.value && !!plan.value && draftSnapshot.value !== savedDraftSnapshot.value)
 const autosaveError = ref('')
@@ -352,7 +355,17 @@ function saveDraftInBackground(): Promise<boolean> {
       const saved = await eventsApi.savePlan(series, originalDate, 'draft', editedItems, theme)
       if (context === loadSequence) {
         plan.value = saved
-        savedDraftSnapshot.value = snapshot
+        // Carry back the link/version without replacing text typed during this request.
+        editedItems.forEach((sent, index) => {
+          const result = saved.items[index]
+          if (sent.itemType !== 'sermon' || result?.itemType !== 'sermon') return
+          const fields = { sermonId: result.sermonId, sermonRevision: result.sermonRevision,
+            sermonSeriesName: result.sermonSeriesName, sermonYoutubeUrl: result.sermonYoutubeUrl }
+          Object.assign(sent, fields)
+          const current = items.value.find(row => row.editorId === sent.editorId)
+          if (current) Object.assign(current, fields)
+        })
+        savedDraftSnapshot.value = planSnapshot(theme, editedItems)
         autosaveConfirmed.value = true
       }
       savedSuccessfully = true
@@ -706,6 +719,12 @@ const printPlan = () => window.print()
             <h2 class="break-words text-xl font-bold text-slate-900 sm:text-2xl">{{ mainSermon?.title?.trim() || (mainSermon?.scriptureReference?.trim() ? 'Sermon passage' : 'No sermon details yet') }}</h2>
             <p v-if="mainSermon?.scriptureReference?.trim()" class="mt-1 break-words font-semibold text-indigo-800">{{ mainSermon.scriptureReference }}</p>
             <button type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="editSermon">{{ mainSermon ? 'Edit in sermon row ↓' : '+ Add sermon details' }}</button>
+            <div v-if="mainSermon?.sermonId" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
+              <RouterLink class="font-semibold text-indigo-700" :to="{ name: 'sermon-detail', params: { id: mainSermon.sermonId } }">Open in Sermons</RouterLink>
+              <span v-if="mainSermon.personDisplayName" class="text-slate-600">{{ mainSermon.personDisplayName }}</span>
+              <span v-if="mainSermon.sermonSeriesName" class="text-slate-600">{{ mainSermon.sermonSeriesName }}</span>
+              <a v-if="mainSermon.sermonYoutubeUrl" :href="mainSermon.sermonYoutubeUrl" class="font-medium text-indigo-700" target="_blank" rel="noopener noreferrer">Watch recording</a>
+            </div>
           </div>
           <div class="max-w-full text-sm">
             <label for="service-theme" class="mb-1 block text-xs text-slate-600">Service theme</label>
@@ -849,6 +868,8 @@ const printPlan = () => window.print()
 
         <input v-else :id="'plan-title-' + item.editorId" v-model="item.title" :aria-label="item.itemType === 'sermon' ? 'Sermon title' : 'Item title'" class="app-field" :placeholder="item.itemType === 'sermon' ? 'Sermon title' : 'Title'" />
         <input v-if="item.itemType === 'reading' || item.itemType === 'sermon'" v-model="item.scriptureReference" :aria-label="item.itemType === 'sermon' ? 'Sermon passage' : 'Scripture reading passage'" class="app-field" placeholder="Passage, such as John 1:1-14" />
+        <RouterLink v-if="!isTemplate && item.itemType === 'sermon' && item.sermonId" class="inline-block text-sm font-semibold text-indigo-700"
+          :to="{ name: 'sermon-detail', params: { id: item.sermonId } }">View full sermon</RouterLink>
 
         <div class="space-y-2">
           <p v-if="item.personId" class="text-sm text-gray-800">
