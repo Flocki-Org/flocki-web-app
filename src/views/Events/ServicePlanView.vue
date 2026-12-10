@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { songTitle } from '@/utils/songTitle'
 import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
+import ServicePlanPrint from './ServicePlanPrint.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
 import type { RosterPerson } from '@/api/ministryRosters'
@@ -683,7 +684,7 @@ const printPlan = () => window.print()
           <template v-if="appliedNamedTemplate"> · loaded from {{ appliedNamedTemplate }}</template>
         </p>
       </div>
-      <button type="button" class="app-link-btn" @click="printPlan">Print</button>
+      <button type="button" class="app-link-btn" :disabled="loading || loadFailed" @click="printPlan">Print</button>
     </div>
 
     <div class="app-page-section mx-auto max-w-6xl space-y-4 pb-10">
@@ -904,28 +905,8 @@ const printPlan = () => window.print()
     </div>
   </div>
 
-  <article v-if="plan || isTemplate" class="mx-auto hidden max-w-3xl px-8 py-6 print:block">
-    <p class="text-sm uppercase tracking-wide text-gray-500">{{ isTemplate ? 'Template' : 'Run sheet' }}</p>
-    <h1 class="mt-1">{{ heading }}</h1>
-    <p v-if="plan" class="mt-1 text-sm text-gray-600">{{ dayjs(plan.occurrence.date).format('dddd D MMMM YYYY') }} · {{ timeRange(plan.occurrence) }}</p>
-    <p v-if="serviceLeader && !isTemplate" class="mt-2 text-sm">Service leader: {{ serviceLeader.name }}</p>
-    <table class="mt-6 w-full text-sm">
-      <tbody>
-        <tr v-for="(item, index) in items" :key="index" class="border-b border-gray-200">
-          <td class="w-16 py-2 align-top text-gray-500">{{ plannedStart(index) }}</td>
-          <td class="py-2 align-top">
-            <p class="font-medium">{{ item.songName || item.title || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</p>
-            <p class="text-gray-600">
-              {{ planItemLabel(item.itemType) }}
-              <template v-if="item.songKey"> · {{ item.songKey }}</template>
-              <template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template>
-              <template v-if="item.personDisplayName || item.personName"> · {{ item.personDisplayName || item.personName }}</template>
-            </p>
-            <p v-if="item.notes" class="text-gray-500">{{ item.notes }}</p>
-          </td>
-          <td class="w-16 py-2 text-right align-top text-gray-500">{{ item.durationMinutes || 0 }}m</td>
-        </tr>
-      </tbody>
-    </table>
-  </article>
+  <ServicePlanPrint v-if="!loading && !loadFailed && (plan || isTemplate)"
+    :title="namedTemplate ? templateName.trim() || heading : heading" :occurrence="plan?.occurrence" :is-template="isTemplate" :service-leader="serviceLeader?.name"
+    :service-theme="serviceTheme" :status="status" :unsaved="hasUnsavedPlan" :items="items"
+    :starts="items.map((_, index) => plannedStart(index))" />
 </template>
