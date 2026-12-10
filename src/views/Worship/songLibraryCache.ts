@@ -1,4 +1,6 @@
-export interface LibrarySong {
+import type { SongClassification } from './songClassification'
+
+export interface LibrarySong extends Partial<SongClassification> {
   id: number
   name: string
   code?: string | null

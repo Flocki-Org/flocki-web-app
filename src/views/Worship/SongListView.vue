@@ -2,6 +2,7 @@
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { songTitle } from '@/utils/songTitle'
+import { classificationPreview } from './songClassification'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from '@/components/Forms/Button.vue'
@@ -194,7 +195,7 @@ const createSong = async () => {
     </div>
     <div class="app-page-section space-y-4">
       <form class="flex gap-2" @submit.prevent="showPage(1, search.trim())">
-        <input v-model="search" class="app-field max-w-md" placeholder="Search title, secondary name, code or CCLI" />
+        <input v-model="search" class="app-field max-w-md" aria-label="Search songs" placeholder="Search songs, themes, tags or Scripture" />
         <Button type="submit">Search</Button>
       </form>
       <LoadingIndicator v-if="loading" label="Loading songs…" />
@@ -214,6 +215,7 @@ const createSong = async () => {
                     <span aria-hidden="true" :class="sortKey === column.key ? '' : 'opacity-40'">{{ sortKey === column.key ? (direction === 'asc' ? '↑' : '↓') : '↕' }}</span>
                   </button>
                 </th>
+                <th scope="col">Labels</th>
               </tr>
             </thead>
             <tbody>
@@ -227,6 +229,11 @@ const createSong = async () => {
                 <td class="whitespace-nowrap">{{ lastPlanned(song.id) }}</td>
                 <td class="tabular-nums">{{ songUsage[song.id]?.timesUsedLast3Months ?? '—' }}</td>
                 <td class="whitespace-nowrap">{{ nextScheduled(song.id) }}</td>
+                <td class="text-sm text-gray-600">
+                  <span class="block max-w-52 truncate" :title="classificationPreview(song).join(', ')">
+                    {{ classificationPreview(song).slice(0, 2).join(', ') || '—' }}{{ classificationPreview(song).length > 2 ? ' …' : '' }}
+                  </span>
+                </td>
               </tr>
             </tbody>
           </table>
