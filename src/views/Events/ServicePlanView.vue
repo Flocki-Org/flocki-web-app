@@ -128,7 +128,43 @@ const error = ref('')
 const notice = ref('')
 const saving = ref(false)
 const songQuery = ref<Record<number, string>>({})
-const songResults = ref<Record<number, { id: number; name: string; songKey?: string | null }[]>>({})
+type SongOption = { id: number; name: string; code?: string | null; songKey?: string | null }
+type SongUsage = { songId: number; lastUsed: string | null; timesUsedLast3Months: number }
+const songResults = ref<Record<number, SongOption[]>>({})
+const usageBySong = ref<Record<number, SongUsage>>({})
+const unavailableUsage = ref<Record<number, boolean>>({})
+const fetchingUsage = new Set<number>()
+const visibleSongIds = computed(() => Array.from(new Set([
+  ...items.value.filter(item => item.itemType === 'song' && item.songId).map(item => item.songId!),
+  ...Object.values(songResults.value).flat().map(song => song.id),
+])))
+
+watch(visibleSongIds, async ids => {
+  const missing = ids.filter(id => !usageBySong.value[id] && !fetchingUsage.has(id))
+  missing.forEach(id => fetchingUsage.add(id))
+  for (let offset = 0; offset < missing.length; offset += 100) {
+    const batch = missing.slice(offset, offset + 100)
+    const params = new URLSearchParams()
+    batch.forEach(id => params.append('song_ids', String(id)))
+    try {
+      const response = await axios.get<SongUsage[]>('/songs/usage-summaries', { params })
+      for (const usage of response.data) usageBySong.value[usage.songId] = usage
+      batch.forEach(id => { unavailableUsage.value[id] = !usageBySong.value[id] })
+    } catch {
+      batch.forEach(id => { unavailableUsage.value[id] = true })
+    } finally {
+      batch.forEach(id => fetchingUsage.delete(id))
+    }
+  }
+})
+
+function songUsageLabel(songId: number) {
+  const usage = usageBySong.value[songId]
+  if (!usage) return unavailableUsage.value[songId] ? 'Song history unavailable' : 'Loading song history…'
+  const last = usage.lastUsed ? `Last planned: ${dayjs(usage.lastUsed).format('D MMM YYYY')}` : 'No past service plans'
+  return `${last} · In ${usage.timesUsedLast3Months} ${usage.timesUsedLast3Months === 1 ? 'service' : 'services'} in the last 3 months`
+}
+
 const personQuery = ref<Record<number, string>>({})
 const personResults = ref<Record<number, { id: number; firstName?: string; lastName?: string; preferredName?: string; profileImage?: { id?: number | string | null } | null; externalImageUrl?: string | null }[]>>({})
 
@@ -284,7 +320,7 @@ const searchSongs = async (index: number) => {
   }
 }
 
-const chooseSong = (index: number, song: { id: number; name: string; songKey?: string | null }) => {
+const chooseSong = (index: number, song: SongOption) => {
   const item = items.value[index]
   item.songId = song.id
   item.songName = song.name
@@ -471,6 +507,7 @@ const printPlan = () => window.print()
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
               <span class="min-w-0 py-1">
                 <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
+                <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
                 <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                 <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
                 <span v-if="item.personDisplayName || item.personName" class="block truncate text-xs text-slate-500 sm:hidden">{{ item.personDisplayName || item.personName }}</span>
@@ -487,6 +524,7 @@ const printPlan = () => window.print()
         <div v-if="item.itemType === 'song'" class="space-y-2">
           <p v-if="item.songId" class="text-sm text-gray-800">
             {{ item.songName || item.title }}
+            <span class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
             <button type="button" class="ml-2 text-sky-700" @click="item.songId = null; item.songName = null; item.title = ''">Change</button>
           </p>
           <label v-else class="block text-sm text-slate-700">
@@ -496,7 +534,8 @@ const printPlan = () => window.print()
           <ul v-if="songResults[item.editorId]?.length" class="rounded-md border border-gray-200">
             <li v-for="song in songResults[item.editorId]" :key="song.id">
               <button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-gray-50" @click="chooseSong(index, song)">
-                {{ song.name }}<span v-if="song.songKey" class="text-gray-400"> · {{ song.songKey }}</span>
+                <span v-if="song.code" class="mr-1 text-slate-600">{{ song.code }} ·</span>{{ song.name }}<span v-if="song.songKey" class="text-slate-600"> · {{ song.songKey }}</span>
+                <span class="block text-xs text-slate-600">{{ songUsageLabel(song.id) }}</span>
               </button>
             </li>
           </ul>
