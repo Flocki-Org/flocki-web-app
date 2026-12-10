@@ -9,8 +9,7 @@ button.fixed.inset-0.z-40.transition-opacity(
 
 aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.duration-200.ease-out(
   class="w-[min(100%,260px)] border-r border-gray-200 bg-white shadow-none lg:translate-x-0 lg:shadow-none"
-  :class="isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
-  :aria-hidden="!isOpen ? 'true' : undefined"
+  :class="isOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0'"
 )
   .h-full.overflow-y-auto.w-full
     .logo.flex.items-center.justify-between.border-b.border-gray-100(
