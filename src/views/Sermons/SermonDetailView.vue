@@ -232,7 +232,7 @@ async function openShare() {
             </form>
             <section v-if="record?.canViewPrivate" class="space-y-2 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
               <h2 class="text-lg font-bold">Private preaching notes</h2>
-              <p class="text-sm text-slate-600">Only the preacher, administrators and the assigned service leader can read them. They are not included in adverts or service printouts.</p>
+              <p class="text-sm text-slate-600">Only the Flocki administrator can view or edit them. They are not included in adverts or service printouts.</p>
               <button v-if="!privateOpen" class="app-link-btn" type="button" :disabled="busy" @click="showPrivate">Open private notes</button>
               <form v-else class="space-y-2" @submit.prevent="savePrivate">
                 <label class="block text-sm font-medium">Outline<textarea v-model="privateNotes.outline" class="app-field mt-1" rows="4" maxlength="50000" :readonly="!record.canEditPrivate" /></label>
