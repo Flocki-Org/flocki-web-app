@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { songTitle } from '@/utils/songTitle'
+import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
+import { bookletEntries } from '@/components/worship/songBooklet'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
 import type { RosterPerson } from '@/api/ministryRosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -491,6 +493,11 @@ const heading = computed(() => {
   return plan.value.occurrence.title
 })
 
+async function loadBookletEntries() {
+  if (status.value === 'draft' && !(await flushDraft())) throw new Error('Save the draft before downloading its booklets.')
+  return bookletEntries((await eventsApi.plan(seriesId.value, date.value)).items)
+}
+
 const plannedStart = (index: number) => {
   const start = plan.value?.occurrence.startTime
   if (!start) return ''
@@ -532,6 +539,9 @@ const printPlan = () => window.print()
       <ServiceLeaderPicker v-if="!loading && !loadFailed && plan && !isTemplate"
         :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :assigned="serviceLeader"
         :cancelled="plan.occurrence.status === 'cancelled'" @assigned="serviceLeader = $event" />
+      <SongBookletDownloads v-if="!loading && !loadFailed && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
+        :key="seriesId + ':' + date" :title="plan.occurrence.title + ' ' + plan.occurrence.date"
+        :load-entries="loadBookletEntries" :disabled="saving || (status === 'final' && hasUnsavedPlan)" />
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
       <section class="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-6">

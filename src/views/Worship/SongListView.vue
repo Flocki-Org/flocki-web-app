@@ -4,6 +4,7 @@ import dayjs from 'dayjs'
 import { songTitle } from '@/utils/songTitle'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import CustomSongBooklet from '@/components/worship/CustomSongBooklet.vue'
 import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
 import Paginator from '@/components/Paginator.vue'
@@ -45,6 +46,7 @@ const page = ref(1)
 const totalPages = ref(1)
 const error = ref('')
 const showAdd = ref(false)
+const showBooklet = ref(false)
 const saving = ref(false)
 const draft = ref({ name: '', songKey: '', ccliNumber: '', secondaryName: '' })
 
@@ -189,9 +191,11 @@ const createSong = async () => {
       <h1 class="grow">Song library</h1>
       <router-link class="app-link-btn" :to="{ name: 'worship-group' }">Worship Group</router-link>
       <router-link class="app-link-btn" :to="{ name: 'ccli-report' }">CCLI report</router-link>
+      <button type="button" class="app-link-btn" :aria-expanded="showBooklet" @click="showBooklet = !showBooklet">{{ showBooklet ? 'Close booklet builder' : 'Build song booklet' }}</button>
       <Button @click="showAdd = true">Add song</Button>
     </div>
     <div class="app-page-section space-y-4">
+      <CustomSongBooklet v-if="showBooklet" />
       <form class="flex gap-2" @submit.prevent="showPage(1, search.trim())">
         <input v-model="search" class="app-field max-w-md" placeholder="Search title, secondary name, code or CCLI" />
         <Button type="submit">Search</Button>
