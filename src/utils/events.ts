@@ -29,6 +29,8 @@ export const PLAN_ITEM_TYPES: { value: PlanItemType; label: string; defaultMinut
   { value: 'offering', label: 'Offering', defaultMinutes: 5 },
   { value: 'notices', label: 'Notices', defaultMinutes: 5 },
   { value: 'baptism', label: 'Baptism / dedication', defaultMinutes: 10 },
+  { value: 'ministry_slot', label: 'Ministry slot', defaultMinutes: 5 },
+  { value: 'testimony', label: 'Testimony', defaultMinutes: 5 },
   { value: 'custom', label: 'Other item', defaultMinutes: 5 },
 ]
 

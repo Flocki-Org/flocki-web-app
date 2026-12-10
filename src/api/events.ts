@@ -13,6 +13,8 @@ export type PlanItemType =
   | 'offering'
   | 'notices'
   | 'baptism'
+  | 'ministry_slot'
+  | 'testimony'
   | 'custom'
 
 export interface EventType {
@@ -366,4 +368,27 @@ export function recurrencePayload(recurrence: Recurrence | null) {
     positions: recurrence.frequency === 'monthly' ? recurrence.positions : [],
     until: recurrence.until || null,
   }
+}
+
+
+export interface NamedTemplateSummary {
+  id: number
+  name: string
+  itemCount: number
+}
+
+export interface NamedTemplate extends NamedTemplateSummary {
+  items: PlanItem[]
+}
+
+const namedTemplatesPath = '/service-plan-templates'
+export const namedTemplatesApi = {
+  list: () => axios.get<NamedTemplateSummary[]>(namedTemplatesPath).then(r => r.data),
+  get: (id: string | number) => axios.get<NamedTemplate>(namedTemplatesPath + '/' + id).then(r => r.data),
+  save: (id: string | null, name: string, items: PlanItem[]) => {
+    const payload = { name, items: items.map(itemPayload) }
+    return (id ? axios.put<NamedTemplate>(namedTemplatesPath + '/' + id, payload)
+      : axios.post<NamedTemplate>(namedTemplatesPath, payload)).then(r => r.data)
+  },
+  remove: (id: number) => axios.delete(namedTemplatesPath + '/' + id),
 }

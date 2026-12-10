@@ -109,6 +109,28 @@ const router = createRouter({
           component: () => import('@/views/Events/ServicesView.vue'),
         },
         {
+          path: 'services/new',
+          name: 'new-service-plan',
+          component: () => import('@/views/Events/NewServicePlanView.vue'),
+        },
+        {
+          path: 'services/templates',
+          name: 'named-service-templates',
+          component: () => import('@/views/Events/ServiceTemplatesView.vue'),
+        },
+        {
+          path: 'services/templates/new',
+          name: 'new-service-template',
+          component: () => import('@/views/Events/ServicePlanView.vue'),
+          props: { namedTemplate: true },
+        },
+        {
+          path: 'services/templates/:templateId',
+          name: 'named-service-template',
+          component: () => import('@/views/Events/ServicePlanView.vue'),
+          props: { namedTemplate: true },
+        },
+        {
           path: 'services/:seriesId/:date',
           name: 'service-plan',
           component: () => import('@/views/Events/ServicePlanView.vue'),
