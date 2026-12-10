@@ -128,6 +128,7 @@ export interface PlanItem {
 }
 
 export interface Plan {
+  serviceTheme?: string | null
   occurrence: Occurrence
   serviceLeader?: { id: number; name: string } | null
   initialised: boolean
@@ -301,9 +302,9 @@ export const eventsApi = {
 
   plan: (seriesId: number | string, date: string) =>
     axios.get<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
-  savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[]) =>
+  savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null) =>
     axios
-      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(itemPayload) })
+      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(itemPayload), service_theme: serviceTheme })
       .then((r) => r.data),
   resetPlan: (seriesId: number | string, date: string) =>
     axios.delete<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
