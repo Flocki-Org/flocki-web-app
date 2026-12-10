@@ -92,37 +92,34 @@ const loadRequest = () => ({ songIds: selected.value.map(item => item.id) })
       </div>
     </section>
 
-    <div class="min-w-0 space-y-5">
-      <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="booklet-order-heading">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="booklet-order-heading" class="font-semibold text-slate-900">Booklet order</h2>
-          <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700" aria-live="polite">
-            {{ selected.length }} {{ selected.length === 1 ? 'song' : 'songs' }}
+    <section class="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="booklet-order-heading">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="booklet-order-heading" class="font-semibold text-slate-900">Booklet order</h2>
+        <span class="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-700" aria-live="polite">
+          {{ selected.length }} {{ selected.length === 1 ? 'song' : 'songs' }}
+        </span>
+      </div>
+      <label for="booklet-name" class="mt-4 block text-sm font-medium text-slate-700">Booklet name</label>
+      <input id="booklet-name" v-model="title" class="app-field mt-1.5 w-full" maxlength="120" />
+      <p v-if="!selected.length" class="mt-4 rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-600">
+        Songs you add will appear here in playing order.
+      </p>
+      <ol v-else class="mt-4 space-y-2">
+        <li v-for="(item, index) in selected" :key="item.id" class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl bg-slate-50 p-2 sm:pl-3">
+          <span class="flex min-w-0 grow basis-36 items-center gap-2 text-sm font-medium text-slate-900">
+            <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-slate-600">{{ index + 1 }}</span>
+            <span class="min-w-0 break-words">{{ item.title }}</span>
           </span>
-        </div>
-        <label for="booklet-name" class="mt-4 block text-sm font-medium text-slate-700">Booklet name</label>
-        <input id="booklet-name" v-model="title" class="app-field mt-1.5 w-full" maxlength="120" />
-        <p v-if="!selected.length" class="mt-4 rounded-xl border border-dashed border-slate-200 p-4 text-sm text-slate-600">
-          Songs you add will appear here in playing order.
-        </p>
-        <ol v-else class="mt-4 space-y-2">
-          <li v-for="(item, index) in selected" :key="item.id" class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl bg-slate-50 p-2 sm:pl-3">
-            <span class="flex min-w-0 grow basis-36 items-center gap-2 text-sm font-medium text-slate-900">
-              <span class="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-slate-600">{{ index + 1 }}</span>
-              <span class="min-w-0 break-words">{{ item.title }}</span>
-            </span>
-            <div class="ml-auto flex shrink-0 items-center gap-1">
-              <button type="button" class="h-10 w-10 rounded-lg text-slate-700 hover:bg-white disabled:text-slate-300" :disabled="index === 0" :aria-label="'Move ' + item.title + ' up'" @click="move(index, -1)">↑</button>
-              <button type="button" class="h-10 w-10 rounded-lg text-slate-700 hover:bg-white disabled:text-slate-300" :disabled="index === selected.length - 1" :aria-label="'Move ' + item.title + ' down'" @click="move(index, 1)">↓</button>
-              <button type="button" class="h-10 rounded-lg px-2 text-sm text-slate-700 hover:bg-white hover:text-red-700" :aria-label="'Remove ' + item.title" @click="remove(index)">Remove</button>
-            </div>
-          </li>
-        </ol>
-        <p v-if="selected.length >= 40" class="mt-3 text-sm text-slate-600">This booklet has reached the 40-song limit.</p>
-      </section>
-
+          <div class="ml-auto flex shrink-0 items-center gap-1">
+            <button type="button" class="h-10 w-10 rounded-lg text-slate-700 hover:bg-white disabled:text-slate-300" :disabled="index === 0" :aria-label="'Move ' + item.title + ' up'" @click="move(index, -1)">↑</button>
+            <button type="button" class="h-10 w-10 rounded-lg text-slate-700 hover:bg-white disabled:text-slate-300" :disabled="index === selected.length - 1" :aria-label="'Move ' + item.title + ' down'" @click="move(index, 1)">↓</button>
+            <button type="button" class="h-10 rounded-lg px-2 text-sm text-slate-700 hover:bg-white hover:text-red-700" :aria-label="'Remove ' + item.title" @click="remove(index)">Remove</button>
+          </div>
+        </li>
+      </ol>
+      <p v-if="selected.length >= 40" class="mt-3 text-sm text-slate-600">This booklet has reached the 40-song limit.</p>
       <SongBookletDownloads :key="revision" :title="title.trim() || 'Custom song booklet'"
-        :load-request="loadRequest" :disabled="!selected.length" />
-    </div>
+        :load-request="loadRequest" :disabled="!selected.length" class="mt-5 border-t border-slate-200 pt-5" />
+    </section>
   </div>
 </template>
