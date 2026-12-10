@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { AxiosInstance } from 'axios'
+import dayjs from 'dayjs'
 import { inject, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from '@/components/Forms/Button.vue'
@@ -19,6 +20,14 @@ interface Song {
 const axios = inject<AxiosInstance>('axios')!
 const router = useRouter()
 const songs = ref<Song[]>([])
+interface SongUsage {
+  songId: number
+  lastUsed: string | null
+  timesUsedLast3Months: number
+}
+const songUsage = ref<Partial<Record<number, SongUsage>>>({})
+const loadingUsage = ref(false)
+let loadSequence = 0
 const search = ref('')
 const page = ref(1)
 const totalPages = ref(1)
@@ -28,14 +37,44 @@ const saving = ref(false)
 const draft = ref({ name: '', songKey: '', ccliNumber: '', secondaryName: '' })
 
 const load = async (currentPage = 1) => {
+  const request = ++loadSequence
+  let results: Song[]
   try {
-    const response = await axios.get('/songs', { params: { page: currentPage, page_size: 20, search: search.value || undefined } })
-    songs.value = response.data.items
+    const response = await axios.get<{ items: Song[]; page: number; pages: number }>('/songs', {
+      params: { page: currentPage, page_size: 20, search: search.value || undefined },
+    })
+    if (request !== loadSequence) return
+    results = response.data.items
+    songUsage.value = {}
+    loadingUsage.value = results.length > 0
+    songs.value = results
     page.value = response.data.page
     totalPages.value = response.data.pages || 1
   } catch {
-    error.value = "Couldn't load songs."
+    if (request === loadSequence) {
+      loadingUsage.value = false
+      error.value = "Couldn't load songs."
+    }
+    return
   }
+
+  if (!results.length) return
+  const params = new URLSearchParams()
+  results.forEach(song => params.append('song_ids', String(song.id)))
+  try {
+    const { data } = await axios.get<SongUsage[]>('/songs/usage-summaries', { params })
+    if (request === loadSequence) songUsage.value = Object.fromEntries(data.map(usage => [usage.songId, usage]))
+  } catch {
+    // The library remains usable; missing summaries are not reported as zero.
+  } finally {
+    if (request === loadSequence) loadingUsage.value = false
+  }
+}
+
+function lastPlanned(songId: number) {
+  const usage = songUsage.value[songId]
+  if (!usage) return loadingUsage.value ? 'Loading…' : 'Unavailable'
+  return usage.lastUsed ? dayjs(usage.lastUsed).format('D MMM YYYY') : 'No past plans'
 }
 
 load()
@@ -70,27 +109,33 @@ const createSong = async () => {
       </form>
       <div v-if="songs.length === 0" class="app-empty-state"><p>No songs match.</p></div>
       <div v-else class="app-panel">
-        <table class="app-data-table">
-          <thead>
-            <tr>
-              <th>Code</th>
-              <th>Song</th>
-              <th>Key</th>
-              <th>CCLI</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr v-for="song in songs" :key="song.id">
-              <td class="text-gray-500">{{ song.code }}</td>
-              <td>
-                <router-link class="font-medium no-underline" :to="{ name: 'song', params: { id: song.id } }">{{ song.name }}</router-link>
-                <p v-if="song.secondaryName" class="text-xs text-gray-400">{{ song.secondaryName }}</p>
-              </td>
-              <td>{{ song.songKey }}</td>
-              <td>{{ song.ccliNumber }}</td>
-            </tr>
-          </tbody>
-        </table>
+        <div class="overflow-x-auto">
+          <table class="app-data-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Song</th>
+                <th>Key</th>
+                <th>CCLI</th>
+                <th class="whitespace-nowrap">Last planned</th>
+                <th>Services in the last 3 months</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="song in songs" :key="song.id">
+                <td class="text-gray-500">{{ song.code }}</td>
+                <td>
+                  <router-link class="font-medium no-underline" :to="{ name: 'song', params: { id: song.id } }">{{ song.name }}</router-link>
+                  <p v-if="song.secondaryName" class="text-xs text-gray-400">{{ song.secondaryName }}</p>
+                </td>
+                <td>{{ song.songKey }}</td>
+                <td>{{ song.ccliNumber }}</td>
+                <td class="whitespace-nowrap">{{ lastPlanned(song.id) }}</td>
+                <td class="tabular-nums">{{ songUsage[song.id]?.timesUsedLast3Months ?? '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
         <Paginator :page="page" :total-pages="totalPages" :items-per-page="20" :load-page="(next) => load(next)" />
       </div>
     </div>
