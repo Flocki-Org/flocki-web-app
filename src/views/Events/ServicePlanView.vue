@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { songTitle } from '@/utils/songTitle'
+import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
+import type { RosterPerson } from '@/api/ministryRosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -19,6 +21,7 @@ const router = useRouter()
 const namedTemplateId = computed(() => route.params.templateId ? String(route.params.templateId) : null)
 const isTemplate = computed(() => props.template || props.namedTemplate)
 const templateName = ref('')
+const serviceLeader = ref<RosterPerson | null>(null)
 const nameForCopy = ref('')
 const templatePanel = ref<'pick' | 'save' | null>(null)
 const templateChoices = ref<NamedTemplateSummary[]>([])
@@ -191,6 +194,7 @@ const load = async () => {
   templateName.value = ''
   appliedNamedTemplate.value = ''
   plan.value = null
+  serviceLeader.value = null
   savedDraftSnapshot.value = ''
   autosaveError.value = ''
   autosaveConfirmed.value = false
@@ -212,6 +216,7 @@ const load = async () => {
     const loadedPlan = await eventsApi.plan(seriesId.value, date.value)
     if (request !== loadSequence) return
     plan.value = loadedPlan
+    serviceLeader.value = loadedPlan.serviceLeader ?? null
     status.value = loadedPlan.status
     items.value = loadedPlan.items.map(blankItem)
     savedDraftSnapshot.value = draftSnapshot.value
@@ -524,7 +529,10 @@ const printPlan = () => window.print()
       </label>
       <LoadingIndicator v-if="loading" label="Loading the order of service…" />
       <p v-else-if="loadFailed" class="app-empty-state"><button type="button" class="app-link-btn" @click="load">Try loading again</button></p>
-      <fieldset v-else :disabled="saving" class="min-w-0 space-y-4">
+      <ServiceLeaderPicker v-if="!loading && !loadFailed && plan && !isTemplate"
+        :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :assigned="serviceLeader"
+        :cancelled="plan.occurrence.status === 'cancelled'" @assigned="serviceLeader = $event" />
+      <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
       <section class="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
@@ -709,6 +717,7 @@ const printPlan = () => window.print()
     <p class="text-sm uppercase tracking-wide text-gray-500">{{ isTemplate ? 'Template' : 'Run sheet' }}</p>
     <h1 class="mt-1">{{ heading }}</h1>
     <p v-if="plan" class="mt-1 text-sm text-gray-600">{{ dayjs(plan.occurrence.date).format('dddd D MMMM YYYY') }} · {{ timeRange(plan.occurrence) }}</p>
+    <p v-if="serviceLeader && !isTemplate" class="mt-2 text-sm">Service leader: {{ serviceLeader.name }}</p>
     <table class="mt-6 w-full text-sm">
       <tbody>
         <tr v-for="(item, index) in items" :key="index" class="border-b border-gray-200">

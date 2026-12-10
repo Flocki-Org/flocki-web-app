@@ -129,6 +129,7 @@ export interface PlanItem {
 
 export interface Plan {
   occurrence: Occurrence
+  serviceLeader?: { id: number; name: string } | null
   initialised: boolean
   status: 'draft' | 'final'
   totalMinutes: number

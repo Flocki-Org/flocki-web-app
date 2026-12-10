@@ -187,6 +187,7 @@ const createSong = async () => {
   <div class="app-page">
     <div class="app-page-header">
       <h1 class="grow">Song library</h1>
+      <router-link class="app-link-btn" :to="{ name: 'worship-group' }">Worship Group</router-link>
       <router-link class="app-link-btn" :to="{ name: 'ccli-report' }">CCLI report</router-link>
       <Button @click="showAdd = true">Add song</Button>
     </div>
