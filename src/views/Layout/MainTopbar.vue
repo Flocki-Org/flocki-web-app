@@ -2,12 +2,15 @@
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue'
 import { useAuth } from '@websanova/vue-auth'
 import { useSidebar } from '@/composables/useSidebar'
+import { endBrowserSession } from '@/browserSession'
 
 const auth = useAuth()
 const { toggle } = useSidebar()
 
-const logout = () => {
-  auth.logout({
+const logout = async () => {
+  await endBrowserSession()
+  await auth.logout({
+    makeRequest: false,
     redirect: {
       name: 'login'
     }

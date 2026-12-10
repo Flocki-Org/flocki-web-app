@@ -23,7 +23,7 @@ const credentials = reactive({
 const login = () => {
   if (!isLoggingIn.value) {
     isLoggingIn.value = true
-    //error.value = ''
+    error.value = ''
 
     
     const params = new URLSearchParams({
@@ -42,10 +42,12 @@ const login = () => {
       .catch((err) => {
         console.log('Login failed');
 
-        if (err.response.status === 422) {
+        if (err.response?.status === 422) {
           error.value = 'Incorrect email or password.';
-        } else if (err.response.status === 403) {
+        } else if (err.response?.status === 403) {
           error.value = err.response.data.detail;
+        } else {
+          error.value = "Couldn't sign in. Please try again.";
         }
 
         isLoggingIn.value = false;
