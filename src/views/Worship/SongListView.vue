@@ -23,6 +23,7 @@ const songs = ref<Song[]>([])
 interface SongUsage {
   songId: number
   lastUsed: string | null
+  nextScheduled?: string | null
   timesUsedLast3Months: number
 }
 const songUsage = ref<Partial<Record<number, SongUsage>>>({})
@@ -77,6 +78,13 @@ function lastPlanned(songId: number) {
   return usage.lastUsed ? dayjs(usage.lastUsed).format('D MMM YYYY') : 'No past plans'
 }
 
+function nextScheduled(songId: number) {
+  const usage = songUsage.value[songId]
+  if (!usage) return loadingUsage.value ? 'Loading…' : 'Unavailable'
+  if (usage.nextScheduled === undefined) return 'Unavailable'
+  return usage.nextScheduled ? dayjs(usage.nextScheduled).format('D MMM YYYY') : 'None scheduled'
+}
+
 load()
 
 const createSong = async () => {
@@ -119,6 +127,7 @@ const createSong = async () => {
                 <th>CCLI</th>
                 <th class="whitespace-nowrap">Last planned</th>
                 <th>Services in the last 3 months</th>
+                <th class="whitespace-nowrap">Next scheduled</th>
               </tr>
             </thead>
             <tbody>
@@ -132,6 +141,7 @@ const createSong = async () => {
                 <td>{{ song.ccliNumber }}</td>
                 <td class="whitespace-nowrap">{{ lastPlanned(song.id) }}</td>
                 <td class="tabular-nums">{{ songUsage[song.id]?.timesUsedLast3Months ?? '—' }}</td>
+                <td class="whitespace-nowrap">{{ nextScheduled(song.id) }}</td>
               </tr>
             </tbody>
           </table>
