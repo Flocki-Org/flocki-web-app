@@ -131,36 +131,41 @@ const songQuery = ref<Record<number, string>>({})
 type SongOption = { id: number; name: string; code?: string | null; songKey?: string | null }
 type SongUsage = { songId: number; lastUsed: string | null; timesUsedLast3Months: number }
 const songResults = ref<Record<number, SongOption[]>>({})
-const usageBySong = ref<Record<number, SongUsage>>({})
-const unavailableUsage = ref<Record<number, boolean>>({})
-const fetchingUsage = new Set<number>()
+const usageBefore = computed(() => plan.value?.occurrence.date ?? null)
+const usageBySong = ref<Record<string, SongUsage>>({})
+const unavailableUsage = ref<Record<string, boolean>>({})
+const fetchingUsage = new Set<string>()
+const usageKey = (before: string | null, songId: number) => `${before ?? 'today'}:${songId}`
 const visibleSongIds = computed(() => Array.from(new Set([
   ...items.value.filter(item => item.itemType === 'song' && item.songId).map(item => item.songId!),
   ...Object.values(songResults.value).flat().map(song => song.id),
 ])))
 
-watch(visibleSongIds, async ids => {
-  const missing = ids.filter(id => !usageBySong.value[id] && !fetchingUsage.has(id))
-  missing.forEach(id => fetchingUsage.add(id))
+watch([usageBefore, visibleSongIds], async ([before, ids]) => {
+  const key = (songId: number) => usageKey(before, songId)
+  const missing = ids.filter(id => !usageBySong.value[key(id)] && !fetchingUsage.has(key(id)))
+  missing.forEach(id => fetchingUsage.add(key(id)))
   for (let offset = 0; offset < missing.length; offset += 100) {
     const batch = missing.slice(offset, offset + 100)
     const params = new URLSearchParams()
+    if (before) params.set('before', before)
     batch.forEach(id => params.append('song_ids', String(id)))
     try {
       const response = await axios.get<SongUsage[]>('/songs/usage-summaries', { params })
-      for (const usage of response.data) usageBySong.value[usage.songId] = usage
-      batch.forEach(id => { unavailableUsage.value[id] = !usageBySong.value[id] })
+      for (const usage of response.data) usageBySong.value[key(usage.songId)] = usage
+      batch.forEach(id => { unavailableUsage.value[key(id)] = !usageBySong.value[key(id)] })
     } catch {
-      batch.forEach(id => { unavailableUsage.value[id] = true })
+      batch.forEach(id => { unavailableUsage.value[key(id)] = true })
     } finally {
-      batch.forEach(id => fetchingUsage.delete(id))
+      batch.forEach(id => fetchingUsage.delete(key(id)))
     }
   }
 })
 
 function songUsageLabel(songId: number) {
-  const usage = usageBySong.value[songId]
-  if (!usage) return unavailableUsage.value[songId] ? 'Song history unavailable' : 'Loading song history…'
+  const key = usageKey(usageBefore.value, songId)
+  const usage = usageBySong.value[key]
+  if (!usage) return unavailableUsage.value[key] ? 'Song history unavailable' : 'Loading song history…'
   const last = usage.lastUsed ? `Last planned: ${dayjs(usage.lastUsed).format('D MMM YYYY')}` : 'No past service plans'
   return `${last} · In ${usage.timesUsedLast3Months} ${usage.timesUsedLast3Months === 1 ? 'service' : 'services'} in the last 3 months`
 }
