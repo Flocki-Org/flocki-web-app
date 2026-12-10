@@ -11,6 +11,7 @@ import App from './App.vue'
 import driverAuthBearer from '@/drivers/auth/bearer.js'
 import router from './router'
 import { filters } from '@/utils/dates'
+import { installBrowserRenewal } from '@/browserSession'
 
 import '@/assets/base.css'
 import 'vue-skeletor/dist/vue-skeletor.css'
@@ -30,13 +31,13 @@ const auth = createAuth({
   },
   options: {
     loginData: {
-      url: 'login',
+      url: 'auth/web-login',
     },
     fetchData: {
       url: 'users',
     },
-    refreshToken: {
-      autoRefreshToken: false,
+    refreshData: {
+      enabled: false,
     },
   },
 })
@@ -46,8 +47,9 @@ const app = createApp(App)
 
 app.config.globalProperties.$filters = filters
 app.use(pinia)
-app.use(router)
 app.provide('axios', axios)
 app.use(auth)
+installBrowserRenewal(axios, auth)
+app.use(router)
 app.component(Skeletor.name, Skeletor)
 app.mount('#app')
