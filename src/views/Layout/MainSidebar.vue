@@ -206,6 +206,7 @@ const menu = [
     subMenu: [
       { name: "All Services", to: { name: 'services' }, openForPath: '/services' },
       { name: "All Service Templates", to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
+      { name: "Service Leaders", to: { name: 'service-leaders' } },
     ],
   },
   {
