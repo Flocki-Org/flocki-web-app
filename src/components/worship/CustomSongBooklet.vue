@@ -6,7 +6,7 @@ import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import SongBookletDownloads from './SongBookletDownloads.vue'
 
 type Song = { id: number; name: string; code?: string; secondaryName?: string; songKey?: string }
-const title = ref('Custom song booklet')
+const title = ref('Song booklet')
 const query = ref('')
 const results = ref<Song[]>([])
 const selected = ref<{ id: number; title: string }[]>([])
@@ -118,7 +118,7 @@ const loadRequest = () => ({ songIds: selected.value.map(item => item.id) })
         </li>
       </ol>
       <p v-if="selected.length >= 40" class="mt-3 text-sm text-slate-600">This booklet has reached the 40-song limit.</p>
-      <SongBookletDownloads :key="revision" :title="title.trim() || 'Custom song booklet'"
+      <SongBookletDownloads :key="revision" :title="title.trim() || 'Song booklet'"
         :load-request="loadRequest" :disabled="!selected.length" class="mt-5 border-t border-slate-200 pt-5" />
     </section>
   </div>

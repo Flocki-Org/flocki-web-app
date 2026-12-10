@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import BookletPdfIcon from './BookletPdfIcon.vue'
 import { MissingBookletSheets, requestBooklet, type BookletRequest } from './songBooklet'
@@ -17,11 +18,13 @@ watch(() => [props.title, props.loadRequest], () => {
 })
 onBeforeUnmount(() => active?.abort())
 
-function save(pdf: Blob, type: SheetType, title: string) {
+function save(pdf: Blob, type: SheetType, title: string, request: BookletRequest) {
   const url = URL.createObjectURL(pdf)
   const link = document.createElement('a')
   link.href = url
-  link.download = `${title.replace(/[\\/:*?"<>|]/g, '-').slice(0, 120)} - ${sheetTypeLabels[type]}.pdf`
+  // The service title already includes its scheduled date. Date standalone downloads without changing the API cache key.
+  const stamp = 'songIds' in request ? ' - ' + dayjs().format('YYYY-MM-DD HHmmss') : ''
+  link.download = `${title.replace(/[\\/:*?"<>|]/g, '-').slice(0, 120)} - ${sheetTypeLabels[type]}${stamp}.pdf`
   document.body.appendChild(link)
   link.click()
   link.remove()
@@ -44,7 +47,7 @@ async function download(type: SheetType, availableOnly = false) {
     if (controller.signal.aborted) return
     if (await pdf.slice(0, 5).text() !== '%PDF-') throw new Error('The server did not return a PDF.')
     if (controller.signal.aborted) return
-    save(pdf, type, title)
+    save(pdf, type, title, request)
     partial.value = null
   } catch (e) {
     if (controller.signal.aborted) return
