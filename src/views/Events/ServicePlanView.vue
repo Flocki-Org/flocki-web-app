@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { songTitle } from '@/utils/songTitle'
+import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
 import type { RosterPerson } from '@/api/ministryRosters'
@@ -133,10 +134,87 @@ const status = ref<'draft' | 'final'>('draft')
 const error = ref('')
 const notice = ref('')
 const saving = ref(false)
-const songQuery = ref<Record<number, string>>({})
-type SongOption = { id: number; name: string; secondaryName?: string | null; code?: string | null; songKey?: string | null }
+const serviceTheme = ref('')
+const editingTheme = ref(false)
+const mainSermon = computed(() => items.value.find(item => item.itemType === 'sermon' && (item.title?.trim() || item.scriptureReference?.trim()))
+  ?? items.value.find(item => item.itemType === 'sermon'))
+const serviceFocus = computed(() => ({
+  theme: serviceTheme.value.trim(),
+  sermon_title: mainSermon.value?.title?.trim().slice(0, 240) ?? '',
+  passage: mainSermon.value?.scriptureReference?.trim().slice(0, 240) ?? '',
+}))
+const hasFocus = computed(() => Object.values(serviceFocus.value).some(Boolean))
+type SongOption = {
+  id: number; name: string; secondaryName?: string | null; code?: string | null; songKey?: string | null
+  themes?: string[]; tags?: string[]; scriptureReferences?: string[]
+  matchedThemes?: string[]; matchedTags?: string[]; matchedScripture?: string[]; titleMatch?: boolean
+}
 type SongUsage = { songId: number; lastUsed: string | null; timesUsedLast3Months: number }
-const songResults = ref<Record<number, SongOption[]>>({})
+const suggestedSongs = ref<SongOption[]>([])
+const suggestionsLoading = ref(false)
+const suggestionsError = ref(false)
+const picker = ref<HTMLDialogElement | null>(null)
+const pickerSearch = ref<HTMLInputElement | null>(null)
+const pickerEditorId = ref<number | null>(null)
+const pickerTab = ref<'suggested' | 'library'>('library')
+const songQuery = ref('')
+const songResults = ref<SongOption[]>([])
+const searchLoading = ref(false)
+let priorPickerFocus: HTMLElement | null = null
+
+function suggestionReasons(song: SongOption) {
+  const labels = [...(song.matchedScripture ?? []), ...(song.matchedThemes ?? []), ...(song.matchedTags ?? [])]
+  const matches = [...new Set(labels)]
+  if (matches.length) return 'Matches ' + matches.join(' · ')
+  return song.titleMatch ? 'Matches sermon title keywords' : ''
+}
+
+watch([serviceFocus, isTemplate, loading], ([focus, templateMode, isLoading], _, onCleanup) => {
+  suggestedSongs.value = []
+  suggestionsError.value = false
+  if (templateMode || isLoading || !hasFocus.value) {
+    suggestionsLoading.value = false
+    return
+  }
+  const controller = new AbortController()
+  suggestionsLoading.value = true
+  const timer = setTimeout(async () => {
+    try {
+      const { data } = await axios.post<SongOption[]>('/songs/service-suggestions', focus, { signal: controller.signal })
+      if (!controller.signal.aborted) suggestedSongs.value = data
+    } catch {
+      if (!controller.signal.aborted) suggestionsError.value = true
+    } finally {
+      if (!controller.signal.aborted) suggestionsLoading.value = false
+    }
+  }, 300)
+  onCleanup(() => { clearTimeout(timer); controller.abort() })
+})
+
+watch(songQuery, (value, _, onCleanup) => {
+  const term = value.trim()
+  songResults.value = []
+  lookupError.value = ''
+  searchLoading.value = false
+  if (term.length < 2) return
+  searchLoading.value = true
+  const controller = new AbortController()
+  const timer = setTimeout(async () => {
+    try {
+      const { data } = await axios.get<{ items: SongOption[] }>('/songs', {
+        params: { search: term, page: 1, page_size: 8 }, signal: controller.signal,
+      })
+      if (!controller.signal.aborted) songResults.value = data.items ?? []
+    } catch {
+      if (!controller.signal.aborted) lookupError.value = 'Could not search the song library. Please try again.'
+    } finally {
+      if (!controller.signal.aborted) searchLoading.value = false
+    }
+  }, 250)
+  onCleanup(() => { clearTimeout(timer); controller.abort() })
+})
+
+const pickerMatches = computed(() => pickerTab.value === 'suggested' ? suggestedSongs.value : songResults.value)
 const usageBefore = computed(() => plan.value?.occurrence.date ?? null)
 const usageBySong = ref<Record<string, SongUsage>>({})
 const unavailableUsage = ref<Record<string, boolean>>({})
@@ -144,7 +222,8 @@ const fetchingUsage = new Set<string>()
 const usageKey = (before: string | null, songId: number) => `${before ?? 'today'}:${songId}`
 const visibleSongIds = computed(() => Array.from(new Set([
   ...items.value.filter(item => item.itemType === 'song' && item.songId).map(item => item.songId!),
-  ...Object.values(songResults.value).flat().map(song => song.id),
+  ...songResults.value.map(song => song.id),
+  ...suggestedSongs.value.map(song => song.id),
 ])))
 
 watch([usageBefore, visibleSongIds], async ([before, ids]) => {
@@ -196,6 +275,9 @@ const load = async () => {
   appliedNamedTemplate.value = ''
   plan.value = null
   serviceLeader.value = null
+  serviceTheme.value = ''
+  editingTheme.value = false
+  picker.value?.close()
   savedDraftSnapshot.value = ''
   autosaveError.value = ''
   autosaveConfirmed.value = false
@@ -218,6 +300,7 @@ const load = async () => {
     if (request !== loadSequence) return
     plan.value = loadedPlan
     serviceLeader.value = loadedPlan.serviceLeader ?? null
+    serviceTheme.value = loadedPlan.serviceTheme ?? ''
     status.value = loadedPlan.status
     items.value = loadedPlan.items.map(blankItem)
     savedDraftSnapshot.value = draftSnapshot.value
@@ -230,7 +313,7 @@ const load = async () => {
   }
 }
 
-const draftSnapshot = computed(() => JSON.stringify(items.value.map(itemPayload)))
+const draftSnapshot = computed(() => JSON.stringify({ theme: serviceTheme.value.trim(), items: items.value.map(itemPayload) }))
 const savedDraftSnapshot = ref('')
 const hasUnsavedPlan = computed(() => !isTemplate.value && !!plan.value && draftSnapshot.value !== savedDraftSnapshot.value)
 const autosaveError = ref('')
@@ -257,6 +340,7 @@ function saveDraftInBackground(): Promise<boolean> {
   const context = loadSequence
   const snapshot = draftSnapshot.value
   const editedItems = items.value.map(item => ({ ...item }))
+  const theme = serviceTheme.value.trim() || null
   const series = seriesId.value
   const originalDate = date.value
   autosaving.value = true
@@ -264,7 +348,7 @@ function saveDraftInBackground(): Promise<boolean> {
   const write = async () => {
     let savedSuccessfully = false
     try {
-      const saved = await eventsApi.savePlan(series, originalDate, 'draft', editedItems)
+      const saved = await eventsApi.savePlan(series, originalDate, 'draft', editedItems, theme)
       if (context === loadSequence) {
         plan.value = saved
         savedDraftSnapshot.value = snapshot
@@ -393,10 +477,11 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
       notice.value = 'Template saved. New plans start from this.'
     } else {
       if (draftWrite) await draftWrite
-      const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value)
+      const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value, serviceTheme.value.trim() || null)
       if (request !== loadSequence) return
       plan.value = saved
       appliedNamedTemplate.value = ''
+      serviceTheme.value = saved.serviceTheme ?? ''
       status.value = saved.status
       items.value = saved.items.map(blankItem)
       savedDraftSnapshot.value = draftSnapshot.value
@@ -411,29 +496,67 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
   }
 }
 
-const searchSongs = async (index: number) => {
-  lookupError.value = ''
-  const term = songQuery.value[index] || ''
-  songResults.value[index] = []
-  if (term.trim().length < 2) {
-    return
-  }
-  try {
-    const response = await axios.get('/songs', { params: { search: term, page: 1, page_size: 8 } })
-    if (songQuery.value[index] === term && items.value.some(item => item.editorId === index)) songResults.value[index] = response.data.items ?? []
-  } catch {
-    if (songQuery.value[index] === term) lookupError.value = 'Could not search the song library. Please try again.'
-  }
+async function editTheme() {
+  editingTheme.value = true
+  await nextTick()
+  document.getElementById('service-theme')?.focus()
 }
 
-const chooseSong = (index: number, song: SongOption) => {
-  const item = items.value[index]
+async function editSermon() {
+  if (mainSermon.value) openId.value = mainSermon.value.editorId
+  else addItem('sermon')
+  await nextTick()
+  const field = document.getElementById('plan-title-' + openId.value)
+  field?.scrollIntoView({ block: 'center' })
+  field?.focus({ preventScroll: true })
+}
+
+async function openSongPicker(editorId: number | null = null, recommendedId?: number) {
+  if (saving.value) return
+  priorPickerFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  pickerEditorId.value = editorId
+  songQuery.value = ''
+  pickerTab.value = !isTemplate.value && hasFocus.value ? 'suggested' : 'library'
+  picker.value?.showModal()
+  await nextTick()
+  if (recommendedId) {
+    const target = document.getElementById('pick-song-' + recommendedId)
+    target?.focus()
+  } else pickerSearch.value?.focus()
+}
+
+function closeSongPicker() {
+  songQuery.value = ''
+  pickerEditorId.value = null
+  priorPickerFocus?.focus()
+  priorPickerFocus = null
+}
+
+function selectPickerSong(song: SongOption) {
+  const editorId = pickerEditorId.value
+  if (editorId === null) addItem('song')
+  const item = items.value.find(item => item.editorId === (editorId ?? openId.value))
+  if (!item) return
+  const previousDefault = item.songDefaultKey
+  if (!item.songKey || (previousDefault && item.songKey === previousDefault)) item.songKey = song.songKey || ''
   item.songId = song.id
   item.songName = song.name
+  item.songDefaultKey = song.songKey
   item.title = song.name
-  if (!item.songKey) item.songKey = song.songKey || ''
-  songResults.value[item.editorId] = []
-  songQuery.value[item.editorId] = ''
+  picker.value?.close()
+}
+
+function clearLibrarySong(item: EditorItem) {
+  if (item.songDefaultKey === item.songKey) item.songKey = ''
+  item.songId = null
+  item.songName = null
+  item.songDefaultKey = null
+  item.title = ''
+}
+
+function addBlankSong() {
+  if (pickerEditorId.value === null) addItem('song')
+  picker.value?.close()
 }
 
 const searchPeople = async (index: number) => {
@@ -513,6 +636,41 @@ const printPlan = () => window.print()
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <Toaster :message="notice" type="success" :show="Boolean(notice)" :timeout="2500" @close="notice = ''" />
 
+  <dialog ref="picker" aria-labelledby="service-song-picker-title" @close="closeSongPicker" @keydown.esc.prevent="picker?.close()"
+    class="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl backdrop:bg-slate-900/55 sm:p-6">
+    <div class="flex items-start justify-between gap-4">
+      <div><h2 id="service-song-picker-title" class="text-xl font-bold">Choose a song</h2>
+        <p class="text-sm text-slate-600">{{ isTemplate ? 'For this template' : 'For this service plan' }}</p></div>
+      <button type="button" class="app-toolbar-btn" aria-label="Close song picker" @click="picker?.close()">✕</button>
+    </div>
+    <label class="sr-only" for="service-song-search">Search song library</label>
+    <input id="service-song-search" ref="pickerSearch" v-model="songQuery" type="search" autocomplete="off"
+      class="app-field mt-3" placeholder="Search by title, code, theme, or Scripture" @input="pickerTab = 'library'" />
+    <div v-if="!isTemplate && hasFocus" class="mt-2 flex gap-4 border-b border-slate-200 text-sm">
+      <button type="button" class="border-b-2 py-2" :class="pickerTab === 'suggested' ? 'border-indigo-600 font-semibold text-indigo-800' : 'border-transparent text-slate-600'"
+        :aria-pressed="pickerTab === 'suggested'" @click="pickerTab = 'suggested'; songQuery = ''">Suggested for this service</button>
+      <button type="button" class="border-b-2 py-2" :class="pickerTab === 'library' ? 'border-indigo-600 font-semibold text-indigo-800' : 'border-transparent text-slate-600'"
+        :aria-pressed="pickerTab === 'library'" @click="pickerTab = 'library'; pickerSearch?.focus()">Song library</button>
+    </div>
+    <p v-if="pickerTab === 'suggested' && suggestionsLoading || pickerTab === 'library' && searchLoading" class="py-4 text-sm text-slate-600" role="status">Finding songs…</p>
+    <p v-else-if="pickerTab === 'suggested' && suggestionsError || pickerTab === 'library' && lookupError" class="py-4 text-sm text-rose-700" role="status">{{ pickerTab === 'suggested' ? 'Suggestions are unavailable. Try the song library.' : lookupError }}</p>
+    <p v-else-if="!pickerMatches.length" class="py-4 text-sm text-slate-600" role="status">{{ pickerTab === 'suggested' ? 'No library songs match the service focus yet.' : songQuery.trim().length < 2 ? 'Type at least two characters to search.' : 'No songs found.' }}</p>
+    <ul v-else class="mt-3 space-y-2">
+      <li v-for="song in pickerMatches" :key="song.id" class="rounded-xl border border-slate-200 p-3">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0"><h3 class="break-words text-sm font-bold"><span v-if="song.code" class="mr-1 text-xs text-slate-600">{{ song.code }} ·</span>{{ songTitle(song) }}</h3>
+            <p class="mt-0.5 text-xs text-slate-600">{{ song.songKey ? 'Key ' + song.songKey + ' · ' : '' }}{{ songUsageLabel(song.id) }}</p></div>
+          <button :id="'pick-song-' + song.id" type="button" class="shrink-0 rounded-md bg-indigo-700 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-800"
+            :aria-label="'Use song: ' + song.name" @click="selectPickerSong(song)">Use song</button>
+        </div>
+        <p v-if="suggestionReasons(song)" class="mt-1 text-xs text-indigo-800">{{ suggestionReasons(song) }}</p>
+        <ServiceSongLabels :themes="song.themes" :tags="song.tags" :scripture="song.scriptureReferences"
+          :matched-themes="song.matchedThemes" :matched-tags="song.matchedTags" :matched-scripture="song.matchedScripture" />
+      </li>
+    </ul>
+    <button v-if="pickerEditorId === null" type="button" class="mt-4 text-sm font-semibold text-indigo-700" @click="addBlankSong">Add a blank song slot instead</button>
+  </dialog>
+
   <div class="app-page print-hidden">
     <div class="app-page-header">
       <router-link class="inline-flex text-gray-600 no-underline" :to="namedTemplate ? { name: 'named-service-templates' } : template ? { name: 'events' } : { name: 'services' }" aria-label="Back">
@@ -540,6 +698,23 @@ const printPlan = () => window.print()
         :cancelled="plan.occurrence.status === 'cancelled'" @assigned="serviceLeader = $event" />
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
+      <section v-if="!isTemplate && plan" class="rounded-xl border border-indigo-200 border-l-4 border-l-indigo-500 bg-indigo-50/40 p-4 sm:p-5" aria-label="Sermon and service theme">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div class="min-w-0">
+            <p class="mb-1 text-xs font-bold uppercase tracking-widest text-indigo-800">Sermon</p>
+            <h2 class="break-words text-xl font-bold text-slate-900 sm:text-2xl">{{ mainSermon?.title?.trim() || (mainSermon?.scriptureReference?.trim() ? 'Sermon passage' : 'No sermon details yet') }}</h2>
+            <p v-if="mainSermon?.scriptureReference?.trim()" class="mt-1 break-words font-semibold text-indigo-800">{{ mainSermon.scriptureReference }}</p>
+            <button type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="editSermon">{{ mainSermon ? 'Edit in sermon row ↓' : '+ Add sermon details' }}</button>
+          </div>
+          <div class="max-w-full text-sm">
+            <label for="service-theme" class="mb-1 block text-xs text-slate-600">Service theme</label>
+            <input v-if="editingTheme" id="service-theme" v-model="serviceTheme" class="app-field w-auto max-w-full" maxlength="120" placeholder="e.g. Assurance"
+              @keydown.enter.prevent="editingTheme = false" @blur="editingTheme = false" />
+            <button v-else type="button" class="max-w-full break-words rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-800"
+              @click="editTheme">{{ serviceTheme || '+ Add service theme' }}{{ serviceTheme ? ' · Edit' : '' }}</button>
+          </div>
+        </div>
+      </section>
       <section class="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -548,7 +723,7 @@ const printPlan = () => window.print()
             <p class="mt-1 text-sm text-slate-500">{{ items.length }} {{ items.length === 1 ? 'item' : 'items' }} · {{ total }} minutes planned</p>
           </div>
           <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Add plan items">
-            <button v-for="type in quickItems" :key="type.value" type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100" @click="addItem(type.value)">+ {{ type.label }}</button>
+            <button v-for="type in quickItems" :key="type.value" type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100" @click="type.value === 'song' ? openSongPicker() : addItem(type.value)">+ {{ type.label }}</button>
             <div class="relative" @keydown.esc="addMenuOpen = false">
               <button type="button" class="app-link-btn" :aria-expanded="addMenuOpen" aria-controls="more-plan-items" @click="addMenuOpen = !addMenuOpen">+ More</button>
               <div v-show="addMenuOpen" id="more-plan-items" class="absolute right-0 z-20 mt-2 grid w-48 rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg">
@@ -557,6 +732,22 @@ const printPlan = () => window.print()
             </div>
           </div>
         </div>
+        <details v-if="!isTemplate && hasFocus" class="mt-3 border-t border-slate-200 pt-2">
+          <summary class="cursor-pointer text-sm font-semibold text-indigo-800">Suggested songs
+            <span v-if="suggestionsLoading" class="font-normal text-slate-600"> · finding matches…</span>
+            <span v-else-if="!suggestionsError" class="font-normal text-slate-600"> · {{ suggestedSongs.length }} {{ suggestedSongs.length === 1 ? 'match' : 'matches' }}</span>
+          </summary>
+          <p v-if="suggestionsError" class="mt-2 text-sm text-slate-600">Suggestions are unavailable. You can still search the song library.</p>
+          <p v-else-if="!suggestionsLoading && !suggestedSongs.length" class="mt-2 text-sm text-slate-600">No library songs match the service focus yet.</p>
+          <ul v-else class="mt-2 divide-y divide-slate-100">
+            <li v-for="song in suggestedSongs.slice(0, 3)" :key="song.id" class="flex items-center justify-between gap-3 py-2">
+              <div class="min-w-0"><p class="break-words font-semibold text-slate-900">{{ songTitle(song) }}</p>
+                <p class="break-words text-xs text-indigo-700">{{ suggestionReasons(song) }}</p></div>
+              <button type="button" class="app-link-btn shrink-0" :aria-label="'View ' + song.name" @click="openSongPicker(null, song.id)">View</button>
+            </li>
+          </ul>
+          <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">View all suggestions</button>
+        </details>
       </section>
       <div v-if="items.length === 0" class="app-empty-state">
         <div class="max-w-md text-center">
@@ -639,20 +830,11 @@ const printPlan = () => window.print()
           <p v-if="item.songId" class="text-sm text-gray-800">
             {{ item.songName || item.title }}
             <span class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
-            <button type="button" class="ml-2 text-sky-700" @click="item.songId = null; item.songName = null; item.title = ''">Change</button>
+            <button type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="openSongPicker(item.editorId)">Change song</button>
+            <button type="button" class="ml-3 mt-1 text-sm text-slate-600" @click="clearLibrarySong(item)">Clear selection</button>
           </p>
-          <label v-else class="block text-sm text-slate-700">
-            Find a song in the library
-            <input v-model="songQuery[item.editorId]" class="app-field mt-1" placeholder="Search the song library" @input="searchSongs(item.editorId)" />
-          </label>
-          <ul v-if="songResults[item.editorId]?.length" class="rounded-md border border-gray-200">
-            <li v-for="song in songResults[item.editorId]" :key="song.id">
-              <button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-gray-50" @click="chooseSong(index, song)">
-                <span v-if="song.code" class="mr-1 text-slate-600">{{ song.code }} ·</span>{{ songTitle(song) }}<span v-if="song.songKey" class="text-slate-600"> · {{ song.songKey }}</span>
-                <span class="block text-xs text-slate-600">{{ songUsageLabel(song.id) }}</span>
-              </button>
-            </li>
-          </ul>
+          <button v-else type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800"
+            @click="openSongPicker(item.editorId)">Choose a song</button>
           <div v-if="!item.songId">
             <label :for="'song-title-' + item.editorId" class="block text-sm text-slate-700">Or enter a song title</label>
             <input :id="'song-title-' + item.editorId" v-model="item.title" class="app-field mt-1" placeholder="e.g. Opening hymn"
@@ -664,8 +846,8 @@ const printPlan = () => window.print()
           <input v-model="item.songKey" class="app-field" placeholder="Key for this service" />
         </div>
 
-        <input v-else v-model="item.title" class="app-field" :placeholder="item.itemType === 'sermon' ? 'Sermon title' : 'Title'" />
-        <input v-if="item.itemType === 'reading' || item.itemType === 'sermon'" v-model="item.scriptureReference" class="app-field" placeholder="Passage, such as John 1:1-14" />
+        <input v-else :id="'plan-title-' + item.editorId" v-model="item.title" :aria-label="item.itemType === 'sermon' ? 'Sermon title' : 'Item title'" class="app-field" :placeholder="item.itemType === 'sermon' ? 'Sermon title' : 'Title'" />
+        <input v-if="item.itemType === 'reading' || item.itemType === 'sermon'" v-model="item.scriptureReference" :aria-label="item.itemType === 'sermon' ? 'Sermon passage' : 'Scripture reading passage'" class="app-field" placeholder="Passage, such as John 1:1-14" />
 
         <div class="space-y-2">
           <p v-if="item.personId" class="text-sm text-gray-800">
