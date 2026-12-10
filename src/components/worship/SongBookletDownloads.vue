@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
+import BookletPdfIcon from './BookletPdfIcon.vue'
 import { MissingBookletSheets, requestBooklet, type BookletRequest } from './songBooklet'
 import { sheetTypes, sheetTypeLabels, type SheetType } from './songSheets'
 
@@ -59,7 +60,7 @@ async function download(type: SheetType, availableOnly = false) {
 
 <template>
   <component :is="collapsible ? 'details' : 'section'"
-    :class="collapsible ? 'group rounded-xl border border-slate-200 bg-slate-50 px-4' : 'app-panel app-panel-pad py-4'"
+    :class="collapsible ? 'group rounded-xl border border-slate-200 bg-slate-50 px-4' : 'rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6'"
     aria-label="Song booklets">
     <summary v-if="collapsible" class="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
       Song booklet downloads
@@ -67,11 +68,18 @@ async function download(type: SheetType, availableOnly = false) {
         <path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 0 1 1.06.02L10 11.17l3.71-3.94a.75.75 0 1 1 1.1 1.03l-4.27 4.53a.75.75 0 0 1-1.08 0L5.21 8.26a.75.75 0 0 1 .02-1.05Z" clip-rule="evenodd" />
       </svg>
     </summary>
-    <h2 v-else>Song booklets</h2>
+    <div v-else>
+      <h2 class="font-semibold text-slate-900">Download booklet</h2>
+      <p class="mt-1 text-sm text-slate-600">{{ disabled ? 'Add a song to unlock PDF downloads.' : 'Choose the sheet type you need.' }}</p>
+    </div>
     <div :class="collapsible ? 'space-y-3 border-t border-slate-200 pt-3 pb-4' : 'mt-3 space-y-3'">
-      <div class="flex flex-wrap gap-2">
-        <button v-for="type in sheetTypes" :key="type" class="app-link-btn" type="button"
-          :disabled="Boolean(busy) || disabled" @click="download(type)">{{ sheetTypeLabels[type] }} PDF</button>
+      <div :class="collapsible ? 'flex flex-wrap gap-2' : 'grid grid-cols-2 gap-2'">
+        <button v-for="type in sheetTypes" :key="type"
+          class="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left text-sm font-semibold text-slate-800 hover:border-indigo-300 hover:bg-indigo-50 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:opacity-55 disabled:hover:border-slate-200 disabled:hover:bg-white"
+          type="button" :disabled="Boolean(busy) || disabled" @click="download(type)">
+          <BookletPdfIcon class="h-5 w-5 shrink-0 text-red-700" />
+          <span>{{ sheetTypeLabels[type] }} <span class="sr-only">PDF</span></span>
+        </button>
       </div>
       <p v-if="busy" role="status" class="text-sm text-slate-600">Preparing {{ sheetTypeLabels[busy] }} booklet…</p>
       <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
