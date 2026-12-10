@@ -78,7 +78,7 @@ const createGroup = () => {
       <h1 class="grow min-w-0">Groups</h1>
       <Button @click="isOpen = true">Add group</Button>
     </div>
-    <LoadingIndicator v-if="isLoading" class="app-page-section" label="Loading groups…" />
+    <LoadingIndicator v-if="isLoading" label="Loading groups…" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
       Couldn't retrieve groups. <button type="button" class="app-link-btn" @click="loadGroups(page, perPage)">Try again</button>
     </div>

@@ -235,7 +235,7 @@ const createPerson = () => {
         </svg>Add person
       </Button>
     </div>
-    <LoadingIndicator v-if="isLoadingPeople" class="app-page-section" label="Loading people…" />
+    <LoadingIndicator v-if="isLoadingPeople" label="Loading people…" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
       Couldn't retrieve people. <button type="button" class="app-link-btn" @click="loadPeople(page, perPage)">Try again</button>
     </div>

@@ -112,7 +112,7 @@ const createMinistry = async () => {
       <Button @click="openCreate">Add ministry</Button>
     </div>
 
-    <LoadingIndicator v-if="isLoading" class="app-page-section" label="Loading ministries…" />
+    <LoadingIndicator v-if="isLoading" label="Loading ministries…" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
       Couldn't retrieve ministries. <button type="button" class="app-link-btn" @click="loadMinistries()">Try again</button>
     </div>

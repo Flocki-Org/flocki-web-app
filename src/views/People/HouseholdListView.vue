@@ -183,7 +183,7 @@ const redirectToPersonPage = (member) =>  {
         </svg>Add Household
       </Button>
     </div>
-    <LoadingIndicator v-if="isLoadingHousehold" class="app-page-section" label="Loading households…" />
+    <LoadingIndicator v-if="isLoadingHousehold" label="Loading households…" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
       Couldn't retrieve households. <button type="button" class="app-link-btn" @click="loadHouseholds(page, perPage)">Try again</button>
     </div>

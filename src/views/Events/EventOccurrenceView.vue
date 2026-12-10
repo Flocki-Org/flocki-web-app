@@ -240,7 +240,7 @@ async function loadBookletRequest() {
 <template>
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <Toaster :message="notice" type="success" :show="Boolean(notice)" :timeout="2500" @close="notice = ''" />
-  <LoadingIndicator v-if="loading" class="app-page-section" label="Loading event…" />
+  <LoadingIndicator v-if="loading" label="Loading event…" />
   <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
     Couldn't open this event. <button type="button" class="app-link-btn" @click="load">Try again</button>
   </div>

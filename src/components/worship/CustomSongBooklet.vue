@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import { axios } from '@/axios'
 import { songTitle } from '@/utils/songTitle'
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import SongBookletDownloads from './SongBookletDownloads.vue'
 
 type Song = { id: number; name: string; code?: string; secondaryName?: string; songKey?: string }
@@ -70,7 +71,7 @@ const loadRequest = () => ({ songIds: selected.value.map(item => item.id) })
           class="app-field min-h-11 w-full !pl-10" placeholder="Search by title, code or CCLI" />
       </div>
       <div class="mt-4" :aria-busy="loading">
-        <p v-if="loading" role="status" class="text-sm text-slate-600">Searching the song library…</p>
+        <LoadingIndicator v-if="loading" variant="inline" label="Searching the song library…" />
         <p v-else-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
         <p v-else-if="searched && !results.length" role="status" class="text-sm text-slate-600">No songs match. Try another title or code.</p>
         <p v-else-if="!query.trim()" class="rounded-xl border border-dashed border-slate-200 px-4 py-5 text-sm text-slate-600">

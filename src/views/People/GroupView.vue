@@ -242,14 +242,14 @@ const addEvent = () => {
   <Toaster message="Couldn't retrieve this group." type="error" :show="showError" @close="showError = false"></Toaster>
   <Toaster :message="notice" type="success" :show="Boolean(notice)" @close="notice = ''"></Toaster>
   <Toaster :message="actionError" type="error" :show="Boolean(actionError)" @close="actionError = ''"></Toaster>
-  <div class="app-page">
+  <LoadingIndicator v-if="isLoading" label="Loading group…" />
+  <div v-else class="app-page">
     <div class="app-page-header">
       <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="{ name: 'groups' }" aria-label="Back to groups">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z"></path></svg>
       </router-link>
       <h1 class="grow min-w-0">
-        <Skeletor v-if="isLoading" width="180"></Skeletor>
-        <template v-else>{{ group?.name }}</template>
+        {{ group?.name }}
       </h1>
       <span v-if="group?.status" class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium capitalize text-sky-800">{{ group.status }}</span>
       <Button v-if="group" stealth @click="openEdit">Edit group</Button>
@@ -268,7 +268,7 @@ const addEvent = () => {
               <p class="text-sm text-gray-500">Events linked to this group.</p>
               <Button @click="addEvent">Add event</Button>
             </div>
-            <LoadingIndicator v-if="loadingSeries" label="Loading group events…" />
+            <LoadingIndicator v-if="loadingSeries" variant="section" label="Loading group events…" />
             <p v-else-if="seriesFailed" class="app-panel-pad pb-6 text-sm text-red-700" role="alert">
               Couldn't load group events. <button type="button" class="app-link-btn" @click="loadSeries(route.params.id)">Try again</button>
             </p>

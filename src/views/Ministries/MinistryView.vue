@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { inject, ref } from 'vue'
 import { useRoute } from 'vue-router'
@@ -201,14 +202,14 @@ const unassignGroup = async (groupId: number, name: string) => {
   <Toaster message="Couldn't retrieve this ministry." type="error" :show="showError" @close="showError = false"></Toaster>
   <Toaster :message="notice" type="success" :show="Boolean(notice)" @close="notice = ''"></Toaster>
   <Toaster :message="actionError" type="error" :show="Boolean(actionError)" @close="actionError = ''"></Toaster>
-  <div class="app-page">
+  <LoadingIndicator v-if="isLoading" label="Loading ministry…" />
+  <div v-else class="app-page">
     <div class="app-page-header">
       <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="{ name: 'ministries' }" aria-label="Back to ministries">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z"></path></svg>
       </router-link>
       <h1 class="grow min-w-0">
-        <Skeletor v-if="isLoading" width="180"></Skeletor>
-        <template v-else>{{ ministry?.name }}</template>
+        {{ ministry?.name }}
       </h1>
       <Button v-if="ministry" stealth @click="openEdit">Edit ministry</Button>
     </div>

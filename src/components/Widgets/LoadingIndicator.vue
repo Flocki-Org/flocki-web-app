@@ -1,12 +1,24 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ label?: string }>(), { label: 'Loading…' })
+withDefaults(defineProps<{ label?: string; variant?: 'page' | 'section' | 'inline' }>(), {
+  label: 'Loading…',
+  variant: 'page',
+})
 </script>
 
 <template>
-  <div role="status" class="flex min-h-12 items-center gap-2 px-4 py-2 text-sm text-slate-600">
+  <div
+    role="status"
+    class="flex items-center justify-center text-center text-sm font-medium text-gray-600"
+    :class="{
+      'pointer-events-none fixed inset-0 z-10 flex-col gap-4 px-6 lg:left-menu': variant === 'page',
+      'min-h-28 flex-col gap-3 px-4 py-5': variant === 'section',
+      'min-h-10 gap-2': variant === 'inline',
+    }"
+  >
     <span
       aria-hidden="true"
-      class="size-4 shrink-0 rounded-full border-2 border-sky-200 border-t-sky-700 motion-safe:animate-spin"
+      class="shrink-0 rounded-full border-solid border-gray-300 border-t-gray-600 motion-safe:animate-spin"
+      :class="{ 'size-14 border-4': variant === 'page', 'size-9 border-3': variant === 'section', 'size-4 border-2': variant === 'inline' }"
     />
     <span>{{ label }}</span>
   </div>
