@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { eventsApi, namedTemplatesApi, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
 import { PLAN_ITEM_TYPES, formatTime, planItemLabel, timeRange } from '@/utils/events'
+
+import { missingSongNumbers, songNeedsTitle } from './planSongValidation'
 
 const props = defineProps<{ template?: boolean; namedTemplate?: boolean }>()
 const route = useRoute()
@@ -72,7 +74,7 @@ function applyTemplate() {
 
 async function saveCopyAsTemplate() {
   const name = nameForCopy.value.trim()
-  if (!name || !items.value.length || templateBusy.value) return
+  if (!name || !items.value.length || templateBusy.value || !validateSongs()) return
   const request = ++templateRequest
   templateBusy.value = true
   templateError.value = ''
@@ -93,6 +95,27 @@ const plan = ref<Plan | null>(null)
 type EditorItem = PlanItem & { editorId: number }
 let nextEditorId = 0
 const items = ref<EditorItem[]>([])
+const showSongValidation = ref(false)
+const incompleteSongs = computed(() => missingSongNumbers(items.value))
+const missingSongsMessage = computed(() => {
+  const numbers = incompleteSongs.value
+  return numbers.length === 1
+    ? `Song row ${numbers[0]} needs a title or a song from the library.`
+    : `Song rows ${numbers.join(', ')} need a title or a song from the library.`
+})
+
+function validateSongs() {
+  if (!incompleteSongs.value.length) return true
+  showSongValidation.value = true
+  openId.value = items.value.find(songNeedsTitle)?.editorId ?? null
+  const id = openId.value
+  void nextTick(() => {
+    const input = document.getElementById('song-title-' + id)
+    input?.scrollIntoView({ block: 'center' })
+    input?.focus({ preventScroll: true })
+  })
+  return false
+}
 const canCreateFromTemplate = computed(() => !isTemplate.value && !items.value.length && !plan.value?.items.length)
 const openId = ref<number | null>(null)
 const draggedId = ref<number | null>(null)
@@ -120,6 +143,7 @@ const load = async () => {
   lookupError.value = ''
   notice.value = ''
   openId.value = null
+  showSongValidation.value = false
   closeTemplatePanel()
   templateName.value = ''
   appliedNamedTemplate.value = ''
@@ -200,7 +224,7 @@ const dropOn = (index: number) => {
 }
 
 const save = async (nextStatus: 'draft' | 'final' = status.value) => {
-  if (saving.value || loading.value || loadFailed.value) return
+  if (saving.value || loading.value || loadFailed.value || !validateSongs()) return
   const request = loadSequence
   saving.value = true
   error.value = ''
@@ -302,8 +326,19 @@ function blankItem(item: PlanItem): EditorItem {
 }
 
 function detail(err: unknown, fallback = "Couldn't save the order of service.") {
-  const message = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail
-  return typeof message === 'string' ? message : fallback
+  const message = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
+  if (typeof message === 'string') return message
+  // FastAPI returns a list when specific request fields are invalid.
+  if (Array.isArray(message)) {
+    const first = message[0] as { loc?: unknown[]; msg?: unknown } | undefined
+    const itemsAt = first?.loc?.indexOf('items') ?? -1
+    const index = itemsAt >= 0 ? first?.loc?.[itemsAt + 1] : undefined
+    if (typeof first?.msg === 'string') {
+      const text = first.msg.replace(/^Value error, /, '')
+      return typeof index === 'number' ? `Row ${index + 1}: ${text}` : text
+    }
+  }
+  return fallback
 }
 
 const heading = computed(() => {
@@ -424,6 +459,7 @@ const printPlan = () => window.print()
           <Button :disabled="!nameForCopy.trim() || templateBusy" :show-loader="templateBusy" @click="saveCopyAsTemplate">Create template</Button>
         </div>
       </section>
+      <p v-if="showSongValidation && incompleteSongs.length" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ missingSongsMessage }}</p>
       <p v-if="lookupError" role="alert" class="text-sm text-red-700">{{ lookupError }}</p>
       <div v-if="items.length" class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
         <article v-for="(item, index) in items" :key="item.editorId" class="group" @dragover.prevent @drop.prevent="dropOn(index)">
@@ -433,6 +469,7 @@ const printPlan = () => window.print()
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
               <span class="min-w-0 py-1">
                 <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || planItemLabel(item.itemType) }}</span>
+                <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                 <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
                 <span v-if="item.personDisplayName || item.personName" class="block truncate text-xs text-slate-500 sm:hidden">{{ item.personDisplayName || item.personName }}</span>
               </span>
@@ -448,9 +485,12 @@ const printPlan = () => window.print()
         <div v-if="item.itemType === 'song'" class="space-y-2">
           <p v-if="item.songId" class="text-sm text-gray-800">
             {{ item.songName || item.title }}
-            <button type="button" class="ml-2 text-sky-700" @click="item.songId = null">Change</button>
+            <button type="button" class="ml-2 text-sky-700" @click="item.songId = null; item.songName = null; item.title = ''">Change</button>
           </p>
-          <input v-else v-model="songQuery[item.editorId]" class="app-field" placeholder="Search the song library" @input="searchSongs(item.editorId)" />
+          <label v-else class="block text-sm text-slate-700">
+            Find a song in the library
+            <input v-model="songQuery[item.editorId]" class="app-field mt-1" placeholder="Search the song library" @input="searchSongs(item.editorId)" />
+          </label>
           <ul v-if="songResults[item.editorId]?.length" class="rounded-md border border-gray-200">
             <li v-for="song in songResults[item.editorId]" :key="song.id">
               <button type="button" class="block w-full px-3 py-2 text-left text-sm hover:bg-gray-50" @click="chooseSong(index, song)">
@@ -458,6 +498,14 @@ const printPlan = () => window.print()
               </button>
             </li>
           </ul>
+          <div v-if="!item.songId">
+            <label :for="'song-title-' + item.editorId" class="block text-sm text-slate-700">Or enter a song title</label>
+            <input :id="'song-title-' + item.editorId" v-model="item.title" class="app-field mt-1" placeholder="e.g. Opening hymn"
+              :aria-invalid="showSongValidation && songNeedsTitle(item)" :aria-describedby="'song-title-help-' + item.editorId" />
+            <p :id="'song-title-help-' + item.editorId" class="mt-1 text-xs" :class="showSongValidation && songNeedsTitle(item) ? 'text-red-700' : 'text-slate-500'">
+              Choose a song from the library or enter a title here. You can choose the specific song later.
+            </p>
+          </div>
           <input v-model="item.songKey" class="app-field" placeholder="Key for this service" />
         </div>
 
