@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
-import { computed, inject, nextTick, ref, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
-import { eventsApi, namedTemplatesApi, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { eventsApi, itemPayload, namedTemplatesApi, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
@@ -69,7 +69,7 @@ function applyTemplate() {
   status.value = 'draft'
   openId.value = null
   closeTemplatePanel()
-  notice.value = 'Template loaded. Save the plan to keep these changes.'
+  notice.value = 'Template loaded.'
 }
 
 async function saveCopyAsTemplate() {
@@ -189,6 +189,9 @@ const load = async () => {
   templateName.value = ''
   appliedNamedTemplate.value = ''
   plan.value = null
+  savedDraftSnapshot.value = ''
+  autosaveError.value = ''
+  autosaveConfirmed.value = false
   items.value = []
   try {
     if (props.namedTemplate) {
@@ -209,6 +212,7 @@ const load = async () => {
     plan.value = loadedPlan
     status.value = loadedPlan.status
     items.value = loadedPlan.items.map(blankItem)
+    savedDraftSnapshot.value = draftSnapshot.value
   } catch {
     if (request !== loadSequence) return
     loadFailed.value = true
@@ -218,7 +222,92 @@ const load = async () => {
   }
 }
 
+const draftSnapshot = computed(() => JSON.stringify(items.value.map(itemPayload)))
+const savedDraftSnapshot = ref('')
+const hasUnsavedPlan = computed(() => !isTemplate.value && !!plan.value && draftSnapshot.value !== savedDraftSnapshot.value)
+const autosaveError = ref('')
+const autosaving = ref(false)
+const autosaveConfirmed = ref(false)
+let autosaveTimer: ReturnType<typeof setTimeout> | undefined
+let draftWrite: Promise<boolean> | null = null
+
+function clearAutosaveTimer() {
+  clearTimeout(autosaveTimer)
+  autosaveTimer = undefined
+}
+
+function scheduleAutosave() {
+  clearAutosaveTimer()
+  if (!hasUnsavedPlan.value || status.value !== 'draft' || loading.value || saving.value || draftWrite) return
+  autosaveTimer = setTimeout(() => { void saveDraftInBackground() }, 700)
+}
+
+function saveDraftInBackground(): Promise<boolean> {
+  clearAutosaveTimer()
+  if (draftWrite) return draftWrite
+  if (!hasUnsavedPlan.value || status.value !== 'draft' || loading.value || saving.value) return Promise.resolve(true)
+  const context = loadSequence
+  const snapshot = draftSnapshot.value
+  const editedItems = items.value.map(item => ({ ...item }))
+  const series = seriesId.value
+  const originalDate = date.value
+  autosaving.value = true
+  autosaveError.value = ''
+  const write = async () => {
+    let savedSuccessfully = false
+    try {
+      const saved = await eventsApi.savePlan(series, originalDate, 'draft', editedItems)
+      if (context === loadSequence) {
+        plan.value = saved
+        savedDraftSnapshot.value = snapshot
+        autosaveConfirmed.value = true
+      }
+      savedSuccessfully = true
+      return true
+    } catch (err) {
+      if (context === loadSequence) autosaveError.value = detail(err, "Couldn't autosave. Your changes are still here.")
+      return false
+    } finally {
+      draftWrite = null
+      autosaving.value = false
+      if (savedSuccessfully || snapshot !== draftSnapshot.value) scheduleAutosave()
+    }
+  }
+  draftWrite = write()
+  return draftWrite
+}
+
+async function flushDraft(): Promise<boolean> {
+  while (draftWrite || (hasUnsavedPlan.value && status.value === 'draft')) {
+    if (saving.value || !(await saveDraftInBackground())) return false
+  }
+  return true
+}
+
+async function protectNavigation() {
+  if (isTemplate.value) return true
+  if (saving.value) return false
+  if (status.value === 'final' && hasUnsavedPlan.value) {
+    return window.confirm('This final plan has unsaved edits. Leave without saving them?')
+  }
+  return flushDraft()
+}
+
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+  if (!hasUnsavedPlan.value && !draftWrite && (isTemplate.value || !saving.value)) return
+  event.preventDefault()
+  event.returnValue = ''
+}
+
+watch(draftSnapshot, scheduleAutosave)
 watch(() => route.fullPath, load, { immediate: true })
+onBeforeRouteLeave(protectNavigation)
+onBeforeRouteUpdate(protectNavigation)
+onMounted(() => window.addEventListener('beforeunload', warnBeforeUnload))
+onUnmounted(() => {
+  clearAutosaveTimer()
+  window.removeEventListener('beforeunload', warnBeforeUnload)
+})
 
 const total = computed(() => items.value.reduce((sum, item) => sum + (Number(item.durationMinutes) || 0), 0))
 
@@ -268,8 +357,10 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
   if (saving.value || loading.value || loadFailed.value) return
   if (!isTemplate.value && nextStatus === 'final' && !validateSongs()) return
   const request = loadSequence
+  clearAutosaveTimer()
   saving.value = true
   error.value = ''
+  autosaveError.value = ''
   try {
     if (props.namedTemplate) {
       if (!templateName.value.trim()) {
@@ -293,12 +384,14 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
       items.value = saved.map(blankItem)
       notice.value = 'Template saved. New plans start from this.'
     } else {
+      if (draftWrite) await draftWrite
       const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value)
       if (request !== loadSequence) return
       plan.value = saved
       appliedNamedTemplate.value = ''
       status.value = saved.status
       items.value = saved.items.map(blankItem)
+      savedDraftSnapshot.value = draftSnapshot.value
       notice.value = saved.status === 'final' ? 'Plan marked final.' : 'Draft saved.'
     }
     openId.value = null
@@ -598,7 +691,11 @@ const printPlan = () => window.print()
         <p class="mr-auto text-sm font-medium text-slate-600">{{ namedTemplate ? 'Template library' : template ? 'Series template' : status === 'final' ? 'Final plan' : 'Draft plan' }}</p>
         <Button v-if="isTemplate" :show-loader="saving" @click="save()">Save template</Button>
         <template v-else>
-          <button type="button" class="app-link-btn" @click="save('draft')">Save draft</button>
+          <span v-if="status === 'draft'" role="status" class="text-sm" :class="autosaveError ? 'text-red-700' : 'text-slate-600'">
+            {{ autosaveError || (autosaving ? 'Saving draft…' : hasUnsavedPlan ? 'Unsaved changes' : autosaveConfirmed ? 'Draft saved' : 'Changes autosave') }}
+          </span>
+          <button v-if="status === 'draft' && autosaveError && hasUnsavedPlan" type="button" class="app-link-btn" @click="saveDraftInBackground">Retry save</button>
+          <button v-if="status === 'final'" type="button" class="app-link-btn" @click="save('draft')">Save as draft</button>
           <Button :show-loader="saving" @click="save('final')">{{ status === 'final' ? 'Save final plan' : 'Mark final' }}</Button>
         </template>
       </div>
