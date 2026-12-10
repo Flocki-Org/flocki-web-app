@@ -159,6 +159,11 @@ const router = createRouter({
           props: { kind: 'worship' },
         },
         {
+          path: 'worship/booklets',
+          name: 'song-booklet-builder',
+          component: () => import('@/views/Worship/SongBookletBuilderView.vue'),
+        },
+        {
           path: 'worship/:id',
           name: 'song',
           component: () => import('@/views/Worship/SongView.vue'),

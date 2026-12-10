@@ -146,6 +146,10 @@ const menu = [
         openForPath: '/worship',
       },
       {
+        name: "Booklet builder",
+        to: { name: 'song-booklet-builder' },
+      },
+      {
         name: "Worship Group",
         to: { name: 'worship-group' },
       },
