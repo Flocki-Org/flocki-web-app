@@ -204,6 +204,7 @@ const menu = [
       { name: "All services", to: { name: 'services' }, openForPath: '/services' },
       { name: "Create service plan", to: { name: 'new-service-plan' } },
       { name: "Create template", to: { name: 'new-service-template' } },
+      { name: "Edit templates", to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
     ],
   },
   {

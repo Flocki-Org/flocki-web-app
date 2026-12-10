@@ -45,7 +45,7 @@ void load()
       <router-link class="app-link-btn" :to="{ name: 'new-service-template' }">Create template</router-link>
     </div>
     <div class="app-page-section mx-auto max-w-5xl space-y-4">
-      <p class="text-sm text-slate-600">Create a running order you can reuse in any service plan.</p>
+      <p class="text-sm text-slate-600">Edit a saved template for future services. Plans that already used it won’t change.</p>
       <div v-if="error" class="app-panel app-panel-pad p-4 text-sm text-red-700" role="alert">
         {{ error }}
         <button type="button" class="app-link-btn ml-2" @click="load">Try again</button>
@@ -55,7 +55,7 @@ void load()
       <ul v-if="!pending && templates.length" class="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
         <li v-for="template in templates" :key="template.id" class="flex flex-wrap items-center justify-between gap-3 p-4">
           <div>
-            <p class="font-semibold">{{ template.name }}</p>
+            <router-link class="font-semibold text-slate-800 underline-offset-4 hover:underline" :to="{ name: 'named-service-template', params: { templateId: template.id } }">{{ template.name }}</router-link>
             <p class="text-sm text-slate-500">{{ template.itemCount }} {{ template.itemCount === 1 ? 'item' : 'items' }}</p>
           </div>
           <div class="flex gap-2">
