@@ -705,7 +705,7 @@ const printPlan = () => window.print()
       </div>
       <SongBookletDownloads v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
         :key="seriesId + ':' + date" :title="plan.occurrence.title + ' ' + plan.occurrence.date"
-        collapsible :load-request="loadBookletRequest" :disabled="saving || (status === 'final' && hasUnsavedPlan)" />
+        collapsible default-open :load-request="loadBookletRequest" :disabled="saving || (status === 'final' && hasUnsavedPlan)" />
       <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-md">
         <p class="mr-auto text-sm font-medium text-slate-600">{{ namedTemplate ? 'Template library' : template ? 'Series template' : status === 'final' ? 'Final plan' : 'Draft plan' }}</p>
         <Button v-if="isTemplate" :show-loader="saving" @click="save()">Save template</Button>

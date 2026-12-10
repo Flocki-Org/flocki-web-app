@@ -4,7 +4,7 @@ import BookletPdfIcon from './BookletPdfIcon.vue'
 import { MissingBookletSheets, requestBooklet, type BookletRequest } from './songBooklet'
 import { sheetTypes, sheetTypeLabels, type SheetType } from './songSheets'
 
-const props = defineProps<{ title: string; loadRequest: () => BookletRequest | Promise<BookletRequest>; disabled?: boolean; collapsible?: boolean }>()
+const props = defineProps<{ title: string; loadRequest: () => BookletRequest | Promise<BookletRequest>; disabled?: boolean; collapsible?: boolean; defaultOpen?: boolean }>()
 const busy = ref<SheetType | null>(null)
 const error = ref('')
 const missing = ref<string[]>([])
@@ -60,7 +60,8 @@ async function download(type: SheetType, availableOnly = false) {
 
 <template>
   <component :is="collapsible ? 'details' : 'section'"
-    :class="collapsible ? 'group rounded-xl border border-slate-200 bg-slate-50 px-4' : 'rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6'"
+    :class="collapsible ? 'group rounded-xl border border-slate-200 bg-slate-50 px-4' : undefined"
+    :open="collapsible && defaultOpen ? true : undefined"
     aria-label="Song booklets">
     <summary v-if="collapsible" class="flex cursor-pointer list-none items-center justify-between gap-2 py-3 text-sm font-medium text-slate-700 [&::-webkit-details-marker]:hidden">
       Song booklet downloads
@@ -69,7 +70,7 @@ async function download(type: SheetType, availableOnly = false) {
       </svg>
     </summary>
     <div v-else>
-      <h2 class="font-semibold text-slate-900">Download booklet</h2>
+      <h3 class="font-semibold text-slate-900">Download booklet</h3>
       <p class="mt-1 text-sm text-slate-600">{{ disabled ? 'Add a song to unlock PDF downloads.' : 'Choose the sheet type you need.' }}</p>
     </div>
     <div :class="collapsible ? 'space-y-3 border-t border-slate-200 pt-3 pb-4' : 'mt-3 space-y-3'">
