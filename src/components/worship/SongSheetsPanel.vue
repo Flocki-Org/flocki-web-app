@@ -101,8 +101,8 @@ async function upload() {
     </div>
     <p v-if="message" role="status" class="mt-3 text-sm text-green-700">{{ message }}</p>
     <p v-if="!groups.length" class="mt-4 rounded-lg border border-dashed border-slate-200 p-4 text-sm text-slate-500">No song sheets have been uploaded yet.</p>
-    <div v-else class="mt-4 grid gap-4 xl:grid-cols-2">
-      <article v-for="group in groups" :key="group.type" class="min-w-0 rounded-xl border border-slate-200 bg-slate-50 p-4">
+    <div v-else class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <article v-for="group in groups" :key="group.type" class="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <h3 class="text-sm font-semibold text-slate-900">{{ sheetTypeLabels[group.type] }}</h3>
           <template v-if="showSheet(group)">
