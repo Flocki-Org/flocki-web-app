@@ -4,7 +4,7 @@ import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
 import ServicePlanPrint from './ServicePlanPrint.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
-import type { RosterPerson } from '@/api/ministryRosters'
+import { ministryRosters, type RosterPerson } from '@/api/ministryRosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -25,6 +25,27 @@ const namedTemplateId = computed(() => route.params.templateId ? String(route.pa
 const isTemplate = computed(() => props.template || props.namedTemplate)
 const templateName = ref('')
 const serviceLeader = ref<RosterPerson | null>(null)
+const groupOptions = ref<{ id: number; name: string }[]>([])
+const groupState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+async function loadAssignmentGroups() {
+  if (groupState.value === 'loading' || groupState.value === 'ready') return
+  groupState.value = 'loading'
+  try {
+    groupOptions.value = await ministryRosters.groups()
+    groupState.value = 'ready'
+  } catch {
+    groupState.value = 'error'
+  }
+}
+function setAssignmentGroup(item: PlanItem, event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  const group = groupOptions.value.find(option => String(option.id) === value)
+  item.assignedGroupId = group?.id ?? null
+  item.assignedGroupName = group?.name ?? null
+}
+function assignmentName(item: PlanItem) {
+  return [item.assignedGroupName, item.personDisplayName || item.personName].filter(Boolean).join(' · ')
+}
 const nameForCopy = ref('')
 const templatePanel = ref<'pick' | 'save' | null>(null)
 const templateChoices = ref<NamedTemplateSummary[]>([])
@@ -126,6 +147,7 @@ function validateSongs() {
 }
 const canCreateFromTemplate = computed(() => !isTemplate.value && !items.value.length && !plan.value?.items.length)
 const openId = ref<number | null>(null)
+watch(openId, id => { if (id != null) void loadAssignmentGroups() })
 const draggedId = ref<number | null>(null)
 const loading = ref(true)
 const loadFailed = ref(false)
@@ -799,7 +821,7 @@ const printPlan = () => window.print()
                 <p class="font-semibold">{{ selectedTemplate.name }}</p>
                 <ol v-if="selectedTemplate.items.length" class="mt-2 divide-y divide-slate-200">
                   <li v-for="(item, i) in selectedTemplate.items" :key="i" class="flex justify-between gap-3 py-1.5 text-sm">
-                    <span>{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span><span class="shrink-0 text-slate-500">{{ item.durationMinutes || 0 }} min</span>
+                    <span>{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}<small v-if="assignmentName(item)" class="block text-slate-500">{{ assignmentName(item) }}</small></span><span class="shrink-0 text-slate-500">{{ item.durationMinutes || 0 }} min</span>
                   </li>
                 </ol>
                 <p v-else class="mt-2 text-sm text-slate-500">This template is empty. Add items to it before using it.</p>
@@ -835,9 +857,9 @@ const printPlan = () => window.print()
                 <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
                 <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                 <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
-                <span v-if="item.personDisplayName || item.personName" class="block truncate text-xs text-slate-500 sm:hidden">{{ item.personDisplayName || item.personName }}</span>
+                <span v-if="assignmentName(item)" class="block truncate text-xs text-slate-500 sm:hidden">{{ assignmentName(item) }}</span>
               </span>
-              <span class="hidden truncate text-sm text-slate-600 sm:block">{{ item.personDisplayName || item.personName || '—' }}</span>
+              <span class="hidden truncate text-sm text-slate-600 sm:block">{{ assignmentName(item) || '—' }}</span>
               <span class="text-right text-xs tabular-nums text-slate-500">{{ item.durationMinutes || 0 }} min</span>
             </button>
             <div class="flex shrink-0 items-center gap-0.5 pl-1">
@@ -871,6 +893,18 @@ const printPlan = () => window.print()
         <RouterLink v-if="!isTemplate && item.itemType === 'sermon' && item.sermonId" class="inline-block text-sm font-semibold text-indigo-700"
           :to="{ name: 'sermon-detail', params: { id: item.sermonId } }">View full sermon</RouterLink>
 
+        <div class="space-y-1">
+          <label :for="'plan-group-' + item.editorId" class="block text-sm font-medium text-slate-700">Assigned group <span class="font-normal text-slate-500">(optional)</span></label>
+          <select :id="'plan-group-' + item.editorId" class="app-field" :value="item.assignedGroupId ?? ''"
+            :disabled="groupState === 'loading' || groupState === 'error'" @change="setAssignmentGroup(item, $event)">
+            <option value="">{{ groupState === 'loading' ? 'Loading groups…' : 'No group assigned' }}</option>
+            <option v-if="item.assignedGroupId && !groupOptions.some(group => group.id === item.assignedGroupId)" :value="item.assignedGroupId">
+              {{ item.assignedGroupName || 'Current group' }}
+            </option>
+            <option v-for="group in groupOptions" :key="group.id" :value="group.id">{{ group.name }}</option>
+          </select>
+          <p v-if="groupState === 'error'" class="text-sm text-red-700">Couldn't load groups. <button type="button" class="underline" @click="loadAssignmentGroups">Retry</button></p>
+        </div>
         <div class="space-y-2">
           <p v-if="item.personId" class="text-sm text-gray-800">
             {{ item.personDisplayName }}

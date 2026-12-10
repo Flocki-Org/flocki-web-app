@@ -118,6 +118,8 @@ export interface PlanItem {
   scriptureReference?: string | null
   personId?: number | null
   personName?: string | null
+  assignedGroupId?: number | null
+  assignedGroupName?: string | null
   durationMinutes?: number | null
   notes?: string | null
   songName?: string | null
@@ -336,6 +338,7 @@ export function itemPayload(item: PlanItem) {
     scriptureReference: item.scriptureReference || null,
     personId: item.personId || null,
     personName: item.personId ? null : item.personName || null,
+    assignedGroupId: item.assignedGroupId ?? null,
     durationMinutes: item.durationMinutes ?? null,
     notes: item.notes || null,
   }
