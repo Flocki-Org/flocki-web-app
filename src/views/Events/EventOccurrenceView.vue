@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosError } from 'axios'
 import dayjs from 'dayjs'
@@ -231,6 +232,9 @@ function messageOf(err: unknown) {
   const detail = (err as AxiosError<{ detail?: string }>).response?.data?.detail
   return typeof detail === 'string' ? detail : "Couldn't save that change."
 }
+async function loadBookletRequest() {
+  return { seriesId: seriesId.value, date: originalDate.value }
+}
 </script>
 
 <template>
@@ -278,6 +282,10 @@ function messageOf(err: unknown) {
           </p>
           <router-link class="app-link-btn mt-4" :to="planRoute(occurrence)">Open the plan</router-link>
         </div>
+        <SongBookletDownloads
+          v-if="occurrence.eventType.hasOrderOfService && occurrence.status !== 'cancelled'"
+          :key="seriesId + ':' + originalDate" :title="occurrence.title + ' ' + occurrence.date"
+          :load-request="loadBookletRequest" />
       </div>
 
       <div class="app-detail-aside">
