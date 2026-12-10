@@ -74,7 +74,7 @@ function applyTemplate() {
 
 async function saveCopyAsTemplate() {
   const name = nameForCopy.value.trim()
-  if (!name || !items.value.length || templateBusy.value || !validateSongs()) return
+  if (!name || !items.value.length || templateBusy.value) return
   const request = ++templateRequest
   templateBusy.value = true
   templateError.value = ''
@@ -224,7 +224,8 @@ const dropOn = (index: number) => {
 }
 
 const save = async (nextStatus: 'draft' | 'final' = status.value) => {
-  if (saving.value || loading.value || loadFailed.value || !validateSongs()) return
+  if (saving.value || loading.value || loadFailed.value) return
+  if (!isTemplate.value && nextStatus === 'final' && !validateSongs()) return
   const request = loadSequence
   saving.value = true
   error.value = ''
@@ -260,6 +261,7 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
       notice.value = saved.status === 'final' ? 'Plan marked final.' : 'Draft saved.'
     }
     openId.value = null
+    showSongValidation.value = false
   } catch (err) {
     if (request === loadSequence) error.value = detail(err)
   } finally {
@@ -436,7 +438,7 @@ const printPlan = () => window.print()
                 <p class="font-semibold">{{ selectedTemplate.name }}</p>
                 <ol v-if="selectedTemplate.items.length" class="mt-2 divide-y divide-slate-200">
                   <li v-for="(item, i) in selectedTemplate.items" :key="i" class="flex justify-between gap-3 py-1.5 text-sm">
-                    <span>{{ item.title || item.songName || planItemLabel(item.itemType) }}</span><span class="shrink-0 text-slate-500">{{ item.durationMinutes || 0 }} min</span>
+                    <span>{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span><span class="shrink-0 text-slate-500">{{ item.durationMinutes || 0 }} min</span>
                   </li>
                 </ol>
                 <p v-else class="mt-2 text-sm text-slate-500">This template is empty. Add items to it before using it.</p>
@@ -468,7 +470,7 @@ const printPlan = () => window.print()
             <button type="button" class="grid min-w-0 flex-1 grid-cols-[3.7rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="openId = openId === item.editorId ? null : item.editorId">
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
               <span class="min-w-0 py-1">
-                <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || planItemLabel(item.itemType) }}</span>
+                <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
                 <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                 <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
                 <span v-if="item.personDisplayName || item.personName" class="block truncate text-xs text-slate-500 sm:hidden">{{ item.personDisplayName || item.personName }}</span>
@@ -503,7 +505,7 @@ const printPlan = () => window.print()
             <input :id="'song-title-' + item.editorId" v-model="item.title" class="app-field mt-1" placeholder="e.g. Opening hymn"
               :aria-invalid="showSongValidation && songNeedsTitle(item)" :aria-describedby="'song-title-help-' + item.editorId" />
             <p :id="'song-title-help-' + item.editorId" class="mt-1 text-xs" :class="showSongValidation && songNeedsTitle(item) ? 'text-red-700' : 'text-slate-500'">
-              Choose a song from the library or enter a title here. You can choose the specific song later.
+              Leave this blank in a template or draft. Add a song or title before marking the service plan final.
             </p>
           </div>
           <input v-model="item.songKey" class="app-field" placeholder="Key for this service" />
@@ -569,7 +571,7 @@ const printPlan = () => window.print()
         <tr v-for="(item, index) in items" :key="index" class="border-b border-gray-200">
           <td class="w-16 py-2 align-top text-gray-500">{{ plannedStart(index) }}</td>
           <td class="py-2 align-top">
-            <p class="font-medium">{{ item.songName || item.title || planItemLabel(item.itemType) }}</p>
+            <p class="font-medium">{{ item.songName || item.title || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</p>
             <p class="text-gray-600">
               {{ planItemLabel(item.itemType) }}
               <template v-if="item.songKey"> · {{ item.songKey }}</template>
