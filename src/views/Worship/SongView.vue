@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
-import { inject, ref } from 'vue'
+import { inject, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { eventsApi, type SongUsageDetail } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
+import SongSheetsPanel from '@/components/worship/SongSheetsPanel.vue'
 
 const axios = inject<AxiosInstance>('axios')!
 const route = useRoute()
@@ -26,18 +27,23 @@ const draft = ref({
   videoLink: '',
 })
 
-const load = () => {
-  Promise.all([axios.get(`/song/${route.params.id}`), eventsApi.songUsageDetail(String(route.params.id))])
-    .then(([songResponse, detail]) => {
+watch(() => route.params.id, async (id, _, onCleanup) => {
+  let cancelled = false
+  onCleanup(() => { cancelled = true })
+  song.value = null
+  usage.value = null
+  error.value = ''
+  editing.value = false
+  try {
+    const [songResponse, detail] = await Promise.all([axios.get(`/song/${id}`), eventsApi.songUsageDetail(String(id))])
+    if (!cancelled) {
       song.value = songResponse.data
       usage.value = detail
-    })
-    .catch(() => {
-      error.value = "Couldn't load this song."
-    })
-}
-
-load()
+    }
+  } catch {
+    if (!cancelled) error.value = "Couldn't load this song."
+  }
+}, { immediate: true })
 
 const openEdit = () => {
   if (!song.value) return
@@ -118,6 +124,7 @@ const saveSong = async () => {
           <div v-if="song.authors?.length"><dt class="text-gray-500">Authors</dt><dd>{{ song.authors.map((author) => author.name).join(', ') }}</dd></div>
         </dl>
       </div>
+      <SongSheetsPanel :song-id="song.id" :song-key="song.songKey" :sheets="song.sheets || []" @updated="song && (song.sheets = $event)" />
       <div class="app-panel lg:col-span-3">
         <h2 class="app-panel-pad py-4">Where it has been planned</h2>
         <p v-if="usage.history.length === 0" class="px-5 pb-5 text-sm text-gray-500">This song is not on a saved plan yet.</p>
