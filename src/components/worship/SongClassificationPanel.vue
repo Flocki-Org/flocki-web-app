@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, inject, reactive, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import type { AxiosInstance } from 'axios'
 import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
-import { classificationFields, parseClassificationLines, type SongClassification } from '@/views/Worship/songClassification'
+import SongLabelInput from './SongLabelInput.vue'
+import { classificationFields, type SongClassification } from '@/views/Worship/songClassification'
 import type { LibrarySong } from '@/views/Worship/songLibraryCache'
 
 const props = defineProps<{ songId: number; classification: Partial<SongClassification> }>()
@@ -12,22 +13,20 @@ const axios = inject<AxiosInstance>('axios')!
 const open = ref(false)
 const saving = ref(false)
 const error = ref('')
-const draft = reactive({ themes: '', tags: '', scriptureReferences: '' })
+const draft = ref<SongClassification>({ themes: [], tags: [], scriptureReferences: [] })
+const inputs = ref<Array<InstanceType<typeof SongLabelInput>>>([])
 const hasEntries = computed(() => classificationFields.some(({ key }) => props.classification[key]?.length))
 
 function edit() {
-  for (const { key } of classificationFields) draft[key] = (props.classification[key] ?? []).join('\n')
+  for (const { key } of classificationFields) draft.value[key] = [...(props.classification[key] ?? [])]
   error.value = ''
   open.value = true
 }
 
 async function save() {
   if (saving.value) return
-  const payload: SongClassification = {
-    themes: parseClassificationLines(draft.themes),
-    tags: parseClassificationLines(draft.tags),
-    scriptureReferences: parseClassificationLines(draft.scriptureReferences),
-  }
+  inputs.value.forEach(input => input.commit())
+  const payload = draft.value
   if (Object.values(payload).some(entries => entries.length > 24 || entries.some(entry => entry.length > 100))) {
     error.value = 'Use up to 24 entries per group, with up to 100 characters per entry.'
     return
@@ -69,11 +68,12 @@ async function save() {
     </dl>
     <Dialog :show="open" title="Edit song labels" :is-form="true" @close="!saving && (open = false)" @submit="save">
       <div class="space-y-4">
-        <p class="text-sm text-gray-600">Enter one label or Bible reference per line. Leave a group blank to clear it.</p>
-        <div v-for="{ key, label, example } in classificationFields" :key="key" class="space-y-1">
-          <label :for="`song-classification-${key}`" class="block text-sm font-medium">{{ label }}</label>
-          <textarea :id="`song-classification-${key}`" v-model="draft[key]" class="app-field w-full" rows="2" :placeholder="example" :disabled="saving" />
-        </div>
+        <p class="text-sm text-gray-600">Choose a suggested label or type a new one and press Enter. Add Scripture as a book, chapter and verse or verse range.</p>
+        <SongLabelInput
+          v-for="{ key, label, example } in classificationFields" :id="`song-classification-${key}`" :key="key" ref="inputs"
+          v-model="draft[key]" :kind="key === 'scriptureReferences' ? undefined : key"
+          :label="label" :example="example" :disabled="saving"
+        />
         <p v-if="error" role="alert" class="text-sm text-red-700">{{ error }}</p>
       </div>
       <template #controls>
