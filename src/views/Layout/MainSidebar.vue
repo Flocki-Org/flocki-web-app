@@ -147,6 +147,10 @@ const menu = [
         openForPath: '/worship',
       },
       {
+        name: "Worship Group",
+        to: { name: 'worship-group' },
+      },
+      {
         name: "CCLI report",
         to: { name: 'ccli-report' },
       },
