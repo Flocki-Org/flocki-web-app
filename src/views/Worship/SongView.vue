@@ -97,7 +97,7 @@ const saveSong = async () => {
 
 <template>
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
-  <LoadingIndicator v-if="loading" class="app-page" label="Loading song…" />
+  <LoadingIndicator v-if="loading" label="Loading song…" />
   <div v-else-if="!song || !usage" class="app-page app-empty-state">
     <p>Couldn't load this song.</p><router-link :to="{ name: 'songs', query: route.query }">Back to songs</router-link>
   </div>

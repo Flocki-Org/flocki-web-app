@@ -574,7 +574,7 @@ const printPlan = () => window.print()
           <button type="button" class="app-link-btn" @click="closeTemplatePanel">Close</button>
         </div>
         <p v-if="templateError" class="mt-3 text-sm text-red-700" role="alert">{{ templateError }}</p>
-        <LoadingIndicator v-if="templateBusy && templatePanel === 'pick'" label="Loading templates…" />
+        <LoadingIndicator v-if="templateBusy && templatePanel === 'pick'" variant="section" label="Loading templates…" />
         <template v-if="templatePanel === 'pick'">
           <div v-if="templateChoices.length" class="mt-3 grid gap-4 md:grid-cols-[minmax(0,1fr)_2fr]">
             <div class="grid content-start gap-2">

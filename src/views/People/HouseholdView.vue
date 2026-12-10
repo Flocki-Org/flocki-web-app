@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { computed, inject, ref } from 'vue'
 import { onBeforeRouteUpdate, useRoute } from 'vue-router'
@@ -235,7 +236,8 @@ const handleImageUploadFailed = () => {
   <Toaster message="New household image uploaded" type="success" :show="uploadHouseholdImageSuccess" @close="uploadHouseholdImageSuccess = false" />
   <Toaster message="Household saved" type="success" :show="savedNotice" @close="savedNotice = false" />
 
-  <div class="app-page">
+  <LoadingIndicator v-if="isLoadingHousehold" label="Loading household…" />
+  <div v-else class="app-page">
     <div class="app-page-header">
       <router-link class="inline-flex shrink-0 text-gray-600 no-underline transition-all hover:text-sky-500" :to="{ name: 'households' }" aria-label="Back to households">
         <svg style="width:24px;height:24px" viewBox="0 0 24 24">
@@ -244,8 +246,7 @@ const handleImageUploadFailed = () => {
       </router-link>
       <div class="min-w-0 grow">
         <h1 class="break-words text-gray-700">
-          <Skeletor v-if="isLoadingHousehold" width="220" />
-          <template v-else>{{ householdTitle }}</template>
+          {{ householdTitle }}
         </h1>
         <p v-if="household?.leader" class="text-sm text-gray-500">Led by {{ personName(household.leader) }}</p>
       </div>

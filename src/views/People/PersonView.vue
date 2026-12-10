@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 
 import type { AxiosInstance } from 'axios'
 import { computed, ref, inject, watch } from 'vue'
@@ -303,7 +304,8 @@ const handleImageUploadFailed = () => {
   <Toaster message="Uploading of image failed" type="error" :show="uploadProfileImageFailed" @close="uploadProfileImageFailed = false"></Toaster>
   <Toaster message="New Profile Image Uploaded" type="success" :show="uploadProfileImageSuccess" @close="uploadProfileImageSuccess = false" ></Toaster>
 
-  <div class="app-page" id="person">
+  <LoadingIndicator v-if="isLoadingPerson" label="Loading person…" />
+  <div v-else class="app-page" id="person">
     <div class="app-page-header">
       <router-link class="inline-flex shrink-0 no-underline text-gray-600 font-bold text-lg transition-all hover:text-sky-500" :to="{ name: 'people' }" aria-label="Back to people">
         <svg style="width:24px;height:24px" viewBox="0 0 24 24">
@@ -328,13 +330,10 @@ const handleImageUploadFailed = () => {
       </div>
       <span v-else class="h-16 w-16 shrink-0 rounded-full bg-gray-200"></span>
       <h1 class="grow min-w-0 text-gray-600 break-words">
-        <Skeletor v-if="isLoadingPerson" width="200"></Skeletor>
-        <template v-else>
-          <span class="inline-flex flex-wrap items-center gap-2">
-            {{ person.displayName }}
-            <span v-if="person.lifecycleStatus" class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800">{{ labelize(person.lifecycleStatus) }}</span>
-          </span>
-        </template>
+        <span class="inline-flex flex-wrap items-center gap-2">
+          {{ person.displayName }}
+          <span v-if="person.lifecycleStatus" class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium text-sky-800">{{ labelize(person.lifecycleStatus) }}</span>
+        </span>
       </h1>
       <div class="relative shrink-0">
         <button type="button" class="w-10 h-8 inline-flex justify-center items-center rounded-md border border-sky-400 hover:border-sky-300 text-sky-400 bg-transparent hover:bg-sky-50 transition-all" aria-label="Person actions" @click="menuOpen = !menuOpen">
@@ -374,34 +373,29 @@ const handleImageUploadFailed = () => {
               <tr class="odd:bg-gray-50 even:bg-white">
                 <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 w-2/5 align-top">Date of birth</td>
                 <td class="py-4">
-                  <Skeletor v-if="isLoadingPerson" width="200"></Skeletor>
-                  <template v-else-if="!!person.dateOfBirth">{{ $filters.humanDate(person.dateOfBirth) }} ({{ $filters.durationInYearsOrMonths(person.dateOfBirth) }} old)</template>
+                  <template v-if="!!person.dateOfBirth">{{ $filters.humanDate(person.dateOfBirth) }} ({{ $filters.durationInYearsOrMonths(person.dateOfBirth) }} old)</template>
                 </td>
               </tr>
               <tr class="odd:bg-gray-50 even:bg-white">
                 <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 w-2/5 align-top">Gender</td>
                 <td class="py-4">
-                  <Skeletor v-if="isLoadingPerson" width="80"></Skeletor>
-                  <template v-else>{{ person?.gender }}</template>
+                  {{ person?.gender }}
                 </td>
               </tr>
               <tr class="odd:bg-gray-50 even:bg-white">
                 <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 w-2/5 align-top">Marital status</td>
                 <td class="py-4">
-                  <Skeletor v-if="isLoadingPerson" width="200"></Skeletor>
-                  <template v-else>{{ person?.maritalStatus }}
-                    <template v-if="!!person.marriageDate">
-
-                      ({{ $filters.humanDate(person.marriageDate) }} - {{ $filters.durationInYearsOrMonths(person.marriageDate) }})
-                    </template>
+                  {{ person?.maritalStatus }}
+                  <template v-if="!!person.marriageDate">
+                    ({{ $filters.humanDate(person.marriageDate) }} - {{ $filters.durationInYearsOrMonths(person.marriageDate) }})
                   </template>
                 </td>
               </tr>
               <tr class="odd:bg-gray-50 even:bg-white">
                 <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 w-2/5 align-top">Email address</td>
                 <td class="py-4 pr-4">
-                  <Skeletor v-if="isLoadingPerson" width="160"></Skeletor>
-                  <ul v-else-if="person?.emails?.length" class="space-y-1">
+
+                  <ul v-if="person?.emails?.length" class="space-y-1">
                     <li v-for="item in person.emails" :key="item.id || item.email" class="break-all">
                       {{ item.email }}
                       <span v-if="item.isPrimary" class="ml-1 text-xs font-medium text-sky-700">Primary</span>
@@ -413,8 +407,8 @@ const handleImageUploadFailed = () => {
               <tr class="odd:bg-gray-50 even:bg-white">
                 <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 w-2/5 align-top">Phone number</td>
                 <td class="py-4 pr-4">
-                  <Skeletor v-if="isLoadingPerson" width="120"></Skeletor>
-                  <ul v-else-if="person?.phones?.length" class="space-y-1">
+
+                  <ul v-if="person?.phones?.length" class="space-y-1">
                     <li v-for="item in person.phones" :key="item.id || item.number" class="break-all">
                       {{ item.number }}
                       <span class="text-gray-400">{{ labelize(item.phoneType) }}</span>
@@ -427,8 +421,7 @@ const handleImageUploadFailed = () => {
               <tr class="odd:bg-gray-50 even:bg-white">
                 <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 w-2/5 align-top">Social profiles</td>
                 <td class="py-4 pr-4">
-                  <Skeletor v-if="isLoadingPerson" width="100"></Skeletor>
-                  <template v-else-if="person?.socialMediaLinks?.length">
+                  <template v-if="person?.socialMediaLinks?.length">
                     <a v-for="link in person.socialMediaLinks" :key="link.url" class="mr-3 break-all" :href="link.url" target="_blank" rel="noreferrer">{{ link.type || link.url }}</a>
                   </template>
                   <span v-else class="text-gray-400">—</span>
@@ -437,8 +430,7 @@ const handleImageUploadFailed = () => {
               <tr class="odd:bg-gray-50 even:bg-white">
                 <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 align-top">Registered at</td>
                 <td class="py-4">
-                  <Skeletor v-if="isLoadingPerson" width="230"></Skeletor>
-                  <template v-else-if="!!person.registeredDate">{{ $filters.humanDate(person.registeredDate) }} ({{ $filters.humanize(person.registeredDate) }} ago)</template>
+                  <template v-if="!!person.registeredDate">{{ $filters.humanDate(person.registeredDate) }} ({{ $filters.humanize(person.registeredDate) }} ago)</template>
                 </td>
               </tr>
             </tbody>

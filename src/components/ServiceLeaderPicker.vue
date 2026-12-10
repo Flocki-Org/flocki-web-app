@@ -51,7 +51,7 @@ onMounted(load)
     </div>
     <p v-if="assigned" class="text-sm text-slate-600">Assigned: {{ assigned.name }}</p>
     <p v-if="error" class="text-sm text-red-700" role="alert">{{ error }} <button v-if="!roster" type="button" class="app-link-btn" @click="load">Try again</button></p>
-    <LoadingIndicator v-if="pending" label="Loading service leaders…" />
+    <LoadingIndicator v-if="pending" variant="section" label="Loading service leaders…" />
     <p v-else-if="cancelled" class="text-sm text-slate-600">This service is cancelled.</p>
     <p v-else-if="roster && !roster.groupId && !assigned" class="text-sm text-slate-600">Set up a service leaders group before assigning someone.</p>
     <p v-else-if="roster && !roster.members.length && !assigned" class="text-sm text-slate-600">Add people to the group before assigning a leader.</p>

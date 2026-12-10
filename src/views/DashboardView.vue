@@ -135,7 +135,7 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
       </template>
     </div>
 
-    <LoadingIndicator v-if="loading" class="app-page-section" label="Loading dashboard…" />
+    <LoadingIndicator v-if="loading" label="Loading dashboard…" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
       Couldn't load the dashboard. <button type="button" class="app-link-btn" @click="load">Try again</button>
     </div>
