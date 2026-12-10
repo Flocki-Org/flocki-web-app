@@ -14,7 +14,7 @@ describe('printed service plan', () => {
       title: 'Sunday Service', occurrence, status: 'final', serviceLeader: 'Morgan Lee', serviceTheme: 'Assurance',
       starts: ['9:30am', '9:35am', '9:39am'],
       items: [
-        { itemType: 'song', songName: 'In Christ Alone', songKey: 'D', songDefaultKey: 'G', durationMinutes: 5 },
+        { itemType: 'song', songName: 'In Christ Alone', songKey: 'D', songDefaultKey: 'G', assignedGroupName: 'Worship team B', durationMinutes: 5 },
         { itemType: 'reading', scriptureReference: 'Romans 8:1–11', durationMinutes: 4, notes: 'Pause\nThen pray' },
         { itemType: 'sermon', title: 'No Condemnation', scriptureReference: 'Romans 8:1', personDisplayName: 'Sam Taylor', durationMinutes: 30 },
       ],
@@ -25,8 +25,9 @@ describe('printed service plan', () => {
     expect(preview.get('header').text()).toContain('Main hall')
     expect(preview.get('header').text()).toContain('39 min')
     expect(preview.get('header').text()).toContain('Assurance')
-    expect(preview.findAll('thead th').map(th => th.text())).toEqual(['Start', 'Item', 'Led by', 'Time'])
+    expect(preview.findAll('thead th').map(th => th.text())).toEqual(['Start', 'Item', 'Assigned to', 'Time'])
     expect(preview.get('tbody tr').text()).toContain('Key D')
+    expect(preview.get('tbody tr').text()).toContain('Worship team B')
     expect(preview.get('.item-notes').element.textContent).toBe('Pause\nThen pray')
     expect(preview.text()).not.toContain('private-meeting')
   })

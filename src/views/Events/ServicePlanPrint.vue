@@ -74,7 +74,7 @@ function itemTitle(item: PlanItem) {
       <thead><tr>
         <th scope="col">{{ scheduled ? 'Start' : '#' }}</th>
         <th scope="col">Item</th>
-        <th scope="col">Led by</th>
+        <th scope="col">Assigned to</th>
         <th scope="col" class="number">Time</th>
       </tr></thead>
       <tbody>
@@ -93,7 +93,7 @@ function itemTitle(item: PlanItem) {
             </p>
             <p v-if="clean(item.notes)" class="item-notes">{{ item.notes }}</p>
           </td>
-          <td>{{ person(item) || '—' }}</td>
+          <td>{{ [clean(item.assignedGroupName), person(item)].filter(Boolean).join(' · ') || '—' }}</td>
           <td class="number">{{ item.durationMinutes == null ? '—' : item.durationMinutes + ' min' }}</td>
         </tr>
       </tbody>
