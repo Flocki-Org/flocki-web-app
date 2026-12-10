@@ -120,6 +120,7 @@ export interface PlanItem {
   personName?: string | null
   assignedGroupId?: number | null
   assignedGroupName?: string | null
+  skipWorshipTeamDefault?: boolean
   durationMinutes?: number | null
   notes?: string | null
   songName?: string | null
@@ -135,6 +136,8 @@ export interface PlanItem {
 
 export interface Plan {
   serviceTheme?: string | null
+  worshipTeamGroupId?: number | null
+  worshipTeamGroupName?: string | null
   occurrence: Occurrence
   serviceLeader?: { id: number; name: string } | null
   initialised: boolean
@@ -308,9 +311,9 @@ export const eventsApi = {
 
   plan: (seriesId: number | string, date: string) =>
     axios.get<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
-  savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null) =>
+  savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null, worshipTeamGroupId?: number | null) =>
     axios
-      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(planItemPayload), service_theme: serviceTheme })
+      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(planItemPayload), service_theme: serviceTheme, worship_team_group_id: worshipTeamGroupId })
       .then((r) => r.data),
   resetPlan: (seriesId: number | string, date: string) =>
     axios.delete<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
@@ -339,6 +342,7 @@ export function itemPayload(item: PlanItem) {
     personId: item.personId || null,
     personName: item.personId ? null : item.personName || null,
     assignedGroupId: item.assignedGroupId ?? null,
+    skipWorshipTeamDefault: item.itemType === 'song' && Boolean(item.skipWorshipTeamDefault),
     durationMinutes: item.durationMinutes ?? null,
     notes: item.notes || null,
   }

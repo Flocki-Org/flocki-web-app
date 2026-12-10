@@ -27,6 +27,16 @@ const templateName = ref('')
 const serviceLeader = ref<RosterPerson | null>(null)
 const groupOptions = ref<{ id: number; name: string }[]>([])
 const groupState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
+const worshipTeamGroupId = ref<number | null>(null)
+const worshipTeamName = computed(() => groupOptions.value.find(group => group.id === worshipTeamGroupId.value)?.name
+  ?? (plan.value?.worshipTeamGroupId === worshipTeamGroupId.value ? plan.value?.worshipTeamGroupName : null)
+  ?? '')
+function effectiveGroupName(item: PlanItem) {
+  return item.assignedGroupName || (!isTemplate.value && item.itemType === 'song' && !item.skipWorshipTeamDefault ? worshipTeamName.value : null)
+}
+function assignmentSelection(item: PlanItem) {
+  return item.assignedGroupId ?? (item.skipWorshipTeamDefault && item.itemType === 'song' ? 'none' : '')
+}
 async function loadAssignmentGroups() {
   if (groupState.value === 'loading' || groupState.value === 'ready') return
   groupState.value = 'loading'
@@ -40,11 +50,13 @@ async function loadAssignmentGroups() {
 function setAssignmentGroup(item: PlanItem, event: Event) {
   const value = (event.target as HTMLSelectElement).value
   const group = groupOptions.value.find(option => String(option.id) === value)
+  if (value === String(item.assignedGroupId)) return
+  item.skipWorshipTeamDefault = item.itemType === 'song' && value === 'none'
   item.assignedGroupId = group?.id ?? null
   item.assignedGroupName = group?.name ?? null
 }
-function assignmentName(item: PlanItem) {
-  return [item.assignedGroupName, item.personDisplayName || item.personName].filter(Boolean).join(' · ')
+function assignmentName(item: PlanItem, includeDefault = true) {
+  return [includeDefault ? effectiveGroupName(item) : item.assignedGroupName, item.personDisplayName || item.personName].filter(Boolean).join(' · ')
 }
 const nameForCopy = ref('')
 const templatePanel = ref<'pick' | 'save' | null>(null)
@@ -299,6 +311,7 @@ const load = async () => {
   plan.value = null
   serviceLeader.value = null
   serviceTheme.value = ''
+  worshipTeamGroupId.value = null
   editingTheme.value = false
   picker.value?.close()
   savedDraftSnapshot.value = ''
@@ -324,6 +337,8 @@ const load = async () => {
     plan.value = loadedPlan
     serviceLeader.value = loadedPlan.serviceLeader ?? null
     serviceTheme.value = loadedPlan.serviceTheme ?? ''
+    worshipTeamGroupId.value = loadedPlan.worshipTeamGroupId ?? null
+    void loadAssignmentGroups()
     status.value = loadedPlan.status
     items.value = loadedPlan.items.map(blankItem)
     savedDraftSnapshot.value = draftSnapshot.value
@@ -336,10 +351,10 @@ const load = async () => {
   }
 }
 
-function planSnapshot(theme: string | null, rows: PlanItem[]) {
-  return JSON.stringify({ theme: theme?.trim() || '', items: rows.map(planItemPayload) })
+function planSnapshot(theme: string | null, rows: PlanItem[], worshipTeamId: number | null) {
+  return JSON.stringify({ theme: theme?.trim() || '', worshipTeamId, items: rows.map(planItemPayload) })
 }
-const draftSnapshot = computed(() => planSnapshot(serviceTheme.value, items.value))
+const draftSnapshot = computed(() => planSnapshot(serviceTheme.value, items.value, worshipTeamGroupId.value))
 const savedDraftSnapshot = ref('')
 const hasUnsavedPlan = computed(() => !isTemplate.value && !!plan.value && draftSnapshot.value !== savedDraftSnapshot.value)
 const autosaveError = ref('')
@@ -367,6 +382,7 @@ function saveDraftInBackground(): Promise<boolean> {
   const snapshot = draftSnapshot.value
   const editedItems = items.value.map(item => ({ ...item }))
   const theme = serviceTheme.value.trim() || null
+  const teamId = worshipTeamGroupId.value
   const series = seriesId.value
   const originalDate = date.value
   autosaving.value = true
@@ -374,7 +390,7 @@ function saveDraftInBackground(): Promise<boolean> {
   const write = async () => {
     let savedSuccessfully = false
     try {
-      const saved = await eventsApi.savePlan(series, originalDate, 'draft', editedItems, theme)
+      const saved = await eventsApi.savePlan(series, originalDate, 'draft', editedItems, theme, teamId)
       if (context === loadSequence) {
         plan.value = saved
         // Carry back the link/version without replacing text typed during this request.
@@ -387,7 +403,7 @@ function saveDraftInBackground(): Promise<boolean> {
           const current = items.value.find(row => row.editorId === sent.editorId)
           if (current) Object.assign(current, fields)
         })
-        savedDraftSnapshot.value = planSnapshot(theme, editedItems)
+        savedDraftSnapshot.value = planSnapshot(theme, editedItems, teamId)
         autosaveConfirmed.value = true
       }
       savedSuccessfully = true
@@ -513,11 +529,12 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
       notice.value = 'Template saved. New plans start from this.'
     } else {
       if (draftWrite) await draftWrite
-      const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value, serviceTheme.value.trim() || null)
+      const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value, serviceTheme.value.trim() || null, worshipTeamGroupId.value)
       if (request !== loadSequence) return
       plan.value = saved
       appliedNamedTemplate.value = ''
       serviceTheme.value = saved.serviceTheme ?? ''
+      worshipTeamGroupId.value = saved.worshipTeamGroupId ?? null
       status.value = saved.status
       items.value = saved.items.map(blankItem)
       savedDraftSnapshot.value = draftSnapshot.value
@@ -734,6 +751,21 @@ const printPlan = () => window.print()
         :cancelled="plan.occurrence.status === 'cancelled'" @assigned="serviceLeader = $event" />
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
+      <section v-if="!isTemplate && plan" class="rounded-xl border border-slate-200 bg-white p-4">
+        <div class="flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <label for="service-worship-team" class="block text-sm font-semibold text-slate-800">Worship team</label>
+            <p id="service-worship-team-help" class="mt-1 text-sm text-slate-600">The default for songs on this plan. You can override it on any song.</p>
+          </div>
+          <select id="service-worship-team" v-model="worshipTeamGroupId" class="app-field w-full sm:w-64"
+            :disabled="groupState !== 'ready'" aria-describedby="service-worship-team-help">
+            <option :value="null">{{ groupState === 'loading' ? 'Loading groups…' : 'No team selected' }}</option>
+            <option v-if="worshipTeamGroupId && !groupOptions.some(group => group.id === worshipTeamGroupId)" :value="worshipTeamGroupId">{{ worshipTeamName || 'Current team' }}</option>
+            <option v-for="group in groupOptions" :key="group.id" :value="group.id">{{ group.name }}</option>
+          </select>
+        </div>
+        <p v-if="groupState === 'error'" class="mt-2 text-sm text-red-700">Couldn't load groups. <button type="button" class="underline" @click="loadAssignmentGroups">Retry</button></p>
+      </section>
       <section v-if="!isTemplate && plan" class="rounded-xl border border-indigo-200 border-l-4 border-l-indigo-500 bg-indigo-50/40 p-4 sm:p-5" aria-label="Sermon and service theme">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
@@ -821,7 +853,7 @@ const printPlan = () => window.print()
                 <p class="font-semibold">{{ selectedTemplate.name }}</p>
                 <ol v-if="selectedTemplate.items.length" class="mt-2 divide-y divide-slate-200">
                   <li v-for="(item, i) in selectedTemplate.items" :key="i" class="flex justify-between gap-3 py-1.5 text-sm">
-                    <span>{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}<small v-if="assignmentName(item)" class="block text-slate-500">{{ assignmentName(item) }}</small></span><span class="shrink-0 text-slate-500">{{ item.durationMinutes || 0 }} min</span>
+                    <span>{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}<small v-if="assignmentName(item, false)" class="block text-slate-500">{{ assignmentName(item, false) }}</small></span><span class="shrink-0 text-slate-500">{{ item.durationMinutes || 0 }} min</span>
                   </li>
                 </ol>
                 <p v-else class="mt-2 text-sm text-slate-500">This template is empty. Add items to it before using it.</p>
@@ -895,9 +927,10 @@ const printPlan = () => window.print()
 
         <div class="space-y-1">
           <label :for="'plan-group-' + item.editorId" class="block text-sm font-medium text-slate-700">Assigned group <span class="font-normal text-slate-500">(optional)</span></label>
-          <select :id="'plan-group-' + item.editorId" class="app-field" :value="item.assignedGroupId ?? ''"
+          <select :id="'plan-group-' + item.editorId" class="app-field" :value="assignmentSelection(item)"
             :disabled="groupState === 'loading' || groupState === 'error'" @change="setAssignmentGroup(item, $event)">
-            <option value="">{{ groupState === 'loading' ? 'Loading groups…' : 'No group assigned' }}</option>
+            <option value="">{{ groupState === 'loading' ? 'Loading groups…' : item.itemType === 'song' ? (!isTemplate && worshipTeamName ? 'Use service team: ' + worshipTeamName : 'Use service worship team') : 'No group assigned' }}</option>
+            <option v-if="item.itemType === 'song'" value="none">No group assigned</option>
             <option v-if="item.assignedGroupId && !groupOptions.some(group => group.id === item.assignedGroupId)" :value="item.assignedGroupId">
               {{ item.assignedGroupName || 'Current group' }}
             </option>
@@ -962,6 +995,6 @@ const printPlan = () => window.print()
 
   <ServicePlanPrint v-if="!loading && !loadFailed && (plan || isTemplate)"
     :title="namedTemplate ? templateName.trim() || heading : heading" :occurrence="plan?.occurrence" :is-template="isTemplate" :service-leader="serviceLeader?.name"
-    :service-theme="serviceTheme" :status="status" :unsaved="hasUnsavedPlan" :items="items"
+    :service-theme="serviceTheme" :status="status" :unsaved="hasUnsavedPlan" :items="items.map(item => ({ ...item, assignedGroupName: effectiveGroupName(item) }))"
     :starts="items.map((_, index) => plannedStart(index))" />
 </template>
