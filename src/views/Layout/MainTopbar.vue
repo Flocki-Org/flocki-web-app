@@ -6,6 +6,7 @@ import { useSidebar } from '@/composables/useSidebar'
 import { endBrowserSession } from '@/browserSession'
 import ProfileAvatar from '@/components/ProfileAvatar.vue'
 import GlobalSearch from './GlobalSearch.vue'
+import NotificationBell from '@/components/notifications/NotificationBell.vue'
 
 const auth = useAuth()
 const { toggle } = useSidebar()
@@ -43,22 +44,7 @@ nav.relative.z-30.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
   GlobalSearch
 
   .ml-auto.flex.shrink-0.items-center.gap-1
-    button.relative.inline-flex.h-9.w-9.items-center.justify-center.rounded-md.text-gray-600.transition-colors(
-      type="button"
-      class="hover:bg-gray-100"
-      aria-label="Notifications"
-    )
-      svg.h-5.w-5(
-        viewBox="0 0 24 24"
-        aria-hidden="true"
-      )
-        path(
-          fill="currentColor"
-          d="M10 21H14C14 22.1 13.1 23 12 23S10 22.1 10 21M21 19V20H3V19L5 17V11C5 7.9 7 5.2 10 4.3V4C10 2.9 10.9 2 12 2S14 2.9 14 4V4.3C17 5.2 19 7.9 19 11V17L21 19M17 11C17 8.2 14.8 6 12 6S7 8.2 7 11V18H17V11Z"
-        )
-      span.absolute.right-1.top-1.inline-flex.h-4.min-w-4.items-center.justify-center.rounded-full.bg-red-500.px-1.font-semibold.leading-none.text-white(
-        class="text-[10px]"
-      ) 5
+    NotificationBell
 
     Menu.relative.inline-block.z-10(
       as="div"
