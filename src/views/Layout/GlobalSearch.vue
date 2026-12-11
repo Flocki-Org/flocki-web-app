@@ -30,6 +30,24 @@ const router = useRouter()
 const route = useRoute()
 const root = ref<HTMLElement | null>(null)
 const input = ref<HTMLInputElement | null>(null)
+const resultsList = ref<HTMLElement | null>(null)
+const resultsContent = ref<HTMLElement | null>(null)
+const hasMoreBelow = ref(false)
+
+function updateOverflow() {
+  const list = resultsList.value
+  hasMoreBelow.value = Boolean(list && list.clientHeight > 0 &&
+    list.scrollHeight - list.clientHeight - list.scrollTop > 2)
+}
+
+watch([resultsList, resultsContent], ([list, content], _previous, clean) => {
+  updateOverflow()
+  if (!list || !content || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(updateOverflow)
+  observer.observe(list)
+  observer.observe(content)
+  clean(() => observer.disconnect())
+}, { flush: 'post' })
 const text = ref('')
 const isOpen = ref(false)
 const busy = ref(false)
@@ -37,6 +55,11 @@ const failed = ref(false)
 const active = ref(-1)
 const retry = ref(0)
 const hits = ref<Hit[]>([])
+watch(hits, async () => {
+  await nextTick()
+  if (resultsList.value) resultsList.value.scrollTop = 0
+  updateOverflow()
+})
 const query = computed(() => text.value.trim())
 const sections = computed(() => {
   const groups = new Map<Kind, (Hit & { index: number })[]>()
@@ -155,32 +178,40 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', clickOutside))
         <span class="text-xs font-semibold text-slate-700" role="status">{{ hits.length }} {{ hits.length === 1 ? 'result' : 'results' }} shown</span>
         <span class="hidden text-xs text-slate-500 sm:inline" aria-hidden="true">↑ ↓ Navigate <span class="mx-1">·</span> ↵ Open</span>
       </div>
-      <div v-show="hits.length && !busy" id="global-search-results" role="listbox" aria-label="Search results"
-        class="max-h-[min(64dvh,32rem)] overflow-y-auto overscroll-contain">
-        <div v-for="[kind, rows] of sections" :key="kind" role="group" :aria-label="labels[kind]">
-          <div aria-hidden="true" class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-600">
-            <span>{{ labels[kind] }}</span>
-            <span class="rounded-full bg-white px-2 py-0.5 tabular-nums ring-1 ring-inset ring-slate-200">{{ rows.length }}</span>
+      <div v-show="hits.length && !busy" ref="resultsList" id="global-search-results" role="listbox" aria-label="Search results"
+        class="max-h-[min(57dvh,32rem)] overflow-y-auto overscroll-contain" @scroll.passive="updateOverflow">
+        <div ref="resultsContent" role="presentation">
+          <div v-for="[kind, rows] of sections" :key="kind" role="group" :aria-label="labels[kind]">
+            <div aria-hidden="true" class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-600">
+              <span>{{ labels[kind] }}</span>
+              <span class="rounded-full bg-white px-2 py-0.5 tabular-nums ring-1 ring-inset ring-slate-200">{{ rows.length }}</span>
+            </div>
+            <button v-for="hit in rows" :id="'global-hit-' + hit.index" :key="hit.index" type="button" role="option"
+              :aria-selected="hit.index === active" tabindex="-1"
+              class="group flex w-full items-center gap-2.5 border-b border-slate-100 px-3 py-2.5 text-left text-sm text-slate-900 hover:bg-sky-50 sm:gap-3 sm:px-4"
+              :class="{ 'bg-sky-100': hit.index === active }" @mousedown.prevent @click="select(hit)">
+              <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg" :class="visuals[kind].color" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="h-[18px] w-[18px]">
+                  <path :d="visuals[kind].path"/>
+                </svg>
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="block truncate font-semibold" :title="hit.title">{{ hit.title }}</span>
+                <span v-if="hit.subtitle" class="mt-0.5 block line-clamp-2 break-words text-xs leading-4 text-slate-600 sm:line-clamp-1" :title="hit.subtitle">{{ hit.subtitle }}</span>
+              </span>
+              <span v-if="hit.badge" class="max-w-24 shrink-0 truncate rounded-md px-1.5 py-0.5 text-xs font-semibold"
+                :class="hit.badge === 'Final' ? 'bg-emerald-50 text-emerald-800' : hit.badge === 'Draft' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'">{{ hit.badge }}</span>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-sky-700" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
           </div>
-          <button v-for="hit in rows" :id="'global-hit-' + hit.index" :key="hit.index" type="button" role="option"
-            :aria-selected="hit.index === active" tabindex="-1"
-            class="group flex w-full items-center gap-2.5 border-b border-slate-100 px-3 py-2.5 text-left text-sm text-slate-900 hover:bg-sky-50 sm:gap-3 sm:px-4"
-            :class="{ 'bg-sky-100': hit.index === active }" @mousedown.prevent @click="select(hit)">
-            <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg" :class="visuals[kind].color" aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" class="h-[18px] w-[18px]">
-                <path :d="visuals[kind].path"/>
-              </svg>
-            </span>
-            <span class="min-w-0 flex-1">
-              <span class="block truncate font-semibold" :title="hit.title">{{ hit.title }}</span>
-              <span v-if="hit.subtitle" class="mt-0.5 block line-clamp-2 break-words text-xs leading-4 text-slate-600 sm:line-clamp-1" :title="hit.subtitle">{{ hit.subtitle }}</span>
-            </span>
-            <span v-if="hit.badge" class="max-w-24 shrink-0 truncate rounded-md px-1.5 py-0.5 text-xs font-semibold"
-              :class="hit.badge === 'Final' ? 'bg-emerald-50 text-emerald-800' : hit.badge === 'Draft' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-700'">{{ hit.badge }}</span>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
-              class="h-4 w-4 shrink-0 text-slate-400 group-hover:text-sky-700" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-          </button>
         </div>
+      </div>
+      <div v-if="hasMoreBelow && hits.length && !busy" aria-hidden="true"
+        class="flex items-center justify-center gap-1.5 border-t border-sky-100 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800">
+        More results below
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5"><path d="m6 9 6 6 6-6"/></svg>
       </div>
     </div>
   </div>
