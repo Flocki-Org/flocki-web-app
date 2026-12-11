@@ -3,7 +3,7 @@ import type { AxiosInstance } from 'axios'
 import { computed, inject, ref, watch } from 'vue'
 import { findChartGaps, findPlanGaps, type ReadinessItem, type SongChartDetails } from './servicePlanReadiness'
 
-const props = defineProps<{ items: ReadinessItem[] }>()
+const props = defineProps<{ items: ReadinessItem[]; planningPath: string }>()
 const emit = defineEmits<{ 'edit-item': [editorId: number] }>()
 const axios = inject<AxiosInstance>('axios')!
 const open = ref(false)
@@ -40,8 +40,9 @@ watch([open, songKey, retry], async ([shown], _, onCleanup) => {
       const id = queue.shift()
       if (id == null) return
       try {
-        const { data } = await axios.get<SongChartDetails>(`/song/${id}`, { signal: controller.signal })
-        if (!controller.signal.aborted) chartDetails.value.set(id, data)
+        const endpoint = `${props.planningPath}/song-charts/${id}`
+        const { data } = await axios.get<SongChartDetails>(endpoint, { signal: controller.signal })
+        if (!controller.signal.aborted) chartDetails.value.set(id, { ...data, projected: true })
       } catch {
         if (!controller.signal.aborted) failed++
       }

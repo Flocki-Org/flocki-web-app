@@ -23,6 +23,9 @@ describe('service plan readiness', () => {
     const piano = { ...chart('PIANO', 'Bb'), mediaItem: null }
     const available = { songKey: 'C', sheets: [chart('GUITAR', 'bb'), chart('LEAD', 'C'), piano, chart('LYRICS', 'Bb')] }
     expect(findChartGaps([song], new Map())).toEqual([])
+    expect(findChartGaps([song], new Map([[9, {
+      projected: true, sheets: [{ type: 'GUITAR', sheetKey: 'Bb' }],
+    }]]))[0]?.message).toBe('No usable chart in B♭: Lead, Piano.')
     expect(findChartGaps([song], new Map([[9, available]]))[0]?.message).toBe('No usable chart in B♭: Lead, Piano.')
     expect(findChartGaps([{ ...song, songKey: null }], new Map([[9, available]]))[0]?.message).toBe('No usable chart in C: Guitar, Piano.')
   })
@@ -36,7 +39,7 @@ describe('service plan readiness', () => {
   it('checks charts only when opened, deduplicates requests, and reports load failures separately', async () => {
     const otherRow = { ...song, editorId: 3, songKey: 'D' }
     const request = vi.fn().mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ data: { sheets: [] } })
-    const wrapper = mount(ServicePlanReadiness, { props: { items: [reading, song, otherRow] }, global: { provide: { axios: { get: request } } } })
+    const wrapper = mount(ServicePlanReadiness, { props: { items: [reading, song, otherRow], planningPath: '/plan-lookup' }, global: { provide: { axios: { get: request } } } })
     expect(wrapper.text()).toContain('1 item to review')
     expect(request).not.toHaveBeenCalled()
 
@@ -64,7 +67,7 @@ describe('service plan readiness', () => {
     const resolutions: Array<() => void> = []
     const request = vi.fn(() => new Promise(resolve => { resolutions.push(() => resolve({ data: { sheets: [] } })) }))
     const items = Array.from({ length: 6 }, (_, index) => ({ ...song, editorId: index, songId: index + 1 }))
-    const wrapper = mount(ServicePlanReadiness, { props: { items }, global: { provide: { axios: { get: request } } } })
+    const wrapper = mount(ServicePlanReadiness, { props: { items, planningPath: '/plan-lookup' }, global: { provide: { axios: { get: request } } } })
     const details = wrapper.get('details')
     const el = details.element as HTMLDetailsElement
     el.open = true
@@ -77,7 +80,7 @@ describe('service plan readiness', () => {
     el.open = false
     await details.trigger('toggle')
     await flushPromises()
-    expect(request).toHaveBeenLastCalledWith('/song/4', expect.objectContaining({ signal: expect.objectContaining({ aborted: true }) }))
+    expect(request).toHaveBeenLastCalledWith('/plan-lookup/song-charts/4', expect.objectContaining({ signal: expect.objectContaining({ aborted: true }) }))
     resolutions.slice(1).forEach(resolve => resolve())
     await flushPromises()
     expect(request).toHaveBeenCalledTimes(4)

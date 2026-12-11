@@ -46,11 +46,14 @@ function assignmentSelection(item: PlanItem) {
 async function loadAssignmentGroups() {
   if (groupState.value === 'loading' || groupState.value === 'ready') return
   groupState.value = 'loading'
+  const context = route.fullPath
   try {
-    groupOptions.value = (await axios.get('/access/assignment-groups')).data.items
+    const { data } = await axios.get(pickerPath.value + '/groups', { params: templatePickerParams.value })
+    if (context !== route.fullPath) return
+    groupOptions.value = data.items
     groupState.value = 'ready'
   } catch {
-    groupState.value = 'error'
+    if (context === route.fullPath) groupState.value = 'error'
   }
 }
 function setAssignmentGroup(item: PlanItem, event: Event) {
@@ -87,10 +90,10 @@ async function loadTemplateChoice(id?: number) {
   templateBusy.value = true
   try {
     if (id) {
-      const selected = await namedTemplatesApi.get(id)
+      const { data: selected } = await axios.get<NamedTemplate>(planningPath.value + '/templates/' + id)
       if (request === templateRequest) selectedTemplate.value = selected
     } else {
-      const choices = await namedTemplatesApi.list()
+      const { data: choices } = await axios.get<NamedTemplateSummary[]>(planningPath.value + '/templates')
       if (request === templateRequest) templateChoices.value = choices
     }
   } catch (err) {
@@ -179,9 +182,9 @@ function validateSongs() {
   })
   return false
 }
-const canCreateFromTemplate = computed(() => !isTemplate.value && fullEditor.value && hasPermission('service_templates.view') && !items.value.length && !plan.value?.items.length)
+const canCreateFromTemplate = computed(() => !isTemplate.value && fullEditor.value && hasPermission('service_templates.use') && !items.value.length && !plan.value?.items.length)
 const openId = ref<number | null>(null)
-watch(openId, id => { if (id != null && fullEditor.value && (hasPermission('groups.lookup') || hasPermission('groups.view'))) void loadAssignmentGroups() })
+watch(openId, id => { if (id != null && fullEditor.value) void loadAssignmentGroups() })
 const draggedId = ref<number | null>(null)
 const dragTargetId = ref<number | null>(null)
 const draggedIndex = computed(() => items.value.findIndex(item => item.editorId === draggedId.value))
@@ -238,10 +241,10 @@ function suggestionReasons(song: SongOption) {
   return song.titleMatch ? 'Matches service focus keywords' : song.lyricMatch ? 'Lyric match for the service focus' : ''
 }
 
-watch([serviceFocus, isTemplate, loading, plannedSongKey], ([focus, templateMode, isLoading], _, onCleanup) => {
+watch([serviceFocus, isTemplate, loading, plannedSongKey, canAddSongs], ([focus, templateMode, isLoading, mayPick], _, onCleanup) => {
   songMatches.value = []
   suggestionsError.value = false
-  if (templateMode || isLoading || !hasFocus.value || !hasPermission('songs.view')) {
+  if (templateMode || isLoading || !hasFocus.value || !mayPick) {
     suggestionsLoading.value = false
     return
   }
@@ -249,7 +252,7 @@ watch([serviceFocus, isTemplate, loading, plannedSongKey], ([focus, templateMode
   suggestionsLoading.value = true
   const timer = setTimeout(async () => {
     try {
-      const { data } = await axios.post<SongOption[]>('/songs/service-suggestions', { ...focus, exclude_song_ids: plannedSongIds.value }, { signal: controller.signal })
+      const { data } = await axios.post<SongOption[]>(planningPath.value + '/song-suggestions', { ...focus, exclude_song_ids: plannedSongIds.value }, { signal: controller.signal })
       if (!controller.signal.aborted) songMatches.value = data
     } catch {
       if (!controller.signal.aborted) suggestionsError.value = true
@@ -270,8 +273,8 @@ watch(songQuery, (value, _, onCleanup) => {
   const controller = new AbortController()
   const timer = setTimeout(async () => {
     try {
-      const { data } = await axios.get<{ items: SongOption[] }>('/songs', {
-        params: { search: term, search_scope: 'combined', sort_by: 'relevance', page: 1, page_size: 8 }, signal: controller.signal,
+      const { data } = await axios.get<{ items: SongOption[] }>(pickerPath.value + '/songs', {
+        params: { ...templatePickerParams.value, search: term, page: 1, page_size: 8 }, signal: controller.signal,
       })
       if (!controller.signal.aborted) songResults.value = data.items ?? []
     } catch {
@@ -295,18 +298,17 @@ const visibleSongIds = computed(() => Array.from(new Set([
   ...suggestedSongs.value.map(song => song.id),
 ])))
 
-watch([usageBefore, visibleSongIds], async ([before, ids]) => {
-  if (!hasPermission('song_usage.view')) return
+watch([usageBefore, visibleSongIds, canEditPlan], async ([before, ids, editable]) => {
+  if (isTemplate.value || !editable || !before) return
   const key = (songId: number) => usageKey(before, songId)
   const missing = ids.filter(id => !usageBySong.value[key(id)] && !fetchingUsage.has(key(id)))
   missing.forEach(id => fetchingUsage.add(key(id)))
   for (let offset = 0; offset < missing.length; offset += 100) {
     const batch = missing.slice(offset, offset + 100)
     const params = new URLSearchParams()
-    if (before) params.set('before', before)
     batch.forEach(id => params.append('song_ids', String(id)))
     try {
-      const response = await axios.get<SongUsage[]>('/songs/usage-summaries', { params })
+      const response = await axios.get<SongUsage[]>(planningPath.value + '/song-usage', { params })
       for (const usage of response.data) usageBySong.value[key(usage.songId)] = usage
       batch.forEach(id => { unavailableUsage.value[key(id)] = !usageBySong.value[key(id)] })
     } catch {
@@ -318,7 +320,7 @@ watch([usageBefore, visibleSongIds], async ([before, ids]) => {
 })
 
 function songUsageLabel(songId: number) {
-  if (!hasPermission('song_usage.view')) return ''
+  if (isTemplate.value || !canEditPlan.value) return ''
   const key = usageKey(usageBefore.value, songId)
   const usage = usageBySong.value[key]
   if (!usage) return unavailableUsage.value[key] ? 'Song history unavailable' : 'Loading song history…'
@@ -331,6 +333,10 @@ const personResults = ref<Record<number, { id: number; firstName?: string; lastN
 
 const seriesId = computed(() => String(route.params.seriesId))
 const date = computed(() => String(route.params.date || ''))
+const planningPath = computed(() => '/events/occurrences/' + encodeURIComponent(seriesId.value) + '/' + encodeURIComponent(date.value) + '/planning')
+const pickerPath = computed(() => isTemplate.value ? '/service-plan-templates/planning' : planningPath.value)
+const templatePickerParams = computed(() => props.namedTemplate && namedTemplateId.value ? { template_id: namedTemplateId.value }
+  : props.template ? { series_id: seriesId.value } : {})
 
 const load = async () => {
   const request = ++loadSequence
@@ -347,6 +353,8 @@ const load = async () => {
   plan.value = null
   serviceLeader.value = null
   serviceTheme.value = ''
+  groupState.value = 'idle'
+  groupOptions.value = []
   worshipTeamGroupId.value = null
   editingTheme.value = false
   insertDialog.value?.close()
@@ -375,7 +383,7 @@ const load = async () => {
     serviceLeader.value = loadedPlan.serviceLeader ?? null
     serviceTheme.value = loadedPlan.serviceTheme ?? ''
     worshipTeamGroupId.value = loadedPlan.worshipTeamGroupId ?? null
-    if (loadedPlan.canEdit && (hasPermission('groups.lookup') || hasPermission('groups.view'))) void loadAssignmentGroups()
+    if (loadedPlan.canEdit) void loadAssignmentGroups()
     status.value = loadedPlan.status
     items.value = loadedPlan.items.map(blankItem)
     savedDraftSnapshot.value = draftSnapshot.value
@@ -756,7 +764,7 @@ const searchPeople = async (index: number) => {
     return
   }
   try {
-    const response = await axios.get('/access/assignment-people', { params: { full_name: term, page: 1, page_size: 8 } })
+    const response = await axios.get(pickerPath.value + '/people', { params: { ...templatePickerParams.value, full_name: term } })
     if (personQuery.value[index] === term && items.value.some(item => item.editorId === index)) personResults.value[index] = response.data.items ?? []
   } catch {
     if (personQuery.value[index] === term) lookupError.value = 'Could not search the people directory. Please try again.'
@@ -962,7 +970,7 @@ const printPlan = () => window.print()
             </div>
           </div>
         </div>
-        <details v-if="!isTemplate && hasFocus && canAddSongs && hasPermission('songs.view')" class="mt-3 border-t border-slate-200 pt-2">
+        <details v-if="!isTemplate && hasFocus && canAddSongs" class="mt-3 border-t border-slate-200 pt-2">
           <summary class="cursor-pointer text-sm font-semibold text-indigo-800">Consider these songs
             <span v-if="suggestionsLoading" class="font-normal text-slate-600"> · finding matches…</span>
             <span v-else-if="!suggestionsError" class="font-normal text-slate-600"> · {{ suggestedSongs.length }} {{ suggestedSongs.length === 1 ? 'match' : 'matches' }}</span>
@@ -979,8 +987,8 @@ const printPlan = () => window.print()
           <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">View all matches</button>
         </details>
       </section>
-      <ServicePlanReadiness v-if="canEditPlan && hasPermission('songs.view') && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
-        :key="seriesId + ':' + date" :items="items" @edit-item="revealPlanItem" />
+      <ServicePlanReadiness v-if="canEditPlan && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
+        :key="seriesId + ':' + date" :items="items" :planning-path="planningPath" @edit-item="revealPlanItem" />
       <div v-if="items.length === 0" class="app-empty-state">
         <div class="max-w-md text-center">
           <p class="text-base font-semibold text-slate-800">{{ isTemplate ? 'Build your template' : 'This plan is empty' }}</p>
