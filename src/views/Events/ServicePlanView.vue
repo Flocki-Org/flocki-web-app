@@ -182,10 +182,18 @@ const hasFocus = computed(() => Object.values(serviceFocus.value).some(Boolean))
 type SongOption = {
   id: number; name: string; secondaryName?: string | null; code?: string | null; songKey?: string | null
   themes?: string[]; tags?: string[]; scriptureReferences?: string[]
-  matchedThemes?: string[]; matchedTags?: string[]; matchedScripture?: string[]; titleMatch?: boolean
+  matchedThemes?: string[]; matchedTags?: string[]; matchedScripture?: string[]; titleMatch?: boolean; lyricMatch?: boolean
 }
 type SongUsage = { songId: number; lastUsed: string | null; timesUsedLast3Months: number }
-const suggestedSongs = ref<SongOption[]>([])
+const songMatches = ref<SongOption[]>([])
+const plannedSongIds = computed(() => [...new Set(items.value
+  .filter(item => item.itemType === 'song' && item.songId != null)
+  .map(item => item.songId!))].sort((a, b) => a - b))
+const plannedSongKey = computed(() => plannedSongIds.value.join(','))
+const suggestedSongs = computed(() => {
+  const planned = new Set(plannedSongIds.value)
+  return songMatches.value.filter(song => !planned.has(song.id))
+})
 const suggestionsLoading = ref(false)
 const suggestionsError = ref(false)
 const picker = ref<HTMLDialogElement | null>(null)
@@ -201,11 +209,11 @@ function suggestionReasons(song: SongOption) {
   const labels = [...(song.matchedScripture ?? []), ...(song.matchedThemes ?? []), ...(song.matchedTags ?? [])]
   const matches = [...new Set(labels)]
   if (matches.length) return 'Matches ' + matches.join(' · ')
-  return song.titleMatch ? 'Matches sermon title keywords' : ''
+  return song.titleMatch ? 'Matches service focus keywords' : song.lyricMatch ? 'Lyric match for the service focus' : ''
 }
 
-watch([serviceFocus, isTemplate, loading], ([focus, templateMode, isLoading], _, onCleanup) => {
-  suggestedSongs.value = []
+watch([serviceFocus, isTemplate, loading, plannedSongKey], ([focus, templateMode, isLoading], _, onCleanup) => {
+  songMatches.value = []
   suggestionsError.value = false
   if (templateMode || isLoading || !hasFocus.value) {
     suggestionsLoading.value = false
@@ -215,8 +223,8 @@ watch([serviceFocus, isTemplate, loading], ([focus, templateMode, isLoading], _,
   suggestionsLoading.value = true
   const timer = setTimeout(async () => {
     try {
-      const { data } = await axios.post<SongOption[]>('/songs/service-suggestions', focus, { signal: controller.signal })
-      if (!controller.signal.aborted) suggestedSongs.value = data
+      const { data } = await axios.post<SongOption[]>('/songs/service-suggestions', { ...focus, exclude_song_ids: plannedSongIds.value }, { signal: controller.signal })
+      if (!controller.signal.aborted) songMatches.value = data
     } catch {
       if (!controller.signal.aborted) suggestionsError.value = true
     } finally {
@@ -237,7 +245,7 @@ watch(songQuery, (value, _, onCleanup) => {
   const timer = setTimeout(async () => {
     try {
       const { data } = await axios.get<{ items: SongOption[] }>('/songs', {
-        params: { search: term, page: 1, page_size: 8 }, signal: controller.signal,
+        params: { search: term, search_scope: 'combined', sort_by: 'relevance', page: 1, page_size: 8 }, signal: controller.signal,
       })
       if (!controller.signal.aborted) songResults.value = data.items ?? []
     } catch {
@@ -698,16 +706,16 @@ const printPlan = () => window.print()
     </div>
     <label class="sr-only" for="service-song-search">Search song library</label>
     <input id="service-song-search" ref="pickerSearch" v-model="songQuery" type="search" autocomplete="off"
-      class="app-field mt-3" placeholder="Search by title, code, theme, or Scripture" @input="pickerTab = 'library'" />
+      class="app-field mt-3" placeholder="Search by title, code, lyrics, tags or Scripture" @input="pickerTab = 'library'" />
     <div v-if="!isTemplate && hasFocus" class="mt-2 flex gap-4 border-b border-slate-200 text-sm">
       <button type="button" class="border-b-2 py-2" :class="pickerTab === 'suggested' ? 'border-indigo-600 font-semibold text-indigo-800' : 'border-transparent text-slate-600'"
-        :aria-pressed="pickerTab === 'suggested'" @click="pickerTab = 'suggested'; songQuery = ''">Suggested for this service</button>
+        :aria-pressed="pickerTab === 'suggested'" @click="pickerTab = 'suggested'; songQuery = ''">Consider these songs</button>
       <button type="button" class="border-b-2 py-2" :class="pickerTab === 'library' ? 'border-indigo-600 font-semibold text-indigo-800' : 'border-transparent text-slate-600'"
         :aria-pressed="pickerTab === 'library'" @click="pickerTab = 'library'; pickerSearch?.focus()">Song library</button>
     </div>
     <p v-if="pickerTab === 'suggested' && suggestionsLoading || pickerTab === 'library' && searchLoading" class="py-4 text-sm text-slate-600" role="status">Finding songs…</p>
-    <p v-else-if="pickerTab === 'suggested' && suggestionsError || pickerTab === 'library' && lookupError" class="py-4 text-sm text-rose-700" role="status">{{ pickerTab === 'suggested' ? 'Suggestions are unavailable. Try the song library.' : lookupError }}</p>
-    <p v-else-if="!pickerMatches.length" class="py-4 text-sm text-slate-600" role="status">{{ pickerTab === 'suggested' ? 'No library songs match the service focus yet.' : songQuery.trim().length < 2 ? 'Type at least two characters to search.' : 'No songs found.' }}</p>
+    <p v-else-if="pickerTab === 'suggested' && suggestionsError || pickerTab === 'library' && lookupError" class="py-4 text-sm text-rose-700" role="status">{{ pickerTab === 'suggested' ? 'Song matches are unavailable. Try the song library.' : lookupError }}</p>
+    <p v-else-if="!pickerMatches.length" class="py-4 text-sm text-slate-600" role="status">{{ pickerTab === 'suggested' ? 'No other songs match this service focus yet.' : songQuery.trim().length < 2 ? 'Type at least two characters to search.' : 'No songs found.' }}</p>
     <ul v-else class="mt-3 space-y-2">
       <li v-for="song in pickerMatches" :key="song.id" class="rounded-xl border border-slate-200 p-3">
         <div class="flex items-start justify-between gap-2">
@@ -807,12 +815,12 @@ const printPlan = () => window.print()
           </div>
         </div>
         <details v-if="!isTemplate && hasFocus" class="mt-3 border-t border-slate-200 pt-2">
-          <summary class="cursor-pointer text-sm font-semibold text-indigo-800">Suggested songs
+          <summary class="cursor-pointer text-sm font-semibold text-indigo-800">Consider these songs
             <span v-if="suggestionsLoading" class="font-normal text-slate-600"> · finding matches…</span>
             <span v-else-if="!suggestionsError" class="font-normal text-slate-600"> · {{ suggestedSongs.length }} {{ suggestedSongs.length === 1 ? 'match' : 'matches' }}</span>
           </summary>
-          <p v-if="suggestionsError" class="mt-2 text-sm text-slate-600">Suggestions are unavailable. You can still search the song library.</p>
-          <p v-else-if="!suggestionsLoading && !suggestedSongs.length" class="mt-2 text-sm text-slate-600">No library songs match the service focus yet.</p>
+          <p v-if="suggestionsError" class="mt-2 text-sm text-slate-600">Song matches are unavailable. You can still search the song library.</p>
+          <p v-else-if="!suggestionsLoading && !suggestedSongs.length" class="mt-2 text-sm text-slate-600">No other songs match this service focus yet.</p>
           <ul v-else class="mt-2 divide-y divide-slate-100">
             <li v-for="song in suggestedSongs.slice(0, 3)" :key="song.id" class="flex items-center justify-between gap-3 py-2">
               <div class="min-w-0"><p class="break-words font-semibold text-slate-900">{{ songTitle(song) }}</p>
@@ -820,7 +828,7 @@ const printPlan = () => window.print()
               <button type="button" class="app-link-btn shrink-0" :aria-label="'View ' + song.name" @click="openSongPicker(null, song.id)">View</button>
             </li>
           </ul>
-          <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">View all suggestions</button>
+          <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">View all matches</button>
         </details>
       </section>
       <div v-if="items.length === 0" class="app-empty-state">
