@@ -2,16 +2,21 @@ import { setAccessIdentity } from '@/accessSession'
 import axiosClient, { isAxiosError, type AxiosInstance } from 'axios'
 import type { useAuth } from '@websanova/vue-auth'
 
-const storageKey = 'flocki_browser_refresh'
+const legacyKey = 'flocki_browser_refresh'
+const browserHint = 'flocki_first_party_session'
 const refreshMarginMs = 45_000
+const browserHeaders = { 'X-Flocki-Browser': '1' }
 
-function getRefreshToken() {
-  return window.sessionStorage.getItem(storageKey)
-}
+export const browserLoginUrl = new URL('/browser-auth/login', window.location.origin).href
 
-function setRefreshToken(token: string | null) {
-  if (token) window.sessionStorage.setItem(storageKey, token)
-  else window.sessionStorage.removeItem(storageKey)
+export async function cookieSessionAvailable(signal?: AbortSignal) {
+  try {
+    const response = await fetch('/browser-auth/status', { credentials: 'omit', cache: 'no-store', signal })
+    if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return false
+    return (await response.json()).browser_session === 'cookie'
+  } catch {
+    return false
+  }
 }
 
 export function accessTokenExpiry(token: string) {
@@ -25,6 +30,15 @@ export function accessTokenExpiry(token: string) {
   }
 }
 
+const pathOf = (url?: string) => url ? new URL(url, window.location.origin).pathname : ''
+const hasBrowserSession = () => window.localStorage.getItem(browserHint) === '1'
+const legacyRefresh = () => window.sessionStorage.getItem(legacyKey)
+
+function clearRenewalState() {
+  window.localStorage.removeItem(browserHint)
+  window.sessionStorage.removeItem(legacyKey)
+}
+
 let revokeSession: (() => Promise<void>) | undefined
 
 export function endBrowserSession() {
@@ -32,76 +46,99 @@ export function endBrowserSession() {
 }
 
 export function installBrowserRenewal(api: AxiosInstance, auth: ReturnType<typeof useAuth>) {
-  // A separate transport avoids recursively running the authenticated interceptors.
-  const renewal = axiosClient.create({ baseURL: api.defaults.baseURL, timeout: 12_000 })
+  const firstParty = axiosClient.create({ baseURL: window.location.origin, headers: browserHeaders, timeout: 70_000 })
+  const legacy = axiosClient.create({ baseURL: api.defaults.baseURL, timeout: 20_000 })
   let pending: Promise<boolean> | null = null
   let signingOut = false
   const expired = () => {
-    setRefreshToken(null)
+    clearRenewalState()
     setAccessIdentity(null)
     void auth.logout({ makeRequest: false, redirect: { name: 'login' } })
   }
 
   api.interceptors.response.use(response => {
-    const requestPath = response.config.url?.replace(/^\//, '')
-    if (requestPath === 'auth/web-login') {
+    if (pathOf(response.config.url) === '/browser-auth/login') {
+      window.sessionStorage.removeItem(legacyKey)
+      // This is a hint for startup, not a credential. Only the HttpOnly cookie can renew.
+      window.localStorage.setItem(browserHint, '1')
+    } else if (pathOf(response.config.url) === '/auth/web-login') {
+      clearRenewalState()
       const token = (response.data as { refreshToken?: string }).refreshToken
-      setRefreshToken(token || null)
+      if (token) window.sessionStorage.setItem(legacyKey, token)
     }
     return response
   })
 
+  async function exchange() {
+    if (pending) return pending
+    const cookieMode = hasBrowserSession()
+    const token = legacyRefresh()
+    if (!cookieMode && !token) return false
+    pending = (async () => {
+      try {
+        if (cookieMode) {
+          const { data } = await firstParty.post<{ access_token: string }>('/browser-auth/refresh')
+          if (!hasBrowserSession() || signingOut) return false
+          auth.token(undefined, data.access_token)
+        } else {
+          const { data } = await legacy.post<{ access_token: string; refresh_token: string }>('/auth/refresh', { refresh_token: token })
+          if (legacyRefresh() !== token) return false
+          window.sessionStorage.setItem(legacyKey, data.refresh_token)
+          if (signingOut) return false
+          auth.token(undefined, data.access_token)
+        }
+        return true
+      } catch (error) {
+        if (isAxiosError(error) && error.response?.status === 401) {
+          expired()
+          return false
+        }
+        throw error
+      }
+    })().finally(() => { pending = null })
+    return pending
+  }
+
   api.interceptors.request.use(async request => {
-    const path = request.url?.replace(/^\//, '')
-    if (signingOut || path === 'auth/web-login' || path === 'login' || path?.startsWith('login_with_google')) return request
+    const path = pathOf(request.url)
+    if (signingOut || path.startsWith('/browser-auth/') || path === '/login' || path === '/auth/web-login' ||
+        path === '/login_with_google_token' || path === '/auth/accept-invite') return request
     const access = auth.token()
     const expiry = access ? accessTokenExpiry(access) : 0
-    const refresh = getRefreshToken()
-    if (!refresh) {
-      if (access && expiry <= Date.now()) {
-        expired()
-        if (path !== 'church') throw new Error('Session expired. Sign in again.')
-      }
+    if (!hasBrowserSession() && !legacyRefresh()) {
+      if (access && expiry <= Date.now()) expired()
       return request
     }
     if (expiry > Date.now() + refreshMarginMs) return request
-
-    if (!pending) {
-      pending = (async () => {
-        try {
-          const { data } = await renewal.post<{ access_token: string; refresh_token: string }>('/auth/refresh', { refresh_token: refresh })
-          if (getRefreshToken() !== refresh) return false
-          setRefreshToken(data.refresh_token)
-          if (!signingOut) auth.token(undefined, data.access_token)
-          return !signingOut
-        } catch (error) {
-          if (isAxiosError(error) && (error.response?.status === 401 || error.response?.status === 403)) {
-            if (getRefreshToken() === refresh) expired()
-            return false
-          }
-          // A temporary outage should not sign the user out. Let a still-valid
-          // access token go through, otherwise let the action report the error
-          // without sending it under expired credentials or replaying writes.
-          if (expiry <= Date.now()) throw error
-          return true
-        }
-      })().finally(() => { pending = null })
+    try {
+      if (await exchange()) return request
+    } catch (error) {
+      // A transient connection failure is not an expired login.
+      if (expiry > Date.now()) return request
+      throw error
     }
-    if (!(await pending) && path !== 'church') throw new Error('Session expired. Sign in again.')
-    return request
+    throw new Error('Session expired. Sign in again.')
   })
 
   revokeSession = async () => {
     signingOut = true
     try {
-      // If an in-flight renewal rotates the token, revoke the new one.
       await pending?.catch(() => undefined)
-      const refresh = getRefreshToken()
-      setRefreshToken(null)
+      const token = legacyRefresh()
+      if (hasBrowserSession()) await firstParty.post('/browser-auth/logout')
+      else if (token) await legacy.post('/auth/logout', { refresh_token: token })
+      clearRenewalState()
       setAccessIdentity(null)
-      if (refresh) await renewal.post('/auth/logout', { refresh_token: refresh }).catch(() => undefined)
     } finally {
       signingOut = false
     }
+  }
+
+  return async () => {
+    if (!hasBrowserSession()) return
+    const token = auth.token()
+    if (token && accessTokenExpiry(token) > Date.now() + refreshMarginMs) return
+    // A cold or unavailable API is not an expired session.
+    await exchange()
   }
 }

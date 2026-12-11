@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue'
+import { ref } from 'vue'
 import { useAuth } from '@websanova/vue-auth'
 import { useSidebar } from '@/composables/useSidebar'
 import { endBrowserSession } from '@/browserSession'
@@ -11,14 +12,20 @@ import NotificationBell from '@/components/notifications/NotificationBell.vue'
 const auth = useAuth()
 const { toggle } = useSidebar()
 
+const logoutError = ref(false)
+const signingOut = ref(false)
 const logout = async () => {
-  await endBrowserSession()
-  await auth.logout({
-    makeRequest: false,
-    redirect: {
-      name: 'login'
-    }
-  })
+  if (signingOut.value) return
+  signingOut.value = true
+  logoutError.value = false
+  try {
+    await endBrowserSession()
+    await auth.logout({ makeRequest: false, redirect: { name: 'login' } })
+  } catch {
+    logoutError.value = true
+  } finally {
+    signingOut.value = false
+  }
 }
 </script>
 
@@ -42,6 +49,11 @@ nav.relative.z-30.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
       )
 
   GlobalSearch
+
+  p.absolute.right-3.top-full.z-20.mt-2.rounded-md.border.border-rose-200.bg-white.p-3.text-sm.text-rose-800.shadow-lg(
+    v-if="logoutError"
+    role="alert"
+  ) Couldn’t sign out. Check your connection and try again.
 
   .ml-auto.flex.shrink-0.items-center.gap-1
     NotificationBell
@@ -92,6 +104,7 @@ nav.relative.z-30.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
             MenuItem(v-slot="{ active }")
               button.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
                 :class="[active ? 'bg-sky-50 text-sky-800' : 'text-gray-700']"
+                :disabled="signingOut"
                 @click="logout()"
               ) Log out
 

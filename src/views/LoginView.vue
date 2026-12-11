@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useAuth } from '@websanova/vue-auth'
+import { browserLoginUrl, cookieSessionAvailable } from '@/browserSession'
 import Button from '@/components/Forms/Button.vue'
 import Label from '@/components/Forms/Label.vue'
 import Input from '@/components/Forms/Input.vue'
@@ -15,28 +16,48 @@ const useFallbackLogo = () => {
 
 const isLoggingIn = ref(false)
 const error = ref('')
+const trustedDevice = ref(false)
+const cookieReady = ref(false)
+const routeCheck = new AbortController()
+let availability: Promise<boolean> | undefined
+let routeTimer: number | undefined
+function findBrowserSessionRoute() {
+  if (!availability) {
+    routeTimer = window.setTimeout(() => routeCheck.abort(), 65_000)
+    availability = cookieSessionAvailable(routeCheck.signal).then(ready => {
+      cookieReady.value = ready
+      return ready
+    }).finally(() => window.clearTimeout(routeTimer))
+  }
+  return availability
+}
+onMounted(() => { void findBrowserSessionRoute() })
+onBeforeUnmount(() => routeCheck.abort())
 const credentials = reactive({
   email: '',
   password: ''
 })
 
-const login = () => {
+const login = async () => {
   if (!isLoggingIn.value) {
     isLoggingIn.value = true
     error.value = ''
+    await findBrowserSessionRoute()
 
-    
     const params = new URLSearchParams({
       username: credentials.email,
-      password: credentials.password
+      password: credentials.password,
+      trusted_device: String(cookieReady.value && trustedDevice.value)
     });
 
     auth
       .login({
+        url: cookieReady.value ? browserLoginUrl : 'auth/web-login',
         data: params.toString(),
         // The published LoginOptions type omits headers. The axios driver still forwards them.
         headers: {
-          'Content-Type': 'application/x-www-form-urlencoded'
+          'Content-Type': 'application/x-www-form-urlencoded',
+          ...(cookieReady.value ? { 'X-Flocki-Browser': '1' } : {})
         }
       } as Parameters<typeof auth.login>[0])
       .catch((err) => {
@@ -82,6 +103,13 @@ const login = () => {
             <Label class="pl-3" for-id="password">Password</Label>
             <Input id="password" type="password" placeholder="Your password" v-model="credentials.password"></Input>
           </div>
+          <label v-if="cookieReady" class="mb-6 flex items-start gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm">
+            <input v-model="trustedDevice" type="checkbox" class="mt-0.5 h-4 w-4 accent-sky-700" aria-labelledby="trusted-device-label" aria-describedby="trusted-device-help">
+            <span>
+              <span id="trusted-device-label" class="block font-medium text-gray-900">Keep me signed in for 14 days</span>
+              <span id="trusted-device-help" class="mt-0.5 block text-xs text-gray-600">Only choose this on a device you trust. Otherwise, you’ll stay signed in for up to 8 hours.</span>
+            </span>
+          </label>
           <div>
             <Button class="w-full justify-center" type="submit" :show-loader="isLoggingIn">Sign in</Button>
           </div>
