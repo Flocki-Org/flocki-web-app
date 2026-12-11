@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { hasPermission } from '@/accessSession'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
-import { inject, ref, watch } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { eventsApi, type SongUsageDetail } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
@@ -31,7 +32,10 @@ const draft = ref({
   videoLink: '',
 })
 
-watch(() => route.params.id, async (id, _, onCleanup) => {
+const canViewUsage = computed(() => hasPermission('song_usage.view'))
+const canEditSong = computed(() => hasPermission('songs.edit'))
+
+watch([() => route.params.id, canViewUsage], async ([id, includeUsage], _, onCleanup) => {
   let cancelled = false
   onCleanup(() => { cancelled = true })
   loading.value = true
@@ -40,7 +44,10 @@ watch(() => route.params.id, async (id, _, onCleanup) => {
   error.value = ''
   editing.value = false
   try {
-    const [songResponse, detail] = await Promise.all([axios.get(`/song/${id}`), eventsApi.songUsageDetail(String(id))])
+    const detailRequest = includeUsage ? eventsApi.songUsageDetail(String(id)).catch(() => null) : Promise.resolve(null)
+    const songResponse = await axios.get(`/song/${id}`)
+    if (!cancelled) song.value = songResponse.data
+    const detail = await detailRequest
     if (!cancelled) {
       song.value = songResponse.data
       usage.value = detail
@@ -58,7 +65,7 @@ const saveClassification = (updated: LibrarySong) => {
 }
 
 const openEdit = () => {
-  if (!song.value) return
+  if (!canEditSong.value || !song.value) return
   draft.value = {
     name: song.value.name || '',
     secondaryName: song.value.secondaryName || '',
@@ -73,6 +80,7 @@ const openEdit = () => {
 }
 
 const saveSong = async () => {
+  if (!canEditSong.value) return
   if (!song.value || !draft.value.name.trim()) {
     error.value = 'A song needs a name.'
     return
@@ -104,7 +112,7 @@ const saveSong = async () => {
 <template>
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <LoadingIndicator v-if="loading" label="Loading song…" />
-  <div v-else-if="!song || !usage" class="app-page app-empty-state">
+  <div v-else-if="!song" class="app-page app-empty-state">
     <p>Couldn't load this song.</p><router-link :to="{ name: 'songs', query: route.query }">Back to songs</router-link>
   </div>
   <div v-else class="app-page">
@@ -116,18 +124,18 @@ const saveSong = async () => {
         <h1>{{ song.name }}</h1>
         <p class="mt-1 text-sm text-gray-500">{{ song.code }}<template v-if="song.ccliNumber"> · CCLI {{ song.ccliNumber }}</template><template v-if="song.songKey"> · {{ song.songKey }}</template></p>
       </div>
-      <Button stealth @click="openEdit">Edit song</Button>
+      <Button v-if="canEditSong" stealth @click="openEdit">Edit song</Button>
     </div>
     <div class="app-page-section grid gap-4 lg:grid-cols-3">
-      <div class="app-panel p-5">
+      <div v-if="canViewUsage && usage" class="app-panel p-5">
         <p class="text-sm text-gray-500">Last 12 months</p>
         <p class="text-3xl font-semibold text-gray-900">{{ usage.timesUsedLast12Months }}</p>
       </div>
-      <div class="app-panel p-5">
+      <div v-if="canViewUsage && usage" class="app-panel p-5">
         <p class="text-sm text-gray-500">Last used</p>
         <p class="text-lg font-medium">{{ usage.lastUsed ? dayjs(usage.lastUsed).format('D MMM YYYY') : 'Not yet' }}</p>
       </div>
-      <div class="app-panel p-5">
+      <div v-if="canViewUsage && usage" class="app-panel p-5">
         <p class="text-sm text-gray-500">Next scheduled</p>
         <p class="text-lg font-medium">{{ usage.nextScheduled ? dayjs(usage.nextScheduled).format('D MMM YYYY') : 'None' }}</p>
       </div>
@@ -141,8 +149,8 @@ const saveSong = async () => {
           <div v-if="song.authors?.length"><dt class="text-gray-500">Authors</dt><dd>{{ song.authors.map((author) => author.name).join(', ') }}</dd></div>
         </dl>
       </div>
-      <SongClassificationPanel :key="song.id" :song-id="song.id" :classification="song" @saved="saveClassification" />
-      <div class="app-panel lg:col-span-3">
+      <SongClassificationPanel :key="song.id" :song-id="song.id" :classification="song" :editable="canEditSong" @saved="saveClassification" />
+      <div v-if="canViewUsage && usage" class="app-panel lg:col-span-3">
         <h2 class="app-panel-pad py-4">Where it has been planned</h2>
         <p v-if="usage.history.length === 0" class="px-5 pb-5 text-sm text-gray-500">This song is not on a saved plan yet.</p>
         <ul v-else class="divide-y divide-gray-100">
@@ -154,10 +162,10 @@ const saveSong = async () => {
           </li>
         </ul>
       </div>
-      <SongSheetsPanel :song-id="song.id" :song-key="song.songKey" :sheets="song.sheets || []" @updated="song && (song.sheets = $event)" />
+      <SongSheetsPanel v-if="hasPermission('song_sheets.view')" :song-id="song.id" :song-key="song.songKey" :sheets="song.sheets || []" @updated="song && (song.sheets = $event)" />
     </div>
   </div>
-  <Dialog :show="editing" title="Edit song" :is-form="true" @close="editing = false" @submit="saveSong">
+  <Dialog :show="editing && canEditSong" title="Edit song" :is-form="true" @close="editing = false" @submit="saveSong">
     <div class="grid gap-3 sm:grid-cols-2">
       <label class="block text-sm sm:col-span-2"><span class="app-label">Name</span><input v-model="draft.name" class="app-field" /></label>
       <label class="block text-sm"><span class="app-label">Secondary name</span><input v-model="draft.secondaryName" class="app-field" /></label>
