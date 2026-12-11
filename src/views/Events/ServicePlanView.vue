@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { songTitle } from '@/utils/songTitle'
 import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
+import ServiceItemIcon from '@/components/events/ServiceItemIcon.vue'
 import ServicePlanPrint from './ServicePlanPrint.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
@@ -938,12 +939,15 @@ const printPlan = () => window.print()
               aria-hidden="true" title="Drag to reorder" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
             <button type="button" class="grid min-w-0 flex-1 grid-cols-[3.7rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="openId = openId === item.editorId ? null : item.editorId">
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
-              <span class="min-w-0 py-1">
-                <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
-                <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
-                <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
-                <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
-                <span v-if="assignmentName(item)" class="block truncate text-xs text-slate-500 sm:hidden">{{ assignmentName(item) }}</span>
+              <span class="flex min-w-0 items-start gap-1.5 py-1 sm:gap-2">
+                <ServiceItemIcon :type="item.itemType" class="mt-0.5 size-4 shrink-0 text-slate-500" />
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
+                  <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
+                  <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
+                  <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
+                  <span v-if="assignmentName(item)" class="block truncate text-xs text-slate-500 sm:hidden">{{ assignmentName(item) }}</span>
+                </span>
               </span>
               <span class="hidden truncate text-sm text-slate-600 sm:block">{{ assignmentName(item) || '—' }}</span>
               <span class="text-right text-xs tabular-nums text-slate-500">{{ item.durationMinutes || 0 }} min</span>
