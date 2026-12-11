@@ -24,6 +24,7 @@ export interface PersonAccess {
   roles: Role[]
   effectivePermissions: Grant[]
 }
+export type StandaloneAccess = Omit<PersonAccess, "personId" | "personName"> & { userId: number }
 export interface Account {
   id: number
   personId: number | null
@@ -135,6 +136,11 @@ export const accessApi = {
   savePerson: (id: number, roleIds: number[]) =>
     axios.put<PersonAccess>(`/access/people/${id}/roles`, { roleIds }).then(r => r.data),
   invite: (personId: number, email: string) => axios.post<LinkResult>('/access/invites', { personId, email }).then(r => r.data),
+  inviteStandalone: (email: string, firstName: string, lastName: string) =>
+    axios.post<LinkResult>('/access/standalone-invites', { email, firstName, lastName }).then(r => r.data),
+  accountRoles: (id: number) => axios.get<StandaloneAccess>(`/access/accounts/${id}/roles`).then(r => r.data),
+  saveAccountRoles: (id: number, roleIds: number[]) =>
+    axios.put<StandaloneAccess>(`/access/accounts/${id}/roles`, { roleIds }).then(r => r.data),
   resend: (id: number) => axios.post<LinkResult>(`/access/invites/${id}/resend`).then(r => r.data),
   cancel: (id: number) => axios.delete(`/access/invites/${id}`),
   setEnabled: (id: number, enabled: boolean) => axios.patch(`/access/accounts/${id}`, { enabled }),
