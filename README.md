@@ -19,3 +19,21 @@ docker build -t flocki-web-app .
 ```
 
 Start Postgres, the API, and this image from the `flocki-api` compose file.
+
+### First-party browser sessions on Render
+
+Deploy the API change first. On the **flocki-admin** static site, add this Render
+Rewrite above the existing SPA fallback. It only routes the browser session
+endpoints; it does not change the site's hosting plan or general API routes.
+
+| Action | Source | Destination |
+| --- | --- | --- |
+| Rewrite | `/browser-auth/*` | `https://flocki-api.onrender.com/browser-auth/*` |
+
+Check that `GET /browser-auth/status` on the **web** origin returns JSON
+`{"browser_session":"cookie"}` before deploying the new web bundle. Without the
+rewrite, the existing tab-based login continues to work and the trusted-device
+option is hidden. After deployment, sign in once and verify first-party
+`__Host-flocki-session` is saved, reopening works, and sign-out removes it.
+Use `VITE_API_BASE_URL` for the Vite dev proxy and add the frontend origin to
+`FLOCKI_CORS_ORIGINS` if using a custom domain or development port.

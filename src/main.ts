@@ -55,16 +55,38 @@ app.config.globalProperties.$filters = filters
 app.use(pinia)
 app.provide('axios', axios)
 app.use(auth)
-installBrowserRenewal(axios, auth)
+const restoreBrowserSession = installBrowserRenewal(axios, auth)
 axios.interceptors.response.use(undefined, error => {
-  const url = error.config?.url?.replace(/^\//, '')
-  if (error.response?.status === 403 && url && url !== 'auth/me') void refreshAccessIdentity(true)
-  if (error.response?.status === 401 && auth.token() && url !== 'auth/web-login' && url !== 'auth/accept-invite') {
+  const url = error.config?.url ? new URL(error.config.url, window.location.origin).pathname : ''
+  if (error.response?.status === 403 && url && url !== '/auth/me') void refreshAccessIdentity(true)
+  if (error.response?.status === 401 && auth.token() && url === '/auth/me') {
     setAccessIdentity(null)
     void auth.logout({ makeRequest: false, redirect: { name: 'login' } })
   }
   return Promise.reject(error)
 })
-app.use(router)
-app.component(Skeletor.name, Skeletor)
-app.mount('#app')
+async function startApp() {
+  const root = document.getElementById('app')!
+  const status = document.createElement('div')
+  status.className = 'mx-auto mt-16 max-w-sm px-4 text-center text-sm text-slate-600'
+  status.setAttribute('role', 'status')
+  status.textContent = 'Reconnecting to Flocki…'
+  root.replaceChildren(status)
+  try {
+    await restoreBrowserSession()
+  } catch {
+    status.textContent = 'Couldn’t reconnect. Check your connection and try again.'
+    const retry = document.createElement('button')
+    retry.type = 'button'
+    retry.className = 'mx-auto mt-3 block rounded-md border px-3 py-1.5 text-sky-700'
+    retry.textContent = 'Try again'
+    retry.addEventListener('click', () => { void startApp() }, { once: true })
+    status.append(retry)
+    return
+  }
+  app.use(router)
+  app.component(Skeletor.name, Skeletor)
+  app.mount(root)
+}
+
+void startApp()

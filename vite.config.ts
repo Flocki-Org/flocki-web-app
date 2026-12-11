@@ -11,6 +11,14 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  server: {
+    proxy: {
+      '^/browser-auth/(status|login|refresh|logout)$': {
+        target: process.env.VITE_API_BASE_URL || 'http://localhost:8001',
+        changeOrigin: true,
+      },
+    },
+  },
   oxc: {
     target: 'es2022',
   },
