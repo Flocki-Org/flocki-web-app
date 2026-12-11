@@ -42,11 +42,6 @@ const loadError = ref(false)
 let loadSequence = 0
 const queryText = computed(() => typeof route.query.q === 'string' ? route.query.q : '')
 const search = ref(queryText.value)
-const searchScope = computed(() => route.query.scope === 'lyrics' ? 'lyrics' : 'library')
-const lyricQueryError = computed(() => searchScope.value === 'lyrics' && search.value.trim().split(/\s+/).length > 12)
-function submitSearch() {
-  if (!lyricQueryError.value) return showPage(1, search.value.trim())
-}
 const showTagCloud = ref(false)
 const browseButton = ref<HTMLButtonElement | null>(null)
 const selectedLabel = computed<LabelFilter | null>(() => {
@@ -70,9 +65,9 @@ const requestedPage = computed(() => {
   const number = Number(route.query.page)
   return Number.isSafeInteger(number) && number > 0 ? number : 1
 })
-const sortKey = computed<SortKey>(() => columns.find(col => col.key === route.query.sort)?.key ?? defaultSort(searchScope.value, queryText.value))
-function defaultSort(scope: string, q: string): SortKey {
-  return scope === 'lyrics' && q ? 'relevance' : 'code'
+const sortKey = computed<SortKey>(() => columns.find(col => col.key === route.query.sort)?.key ?? defaultSort(queryText.value))
+function defaultSort(q: string): SortKey {
+  return q ? 'relevance' : 'code'
 }
 const direction = computed<Direction>(() => route.query.direction === 'desc' ? 'desc' : 'asc')
 const page = ref(1)
@@ -82,20 +77,13 @@ const showAdd = ref(false)
 const saving = ref(false)
 const draft = ref({ name: '', songKey: '', ccliNumber: '', secondaryName: '' })
 
-function listQuery(currentPage = 1, q = queryText.value, sort = sortKey.value, dir = direction.value, filter = selectedLabel.value, scope = searchScope.value) {
-  const defaultKey = defaultSort(scope, q)
+function listQuery(currentPage = 1, q = queryText.value, sort = sortKey.value, dir = direction.value, filter = selectedLabel.value) {
+  const defaultKey = defaultSort(q)
   const chosenSort = sort === 'relevance' && defaultKey === 'code' ? 'code' : sort
-  return { kind: filter?.kind, label: filter?.label, q: q || undefined, scope: scope === 'lyrics' ? scope : undefined, page: currentPage > 1 ? String(currentPage) : undefined, sort: chosenSort === defaultKey ? undefined : chosenSort, direction: dir === 'asc' ? undefined : dir }
+  return { kind: filter?.kind, label: filter?.label, q: q || undefined, page: currentPage > 1 ? String(currentPage) : undefined, sort: chosenSort === defaultKey ? undefined : chosenSort, direction: dir === 'asc' ? undefined : dir }
 }
-function changeScope(scope: 'library' | 'lyrics') {
-  if (scope === searchScope.value) return
-  const q = search.value.trim()
-  const nextQuery = scope === 'lyrics' && (q.length > 180 || q.split(/\s+/).length > 12) ? '' : q
-  return router.replace({ name: 'songs', query: listQuery(1, nextQuery, defaultSort(scope, nextQuery), 'asc', selectedLabel.value, scope) })
-}
-
 function showPage(currentPage: number, q?: string, sort?: SortKey, dir?: Direction) {
-  const effectiveSort = sort ?? (q !== undefined && !queryText.value ? defaultSort(searchScope.value, q) : sortKey.value)
+  const effectiveSort = sort ?? (q !== undefined && !queryText.value ? defaultSort(q) : sortKey.value)
   return router.replace({ name: 'songs', query: listQuery(currentPage, q, effectiveSort, dir) })
 }
 
@@ -111,11 +99,10 @@ const load = async (allowCache = true) => {
   const request = ++loadSequence
   const currentPage = requestedPage.value
   const q = queryText.value
-  const scope = searchScope.value
   const sort = sortKey.value
   const dir = direction.value
   const filter = selectedLabel.value
-  const key = JSON.stringify([scope, q, currentPage, sort, dir, filter?.kind, filter?.label])
+  const key = JSON.stringify([q, currentPage, sort, dir, filter?.kind, filter?.label])
   const cached = allowCache ? getLibrarySnapshot(key) : undefined
   loadError.value = false
   loadingUsage.value = false
@@ -144,7 +131,7 @@ const load = async (allowCache = true) => {
   loading.value = !quiet
   try {
     const { data } = await axios.get<{ items: LibrarySong[]; page: number; pages: number }>('/songs', {
-      params: { page: currentPage, page_size: 20, search: q || undefined, search_scope: scope === 'lyrics' && q ? scope : undefined, classification_kind: filter?.kind, classification_label: filter?.label, sort_by: sort, sort_direction: dir },
+      params: { page: currentPage, page_size: 20, search: q || undefined, search_scope: q ? 'combined' : undefined, classification_kind: filter?.kind, classification_label: filter?.label, sort_by: sort, sort_direction: dir },
     })
     if (request !== loadSequence) return
     if (!data.items.length && currentPage > 1 && currentPage > (data.pages || 1)) {
@@ -190,7 +177,7 @@ const load = async (allowCache = true) => {
   }
 }
 
-watch([queryText, searchScope, requestedPage, sortKey, direction, () => selectedLabel.value?.kind, () => selectedLabel.value?.label], () => {
+watch([queryText, requestedPage, sortKey, direction, () => selectedLabel.value?.kind, () => selectedLabel.value?.label], () => {
   if (route.name !== 'songs') return
   search.value = queryText.value
   void load()
@@ -239,21 +226,13 @@ const createSong = async () => {
     </div>
     <div class="app-page-section space-y-4">
       <div class="space-y-2">
-        <div class="flex flex-wrap gap-2" role="group" aria-label="Search in">
-          <button v-for="option in (['library', 'lyrics'] as const)" :key="option" type="button"
-            :aria-pressed="searchScope === option" class="rounded-full border border-slate-300 px-3 py-1.5 text-sm font-medium"
-            :class="searchScope === option ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 hover:bg-slate-100'"
-            @click="changeScope(option)">{{ option === 'library' ? 'Song details' : 'Lyrics' }}</button>
-        </div>
-        <form class="flex gap-2" @submit.prevent="submitSearch">
-          <input v-model="search" class="app-field min-w-0 max-w-md" :aria-label="searchScope === 'lyrics' ? 'Search lyrics' : 'Search songs'"
-            :maxlength="searchScope === 'lyrics' ? 180 : undefined"
-            :placeholder="searchScope === 'lyrics' ? 'Enter a lyric or phrase' : 'Search songs, themes, tags or Scripture'" />
+        <form class="flex gap-2" @submit.prevent="showPage(1, search.trim())">
+          <input v-model="search" class="app-field min-w-0 max-w-md" aria-label="Search songs"
+            placeholder="Search by song name, code, lyrics, tags or Scripture" />
           <Button type="submit">Search</Button>
         </form>
-        <p v-if="lyricQueryError" class="text-sm text-red-700">Use 12 words or fewer.</p>
-        <p v-else-if="searchScope === 'lyrics'" class="text-sm text-slate-600">
-          Searches lyric PDFs, including common spelling variants. Use quotes for an exact phrase.
+        <p class="text-sm text-slate-600">
+          Use quotes to find an exact lyric phrase.
           <button v-if="queryText && sortKey !== 'relevance'" type="button" class="ml-1 underline"
             @click="showPage(1, queryText, 'relevance', 'asc')">Sort by best match</button>
         </p>
@@ -275,7 +254,7 @@ const createSong = async () => {
         <p>Couldn't load songs.</p><Button @click="load(false)">Try again</Button>
       </div>
       <span v-if="refreshing" class="sr-only" role="status">Updating songs…</span>
-      <div v-if="!loading && !loadError && songs.length === 0" class="app-empty-state"><p>{{ searchScope === 'lyrics' && queryText ? 'No matching lyrics in the indexed PDFs.' : 'No songs match.' }}</p></div>
+      <div v-if="!loading && !loadError && songs.length === 0" class="app-empty-state"><p>No songs match.</p></div>
       <div v-else-if="!loading && !loadError" class="app-panel">
         <div class="overflow-x-auto">
           <table class="app-data-table">
