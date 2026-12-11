@@ -10,8 +10,10 @@ const current = computed(() => accessIdentity.value?.user)
 const roles = computed(() => accessIdentity.value?.roles ?? [])
 const hasPhoto = computed(() => Boolean(accessIdentity.value?.avatarVersion))
 const updating = ref<'details' | 'photo' | null>(null)
-const result = ref('')
-const error = ref('')
+const feedback = reactive({
+  details: { message: '', error: false },
+  photo: { message: '', error: false },
+})
 const dirty = computed(() => Boolean(current.value && (
   editing.firstName !== current.value.firstName || editing.lastName !== current.value.lastName ||
   editing.mobileNumber !== (current.value.mobileNumber ?? ''))))
@@ -23,23 +25,35 @@ function reset() {
   editing.mobileNumber = current.value?.mobileNumber ?? ''
 }
 
-watch(() => current.value?.id, reset, { immediate: true })
+watch(() => current.value?.id, () => {
+  reset()
+  feedback.details.message = ''
+  feedback.photo.message = ''
+}, { immediate: true })
+
+watch(dirty, changed => {
+  if (changed && !updating.value) feedback.details.message = ''
+})
 
 async function save(action: 'details' | 'photo', request: () => Promise<{ data: AccessIdentity }>, message: string) {
   if (updating.value) return
   updating.value = action
-  result.value = ''
-  error.value = ''
+  feedback[action] = { message: '', error: false }
   const originalUser = current.value?.id
   try {
     const { data } = await request()
     if (originalUser !== current.value?.id || originalUser !== data.user.id) return
     setAccessIdentity(data)
     if (action === 'details') reset()
-    result.value = message
+    feedback[action].message = message
   } catch (failure) {
     const detail = (failure as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
-    error.value = typeof detail === 'string' ? detail : 'Could not save your changes. Check the fields and try again.'
+    feedback[action] = {
+      message: typeof detail === 'string' ? detail : action === 'details' && Array.isArray(detail)
+        ? 'Check your name and mobile number and try again.'
+        : 'Couldn’t confirm the save. Please try again.',
+      error: true,
+    }
   } finally {
     updating.value = null
   }
@@ -58,8 +72,7 @@ function uploadPhoto(event: Event) {
   input.value = ''
   if (!file) return
   if (file.size > 5 * 1024 * 1024) {
-    result.value = ''
-    error.value = 'Choose a photo under 5 MB.'
+    feedback.photo = { message: 'Choose a photo under 5 MB.', error: true }
     return
   }
   const form = new FormData()
@@ -80,9 +93,6 @@ function removePhoto() {
       <p class="mt-2 text-sm text-slate-600">Manage your personal details and see your access in Flocki.</p>
     </header>
 
-    <p v-if="error" role="alert" class="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-800">{{ error }}</p>
-    <p v-if="result" role="status" class="mb-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ result }}</p>
-
     <div v-if="current" class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
       <div class="min-w-0 space-y-5">
         <section class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="photo-title">
@@ -98,6 +108,7 @@ function removePhoto() {
                 <button v-if="hasPhoto" type="button" class="rounded-lg px-2 py-2 text-sm text-slate-600 hover:bg-slate-50 disabled:opacity-50" :disabled="Boolean(updating)" @click="removePhoto">Remove</button>
               </div>
               <p class="mt-2 text-xs text-slate-500">JPEG, PNG or WebP, up to 5 MB.</p>
+              <p class="mt-2 text-sm" aria-live="polite" :class="feedback.photo.error ? 'text-red-700' : 'text-emerald-700'">{{ feedback.photo.message }}</p>
             </div>
           </div>
         </section>
@@ -116,8 +127,11 @@ function removePhoto() {
             </label>
           </div>
           <div class="mt-5 flex flex-wrap items-center gap-3">
-            <button type="submit" :disabled="!canSave" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50">{{ updating === 'details' ? 'Saving…' : 'Save changes' }}</button>
+            <button type="submit" :disabled="!canSave" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50">{{ updating === 'details' ? 'Saving…' : feedback.details.message && !feedback.details.error && !dirty ? 'Saved' : 'Save changes' }}</button>
             <button v-if="dirty" type="button" :disabled="Boolean(updating)" class="rounded-lg px-2 py-2 text-sm text-slate-600" @click="reset">Discard changes</button>
+            <p class="w-full text-sm sm:w-auto" aria-live="polite" :class="feedback.details.error ? 'text-red-700' : feedback.details.message ? 'text-emerald-700' : 'text-slate-500'">
+              {{ feedback.details.message || (!dirty && !updating ? 'No unsaved changes' : '') }}
+            </p>
           </div>
         </form>
       </div>
