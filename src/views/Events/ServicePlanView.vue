@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { songTitle } from '@/utils/songTitle'
 import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
+import ServiceHandover from '@/components/events/ServiceHandover.vue'
+import ServicePlanReadiness from '@/components/events/ServicePlanReadiness.vue'
+import ServiceItemResponse from '@/components/events/ServiceItemResponse.vue'
+import ServiceSundayView from '@/components/events/ServiceSundayView.vue'
 import ServiceItemIcon from '@/components/events/ServiceItemIcon.vue'
 import ServicePlanPrint from './ServicePlanPrint.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
@@ -11,7 +15,7 @@ import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { eventsApi, planItemPayload, namedTemplatesApi, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
+import { eventsApi, planItemPayload, namedTemplatesApi, serviceItemAssignee, currentAssignmentResponse, assignmentResponseLabels, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
@@ -199,9 +203,11 @@ const suggestedSongs = computed(() => {
 })
 const suggestionsLoading = ref(false)
 const suggestionsError = ref(false)
+const insertDialog = ref<HTMLDialogElement | null>(null)
 const picker = ref<HTMLDialogElement | null>(null)
 const pickerSearch = ref<HTMLInputElement | null>(null)
 const pickerEditorId = ref<number | null>(null)
+let pickerInsertAfter: number | null | undefined
 const pickerTab = ref<'suggested' | 'library'>('library')
 const songQuery = ref('')
 const songResults = ref<SongOption[]>([])
@@ -324,6 +330,7 @@ const load = async () => {
   serviceTheme.value = ''
   worshipTeamGroupId.value = null
   editingTheme.value = false
+  insertDialog.value?.close()
   picker.value?.close()
   savedDraftSnapshot.value = ''
   autosaveError.value = ''
@@ -363,7 +370,7 @@ const load = async () => {
 }
 
 function planSnapshot(theme: string | null, rows: PlanItem[], worshipTeamId: number | null) {
-  return JSON.stringify({ theme: theme?.trim() || '', worshipTeamId, items: rows.map(planItemPayload) })
+  return JSON.stringify({ theme: theme?.trim() || '', worshipTeamId, items: rows.map(item => planItemPayload(item, worshipTeamId)) })
 }
 const draftSnapshot = computed(() => planSnapshot(serviceTheme.value, items.value, worshipTeamGroupId.value))
 const savedDraftSnapshot = ref('')
@@ -454,6 +461,11 @@ function warnBeforeUnload(event: BeforeUnloadEvent) {
   event.returnValue = ''
 }
 
+watch([items, worshipTeamGroupId], () => {
+  for (const item of items.value) {
+    if (item.assignmentResponse && !currentAssignmentResponse(item, worshipTeamGroupId.value)) item.assignmentResponse = null
+  }
+}, { deep: true })
 watch(draftSnapshot, scheduleAutosave)
 watch(() => route.fullPath, load, { immediate: true })
 onBeforeRouteLeave(protectNavigation)
@@ -466,11 +478,13 @@ onUnmounted(() => {
 
 const total = computed(() => items.value.reduce((sum, item) => sum + (Number(item.durationMinutes) || 0), 0))
 
-const addItem = (type: PlanItemType) => {
+const addItem = (type: PlanItemType, afterId?: number | null, reveal = true) => {
   if (templatePanel.value === 'pick') closeTemplatePanel()
   const preset = PLAN_ITEM_TYPES.find((entry) => entry.value === type)
   const editorId = ++nextEditorId
-  items.value.push({
+  const anchor = typeof afterId === 'number' ? items.value.findIndex(item => item.editorId === afterId) : -1
+  const index = afterId === null ? 0 : anchor >= 0 ? anchor + 1 : items.value.length
+  items.value.splice(index, 0, {
     editorId,
     itemType: type,
     title: '',
@@ -482,6 +496,35 @@ const addItem = (type: PlanItemType) => {
   })
   openId.value = editorId
   addMenuOpen.value = false
+  if (reveal) void revealPlanItem(editorId)
+  return editorId
+}
+
+async function revealPlanItem(editorId: number, focus = true) {
+  openId.value = editorId
+  await nextTick()
+  const row = document.getElementById('plan-row-' + editorId)
+  row?.scrollIntoView({ block: 'nearest' })
+  if (focus) document.getElementById('plan-toggle-' + editorId)?.focus({ preventScroll: true })
+}
+
+const sundayView = ref<InstanceType<typeof ServiceSundayView> | null>(null)
+const insertAnchor = ref<number | null>(null)
+const insertLabel = computed(() => {
+  const item = items.value.find(row => row.editorId === insertAnchor.value)
+  return item ? 'After ' + (item.title || item.songName || planItemLabel(item.itemType)) : 'Before the first item'
+})
+
+function openInsert(afterId: number | null) {
+  if (saving.value) return
+  insertAnchor.value = afterId
+  insertDialog.value?.showModal()
+}
+
+function insertItem(type: PlanItemType) {
+  insertDialog.value?.close()
+  if (type === 'song') void openSongPicker(null, undefined, insertAnchor.value)
+  else addItem(type, insertAnchor.value)
 }
 
 const addMenuOpen = ref(false)
@@ -490,6 +533,10 @@ const quickItems: { value: PlanItemType; label: string }[] = [
   { value: 'reading', label: 'Reading' },
   { value: 'prayer', label: 'Prayer' },
 ]
+function responseLabel(item: PlanItem) {
+  const response = currentAssignmentResponse(item, worshipTeamGroupId.value)
+  return response ? assignmentResponseLabels[response.status] : ''
+}
 const moreItems = PLAN_ITEM_TYPES.filter(type => !quickItems.some(item => item.value === type.value))
 const move = (index: number, direction: number) => reorder(index, index + direction)
 
@@ -522,7 +569,7 @@ const startDrag = (event: DragEvent, editorId: number) => {
 
 const dragOver = (event: DragEvent, index: number) => {
   const source = draggedIndex.value
-  if (source < 0 || saving.value || source === index) {
+  if (source < 0 || saving.value || source === index || index < 0 || index >= items.value.length) {
     dragTargetId.value = null
     return
   }
@@ -535,6 +582,16 @@ const dragLeave = (event: DragEvent, editorId: number) => {
   const row = event.currentTarget
   if (row instanceof HTMLElement && event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return
   if (dragTargetId.value === editorId) dragTargetId.value = null
+}
+
+function gapTarget(boundary: number) {
+  return draggedIndex.value < boundary ? boundary - 1 : boundary
+}
+
+function leaveGap(event: DragEvent) {
+  const gap = event.currentTarget
+  if (gap instanceof HTMLElement && event.relatedTarget instanceof Node && gap.contains(event.relatedTarget)) return
+  dragTargetId.value = null
 }
 
 const dropOn = (event: DragEvent, index: number) => {
@@ -612,10 +669,11 @@ async function editSermon() {
   field?.focus({ preventScroll: true })
 }
 
-async function openSongPicker(editorId: number | null = null, recommendedId?: number) {
+async function openSongPicker(editorId: number | null = null, recommendedId?: number, insertAfter?: number | null) {
   if (saving.value) return
   priorPickerFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   pickerEditorId.value = editorId
+  pickerInsertAfter = insertAfter
   songQuery.value = ''
   pickerTab.value = !isTemplate.value && hasFocus.value ? 'suggested' : 'library'
   picker.value?.showModal()
@@ -629,14 +687,15 @@ async function openSongPicker(editorId: number | null = null, recommendedId?: nu
 function closeSongPicker() {
   songQuery.value = ''
   pickerEditorId.value = null
+  pickerInsertAfter = undefined
   priorPickerFocus?.focus()
   priorPickerFocus = null
 }
 
 function selectPickerSong(song: SongOption) {
-  const editorId = pickerEditorId.value
-  if (editorId === null) addItem('song')
-  const item = items.value.find(item => item.editorId === (editorId ?? openId.value))
+  const isNew = pickerEditorId.value === null
+  const editorId = pickerEditorId.value ?? addItem('song', pickerInsertAfter, false)
+  const item = items.value.find(item => item.editorId === editorId)
   if (!item) return
   const previousDefault = item.songDefaultKey
   if (!item.songKey || (previousDefault && item.songKey === previousDefault)) item.songKey = song.songKey || ''
@@ -644,7 +703,7 @@ function selectPickerSong(song: SongOption) {
   item.songName = song.name
   item.songDefaultKey = song.songKey
   item.title = song.name
-  picker.value?.close()
+  closeSongPickerForItem(isNew ? item.editorId : null)
 }
 
 function clearLibrarySong(item: EditorItem) {
@@ -655,9 +714,18 @@ function clearLibrarySong(item: EditorItem) {
   item.title = ''
 }
 
+function closeSongPickerForItem(editorId: number | null) {
+  const dialog = picker.value
+  if (editorId != null) {
+    if (dialog?.open) dialog.addEventListener('close', () => void revealPlanItem(editorId), { once: true })
+    else void revealPlanItem(editorId)
+  }
+  dialog?.close()
+}
+
 function addBlankSong() {
-  if (pickerEditorId.value === null) addItem('song')
-  picker.value?.close()
+  const editorId = pickerEditorId.value === null ? addItem('song', pickerInsertAfter, false) : null
+  closeSongPickerForItem(editorId)
 }
 
 const searchPeople = async (index: number) => {
@@ -737,6 +805,21 @@ const printPlan = () => window.print()
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <Toaster :message="notice" type="success" :show="Boolean(notice)" :timeout="2500" @close="notice = ''" />
 
+  <dialog ref="insertDialog" aria-labelledby="insert-plan-heading"
+    class="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl backdrop:bg-slate-900/55">
+    <div class="flex items-start justify-between gap-3">
+      <div><h2 id="insert-plan-heading" class="text-xl font-bold text-slate-900">Add item here</h2>
+        <p class="mt-1 break-words text-sm text-slate-600">{{ insertLabel }}</p></div>
+      <button type="button" class="app-link-btn shrink-0" @click="insertDialog?.close()">Cancel</button>
+    </div>
+    <div class="mt-4 grid grid-cols-2 gap-2">
+      <button v-for="type in PLAN_ITEM_TYPES" :key="type.value" type="button"
+        class="flex min-w-0 items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-left text-sm font-medium text-slate-800 hover:border-indigo-300 hover:bg-indigo-50"
+        @click="insertItem(type.value)">
+        <ServiceItemIcon :type="type.value" class="size-4 shrink-0 text-indigo-600" />{{ type.label }}
+      </button>
+    </div>
+  </dialog>
   <dialog ref="picker" aria-labelledby="service-song-picker-title" @close="closeSongPicker" @keydown.esc.prevent="picker?.close()"
     class="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl backdrop:bg-slate-900/55 sm:p-6">
     <div class="flex items-start justify-between gap-4">
@@ -784,7 +867,11 @@ const printPlan = () => window.print()
           <template v-if="appliedNamedTemplate"> · loaded from {{ appliedNamedTemplate }}</template>
         </p>
       </div>
-      <button type="button" class="app-link-btn" :disabled="loading || loadFailed" @click="printPlan">Print</button>
+      <div class="flex shrink-0 flex-wrap gap-2">
+        <button v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled' && items.length" type="button" class="app-link-btn"
+          :disabled="loading || loadFailed" @click="sundayView?.show()">Sunday view</button>
+        <button type="button" class="app-link-btn" :disabled="loading || loadFailed" @click="printPlan">Print</button>
+      </div>
     </div>
 
     <div class="app-page-section mx-auto max-w-6xl space-y-4 pb-10">
@@ -871,6 +958,8 @@ const printPlan = () => window.print()
           <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">View all matches</button>
         </details>
       </section>
+      <ServicePlanReadiness v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
+        :key="seriesId + ':' + date" :items="items" @edit-item="revealPlanItem" />
       <div v-if="items.length === 0" class="app-empty-state">
         <div class="max-w-md text-center">
           <p class="text-base font-semibold text-slate-800">{{ isTemplate ? 'Build your template' : 'This plan is empty' }}</p>
@@ -926,8 +1015,15 @@ const printPlan = () => window.print()
       </section>
       <p v-if="showSongValidation && incompleteSongs.length" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ missingSongsMessage }}</p>
       <p v-if="lookupError" role="alert" class="text-sm text-red-700">{{ lookupError }}</p>
-      <div v-if="items.length" class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <article v-for="(item, index) in items" :key="item.editorId" class="group relative"
+      <div v-if="items.length" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
+        <div class="relative flex h-6 items-center justify-center border-b border-slate-100 bg-slate-50"
+          @dragover="dragOver($event, gapTarget(0))" @dragleave="leaveGap" @drop="dropOn($event, gapTarget(0))">
+          <button type="button" aria-label="Add item before the first row" title="Add item here" :disabled="draggedId !== null"
+            class="z-[2] inline-flex size-6 items-center justify-center rounded-full border border-slate-200 bg-white text-base font-semibold text-slate-600 shadow-sm hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:invisible"
+            @click="openInsert(null)">+</button>
+        </div>
+        <template v-for="(item, index) in items" :key="item.editorId">
+        <article :id="'plan-row-' + item.editorId" class="group relative"
           :data-drop-position="!saving && dragTargetId === item.editorId && draggedIndex >= 0 && draggedIndex !== index ? (draggedIndex > index ? 'before' : 'after') : undefined"
           @dragover="dragOver($event, index)" @dragleave="dragLeave($event, item.editorId)" @drop="dropOn($event, index)">
           <div class="flex min-h-16 items-stretch gap-1 border-l-4 border-transparent px-2 py-1 sm:gap-2 sm:px-4"
@@ -937,7 +1033,7 @@ const printPlan = () => window.print()
             ]">
             <span class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
               aria-hidden="true" title="Drag to reorder" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
-            <button type="button" class="grid min-w-0 flex-1 grid-cols-[3.7rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="openId = openId === item.editorId ? null : item.editorId">
+            <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.7rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="openId = openId === item.editorId ? null : item.editorId">
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
               <span class="flex min-w-0 items-start gap-1.5 py-1 sm:gap-2">
                 <ServiceItemIcon :type="item.itemType" class="mt-0.5 size-4 shrink-0 text-slate-500" />
@@ -946,6 +1042,8 @@ const printPlan = () => window.print()
                   <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
                   <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                   <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
+                  <span v-if="item.leaderCue?.trim()" class="block truncate text-xs font-medium text-indigo-700">Cue: {{ item.leaderCue }}</span>
+                  <span v-if="!isTemplate && responseLabel(item)" class="block text-xs font-medium text-indigo-700">Assignment: {{ responseLabel(item) }}</span>
                   <span v-if="assignmentName(item)" class="block truncate text-xs text-slate-500 sm:hidden">{{ assignmentName(item) }}</span>
                 </span>
               </span>
@@ -1025,13 +1123,29 @@ const printPlan = () => window.print()
             <textarea v-model="item.notes" class="app-field mt-1" rows="2" />
           </label>
         </div>
+        <label class="block text-sm font-medium text-slate-700">
+          Leader cue <span class="font-normal text-slate-500">(optional)</span>
+          <textarea v-model="item.leaderCue" maxlength="300" rows="2" class="app-field mt-1" placeholder="e.g. Leave a moment of silence before the reading" />
+          <span class="mt-1 block text-xs font-normal text-slate-600">A reminder to read just before this item. Shown in Sunday view and on the printed plan.</span>
+        </label>
+        <ServiceItemResponse v-if="!isTemplate && serviceItemAssignee(item, worshipTeamGroupId)"
+          :item="item" :worship-team-group-id="worshipTeamGroupId" @update:response="item.assignmentResponse = $event" />
           <div class="flex items-center justify-between gap-3 pt-1">
             <button type="button" class="app-danger-btn" @click="items.splice(index, 1); openId = null">Remove item</button>
             <button type="button" class="app-link-btn" @click="openId = null">Done editing</button>
           </div>
           </div>
         </article>
+        <div class="relative flex h-6 items-center justify-center border-y border-slate-100 bg-slate-50"
+          @dragover="dragOver($event, gapTarget(index + 1))" @dragleave="leaveGap" @drop="dropOn($event, gapTarget(index + 1))">
+          <button type="button" :aria-label="'Add item after row ' + (index + 1)" title="Add item here" :disabled="draggedId !== null"
+            class="z-[2] inline-flex size-6 items-center justify-center rounded-full border border-slate-200 bg-white text-base font-semibold text-slate-600 shadow-sm hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:invisible"
+            @click="openInsert(item.editorId)">+</button>
+        </div>
+        </template>
       </div>
+      <ServiceHandover v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
+        :key="seriesId + ':' + date" :series-id="seriesId" :date="date" />
       <SongBookletDownloads v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
         :key="seriesId + ':' + date" :title="plan.occurrence.title + ' ' + plan.occurrence.date"
         collapsible default-open :load-request="loadBookletRequest" :disabled="saving || (status === 'final' && hasUnsavedPlan)" />
@@ -1051,6 +1165,9 @@ const printPlan = () => window.print()
     </div>
   </div>
 
+  <ServiceSundayView v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'" ref="sundayView" :key="seriesId + ':' + date"
+    :title="heading" :date-label="dayjs(plan.occurrence.date).format('dddd D MMMM YYYY')"
+    :items="items.map(item => ({ ...item, assignedGroupName: effectiveGroupName(item) }))" :starts="items.map((_, index) => plannedStart(index))" />
   <ServicePlanPrint v-if="!loading && !loadFailed && (plan || isTemplate)"
     :title="namedTemplate ? templateName.trim() || heading : heading" :occurrence="plan?.occurrence" :is-template="isTemplate" :service-leader="serviceLeader?.name"
     :service-theme="serviceTheme" :status="status" :unsaved="hasUnsavedPlan" :items="items.map(item => ({ ...item, assignedGroupName: effectiveGroupName(item) }))"
