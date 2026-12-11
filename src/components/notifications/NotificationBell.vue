@@ -4,10 +4,21 @@ import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { accessIdentity } from '@/accessSession'
 import { axios } from '@/axios'
+import { sectionIcons } from '@/components/SectionIconData'
 
 type Notice = { id: number; title: string; section: string; detail: string | null; path: string; createdAt: string; read: boolean }
 type Inbox = { items: Notice[]; unreadCount: number; nextBefore: number | null }
 type Subscription = { key: string; name: string; description: string; subscribed: boolean }
+const notificationIconKinds: Record<string, keyof typeof sectionIcons> = {
+  services: 'service', worship: 'song', sermons: 'sermon', calendar: 'event',
+  groups: 'group', ministries: 'ministry', people: 'person',
+  'users & access': 'access', access: 'access',
+}
+function iconFor(section: string, path?: string) {
+  if (section === 'Services' && path?.startsWith('/services/templates/')) return sectionIcons.template
+  if (section === 'People' && path?.startsWith('/households/')) return sectionIcons.household
+  return sectionIcons[notificationIconKinds[section.toLowerCase()] ?? 'generic']
+}
 const router = useRouter()
 const items = ref<Notice[]>([])
 const subscriptions = ref<Subscription[]>([])
@@ -153,10 +164,17 @@ onUnmounted(() => {
           </div>
           <ul v-else class="divide-y divide-slate-100">
             <li v-for="item in items" :key="item.id" class="flex items-start gap-2 px-4 py-3" :class="!item.read && 'bg-sky-50/70'">
-              <button class="min-w-0 flex-1 text-left" @click="follow(item, close)">
-                <span class="block text-xs text-slate-500">{{ item.section }} · {{ date(item.createdAt) }}</span>
-                <span class="block text-sm font-semibold text-slate-900">{{ item.title }}</span>
-                <span v-if="item.detail" class="block break-words text-xs text-slate-600">{{ item.detail }}</span>
+              <button class="flex min-w-0 flex-1 items-start gap-2.5 text-left" @click="follow(item, close)">
+                <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg" :class="iconFor(item.section, item.path).color" aria-hidden="true" data-section-icon>
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path :d="iconFor(item.section, item.path).path" />
+                  </svg>
+                </span>
+                <span class="min-w-0">
+                  <span class="block text-xs text-slate-500">{{ item.section }} · {{ date(item.createdAt) }}</span>
+                  <span class="block text-sm font-semibold text-slate-900">{{ item.title }}</span>
+                  <span v-if="item.detail" class="block break-words text-xs text-slate-600">{{ item.detail }}</span>
+                </span>
               </button>
               <button v-if="!item.read" class="shrink-0 rounded px-1 py-1 text-xs text-sky-700 hover:underline" aria-label="Mark notification as read" :disabled="!!saving" @click="mark(item)">Mark read</button>
             </li>
@@ -168,7 +186,14 @@ onUnmounted(() => {
           <p v-else-if="subscriptionsReady && !subscriptions.length" class="p-5 text-sm text-slate-500">No subscriptions available with your current access.</p>
           <ul v-else class="divide-y divide-slate-100">
             <li v-for="item in subscriptions" :key="item.key" class="flex items-center justify-between gap-3 px-4 py-3">
-              <div><p class="text-sm font-semibold text-slate-800">{{ item.name }}</p><p class="text-xs text-slate-500">{{ item.description }}</p></div>
+              <div class="flex min-w-0 items-start gap-2.5">
+                <span class="mt-0.5 grid h-8 w-8 shrink-0 place-items-center rounded-lg" :class="iconFor(item.key).color" aria-hidden="true" data-section-icon>
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                    <path :d="iconFor(item.key).path" />
+                  </svg>
+                </span>
+                <div class="min-w-0"><p class="text-sm font-semibold text-slate-800">{{ item.name }}</p><p class="text-xs text-slate-500">{{ item.description }}</p></div>
+              </div>
               <button class="shrink-0 rounded-md border px-2 py-1 text-xs font-medium" :class="item.subscribed ? 'border-sky-200 bg-sky-50 text-sky-800' : 'text-slate-700'" :aria-pressed="item.subscribed" :aria-label="`Subscribe to ${item.name}`" :disabled="!!saving" @click="toggleSubscription(item)">{{ item.subscribed ? 'Subscribed' : 'Subscribe' }}</button>
             </li>
           </ul>
