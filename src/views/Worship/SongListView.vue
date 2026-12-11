@@ -3,7 +3,8 @@ import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { songTitle } from '@/utils/songTitle'
 import { classificationPreview } from './songClassification'
-import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
+import SongTagCloud from './SongTagCloud.vue'
+import { computed, inject, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
@@ -23,6 +24,11 @@ const columns = [
 ] as const
 type SortKey = typeof columns[number]['key']
 type Direction = 'asc' | 'desc'
+const labelCategories = {
+  themes: 'Theme', tags: 'Planning tag', scripture_references: 'Scripture',
+} as const
+type LabelKind = keyof typeof labelCategories
+type LabelFilter = { kind: LabelKind; label: string }
 
 const axios = inject<AxiosInstance>('axios')!
 const router = useRouter()
@@ -36,6 +42,25 @@ const loadError = ref(false)
 let loadSequence = 0
 const queryText = computed(() => typeof route.query.q === 'string' ? route.query.q : '')
 const search = ref(queryText.value)
+const showTagCloud = ref(false)
+const browseButton = ref<HTMLButtonElement | null>(null)
+const selectedLabel = computed<LabelFilter | null>(() => {
+  const { kind, label } = route.query
+  if ((kind === 'themes' || kind === 'tags' || kind === 'scripture_references') &&
+      typeof label === 'string' && label.trim() && label.length <= 100) {
+    return { kind, label: label.trim() }
+  }
+  return null
+})
+async function chooseLabel(kind: LabelKind, label: string) {
+  showTagCloud.value = false
+  await router.push({ name: 'songs', query: listQuery(1, '', sortKey.value, direction.value, { kind, label }) })
+  await nextTick()
+  browseButton.value?.focus()
+}
+function clearLabel() {
+  return router.push({ name: 'songs', query: listQuery(1, queryText.value, sortKey.value, direction.value, null) })
+}
 const requestedPage = computed(() => {
   const number = Number(route.query.page)
   return Number.isSafeInteger(number) && number > 0 ? number : 1
@@ -49,8 +74,8 @@ const showAdd = ref(false)
 const saving = ref(false)
 const draft = ref({ name: '', songKey: '', ccliNumber: '', secondaryName: '' })
 
-function listQuery(currentPage = 1, q = queryText.value, sort = sortKey.value, dir = direction.value) {
-  return { q: q || undefined, page: currentPage > 1 ? String(currentPage) : undefined, sort: sort === 'code' ? undefined : sort, direction: dir === 'asc' ? undefined : dir }
+function listQuery(currentPage = 1, q = queryText.value, sort = sortKey.value, dir = direction.value, filter = selectedLabel.value) {
+  return { kind: filter?.kind, label: filter?.label, q: q || undefined, page: currentPage > 1 ? String(currentPage) : undefined, sort: sort === 'code' ? undefined : sort, direction: dir === 'asc' ? undefined : dir }
 }
 
 function showPage(currentPage: number, q?: string, sort?: SortKey, dir?: Direction) {
@@ -71,7 +96,8 @@ const load = async (allowCache = true) => {
   const q = queryText.value
   const sort = sortKey.value
   const dir = direction.value
-  const key = JSON.stringify([q, currentPage, sort, dir])
+  const filter = selectedLabel.value
+  const key = JSON.stringify([q, currentPage, sort, dir, filter?.kind, filter?.label])
   const cached = allowCache ? getLibrarySnapshot(key) : undefined
   loadError.value = false
   loadingUsage.value = false
@@ -100,7 +126,7 @@ const load = async (allowCache = true) => {
   loading.value = !quiet
   try {
     const { data } = await axios.get<{ items: LibrarySong[]; page: number; pages: number }>('/songs', {
-      params: { page: currentPage, page_size: 20, search: q || undefined, sort_by: sort, sort_direction: dir },
+      params: { page: currentPage, page_size: 20, search: q || undefined, classification_kind: filter?.kind, classification_label: filter?.label, sort_by: sort, sort_direction: dir },
     })
     if (request !== loadSequence) return
     if (!data.items.length && currentPage > 1 && currentPage > (data.pages || 1)) {
@@ -146,7 +172,7 @@ const load = async (allowCache = true) => {
   }
 }
 
-watch([queryText, requestedPage, sortKey, direction], () => {
+watch([queryText, requestedPage, sortKey, direction, () => selectedLabel.value?.kind, () => selectedLabel.value?.label], () => {
   if (route.name !== 'songs') return
   search.value = queryText.value
   void load()
@@ -198,6 +224,18 @@ const createSong = async () => {
         <input v-model="search" class="app-field max-w-md" aria-label="Search songs" placeholder="Search songs, themes, tags or Scripture" />
         <Button type="submit">Search</Button>
       </form>
+      <div class="flex flex-wrap items-center gap-3">
+        <button ref="browseButton" type="button" class="app-link-btn" :aria-expanded="showTagCloud"
+          @click="showTagCloud = !showTagCloud">{{ showTagCloud ? 'Hide tags' : 'Browse tags' }}</button>
+        <div v-if="selectedLabel" class="flex flex-wrap items-center gap-2 text-sm" role="status">
+          <span class="rounded-full bg-slate-100 px-3 py-1 text-slate-800">
+            {{ labelCategories[selectedLabel.kind] }}: <strong>{{ selectedLabel.label }}</strong>
+          </span>
+          <button type="button" class="px-2 py-2 underline" @click="clearLabel">Clear filter</button>
+        </div>
+      </div>
+      <SongTagCloud v-if="showTagCloud" :selected-kind="selectedLabel?.kind"
+        :selected-label="selectedLabel?.label" @select="chooseLabel" />
       <LoadingIndicator v-if="loading" label="Loading songs…" />
       <div v-else-if="loadError" class="app-empty-state">
         <p>Couldn't load songs.</p><Button @click="load(false)">Try again</Button>
