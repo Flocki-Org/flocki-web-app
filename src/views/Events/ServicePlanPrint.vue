@@ -91,6 +91,7 @@ function itemTitle(item: PlanItem) {
                 {{ itemTitle(item) !== planItemLabel(item.itemType) ? ' · ' : '' }}{{ item.scriptureReference }}
               </template>
             </p>
+            <p v-if="clean(item.leaderCue)" class="item-notes"><strong>Leader cue:</strong> {{ item.leaderCue }}</p>
             <p v-if="clean(item.notes)" class="item-notes">{{ item.notes }}</p>
           </td>
           <td>{{ [clean(item.assignedGroupName), person(item)].filter(Boolean).join(' · ') || '—' }}</td>

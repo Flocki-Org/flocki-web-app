@@ -108,6 +108,20 @@ export interface Occurrence {
   planItemCount: number
 }
 
+export type AssignmentResponseStatus = 'confirmed' | 'issue' | 'question'
+
+export interface ServiceItemAssignee {
+  personId: number | null
+  personName: string | null
+  groupId: number | null
+}
+
+export interface AssignmentResponse {
+  status: AssignmentResponseStatus
+  note?: string | null
+  assignee: ServiceItemAssignee
+}
+
 export interface PlanItem {
   id?: number
   position?: number
@@ -123,6 +137,8 @@ export interface PlanItem {
   skipWorshipTeamDefault?: boolean
   durationMinutes?: number | null
   notes?: string | null
+  leaderCue?: string | null
+  assignmentResponse?: AssignmentResponse | null
   songName?: string | null
   songCcliNumber?: string | null
   songDefaultKey?: string | null
@@ -313,7 +329,7 @@ export const eventsApi = {
     axios.get<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
   savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null, worshipTeamGroupId?: number | null) =>
     axios
-      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(planItemPayload), service_theme: serviceTheme, worship_team_group_id: worshipTeamGroupId })
+      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(item => planItemPayload(item, worshipTeamGroupId)), service_theme: serviceTheme, worship_team_group_id: worshipTeamGroupId })
       .then((r) => r.data),
   resetPlan: (seriesId: number | string, date: string) =>
     axios.delete<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
@@ -345,13 +361,38 @@ export function itemPayload(item: PlanItem) {
     skipWorshipTeamDefault: item.itemType === 'song' && Boolean(item.skipWorshipTeamDefault),
     durationMinutes: item.durationMinutes ?? null,
     notes: item.notes || null,
+    leaderCue: item.leaderCue?.trim() || null,
   }
 }
 
-export function planItemPayload(item: PlanItem) {
+export function serviceItemAssignee(item: PlanItem, worshipTeamGroupId?: number | null): ServiceItemAssignee | null {
+  const personId = item.personId || null
+  const personName = personId ? null : item.personName?.trim() || null
+  const groupId = item.assignedGroupId ?? (item.itemType === 'song' && !item.skipWorshipTeamDefault ? worshipTeamGroupId : null) ?? null
+  return personId || personName || groupId ? { personId, personName, groupId } : null
+}
+
+export function currentAssignmentResponse(item: PlanItem, worshipTeamGroupId?: number | null): AssignmentResponse | null {
+  const assignee = serviceItemAssignee(item, worshipTeamGroupId)
+  const response = item.assignmentResponse
+  const recorded = response?.assignee
+  if (!assignee || !recorded) return null
+  return assignee.personId === recorded.personId && assignee.personName === recorded.personName && assignee.groupId === recorded.groupId
+    ? response : null
+}
+
+export const assignmentResponseLabels: Record<AssignmentResponseStatus, string> = {
+  confirmed: 'Confirmed',
+  issue: 'Problem raised',
+  question: 'Question asked',
+}
+
+export function planItemPayload(item: PlanItem, worshipTeamGroupId?: number | null) {
+  const response = currentAssignmentResponse(item, worshipTeamGroupId)
+  const payload = { ...itemPayload(item), assignmentResponse: response ? { ...response, note: response.note?.trim() || null } : null }
   return item.itemType === 'sermon'
-    ? { ...itemPayload(item), sermonId: item.sermonId ?? null, sermonRevision: item.sermonRevision ?? null }
-    : itemPayload(item)
+    ? { ...payload, sermonId: item.sermonId ?? null, sermonRevision: item.sermonRevision ?? null }
+    : payload
 }
 
 export function draftPayload(draft: EventDraft) {
