@@ -7,7 +7,7 @@ import SongLabelInput from './SongLabelInput.vue'
 import { classificationFields, type SongClassification } from '@/views/Worship/songClassification'
 import type { LibrarySong } from '@/views/Worship/songLibraryCache'
 
-const props = defineProps<{ songId: number; classification: Partial<SongClassification> }>()
+const props = defineProps<{ songId: number; classification: Partial<SongClassification>; editable?: boolean }>()
 const emit = defineEmits<{ saved: [song: LibrarySong] }>()
 const axios = inject<AxiosInstance>('axios')!
 const open = ref(false)
@@ -24,7 +24,7 @@ function edit() {
 }
 
 async function save() {
-  if (saving.value) return
+  if (saving.value || !props.editable) return
   inputs.value.forEach(input => input.commit())
   const payload = draft.value
   if (Object.values(payload).some(entries => entries.length > 24 || entries.some(entry => entry.length > 100))) {
@@ -49,7 +49,7 @@ async function save() {
   <section class="app-panel p-5 lg:col-span-3" aria-labelledby="song-classification-heading">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <h2 id="song-classification-heading" class="text-base font-semibold text-gray-900">Themes, tags and Scripture</h2>
-      <Button stealth @click="edit">{{ hasEntries ? 'Edit labels' : 'Add labels' }}</Button>
+      <Button v-if="editable" stealth @click="edit">{{ hasEntries ? 'Edit labels' : 'Add labels' }}</Button>
     </div>
     <p v-if="!hasEntries" class="mt-2 text-sm text-gray-500">No labels yet.</p>
     <dl v-else class="mt-3 grid gap-4 sm:grid-cols-3">

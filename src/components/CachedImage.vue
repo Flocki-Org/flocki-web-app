@@ -1,29 +1,26 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
-import { isAppImage, peekCachedImage, rememberImage } from '@/imageCache'
+import { fetchAppImage, releaseAppImage } from '@/imageCache'
 
 const props = defineProps<{ src: string; alt?: string }>()
 const emit = defineEmits<{ error: [] }>()
 const shown = ref('')
 const failed = ref(false)
 
-watch(() => props.src, async (url) => {
+watch(() => props.src, async (url, _, cleanup) => {
   failed.value = false
-  if (!url) {
-    shown.value = ''
-    return
-  }
-  const ready = peekCachedImage(url)
-  if (ready) {
-    shown.value = ready
-    return
-  }
-  if (!isAppImage(url)) {
-    shown.value = url
-    return
-  }
   shown.value = ''
-  shown.value = await rememberImage(url)
+  if (!url) return
+  const controller = new AbortController()
+  let objectUrl = ''
+  cleanup(() => { controller.abort(); releaseAppImage(objectUrl) })
+  try {
+    objectUrl = await fetchAppImage(url, controller.signal)
+    if (controller.signal.aborted) releaseAppImage(objectUrl)
+    else shown.value = objectUrl
+  } catch {
+    if (!controller.signal.aborted) onError()
+  }
 }, { immediate: true })
 
 const blank = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'

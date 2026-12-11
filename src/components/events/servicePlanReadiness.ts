@@ -3,7 +3,8 @@ import { sameSheetKey, sheetTypeLabels, type SongSheet } from '@/components/wors
 
 export type ReadinessItem = PlanItem & { editorId: number }
 export type ReadinessIssue = { id: number; position: number; label: string; message: string }
-export type SongChartDetails = { songKey?: string | null; sheets?: SongSheet[] | null }
+type ChartSummary = Pick<SongSheet, 'type' | 'sheetKey'> & Partial<Pick<SongSheet, 'mediaItem'>>
+export type SongChartDetails = { songKey?: string | null; sheets?: ChartSummary[] | null; projected?: boolean }
 
 const chartTypes = ['GUITAR', 'LEAD', 'PIANO'] as const
 
@@ -29,7 +30,7 @@ export function findChartGaps(
     if (!details) return []
     const key = item.songKey?.trim() || item.songDefaultKey?.trim() || details.songKey?.trim()
     const missing = chartTypes.filter(type => {
-      const choices = (details.sheets ?? []).filter(sheet => sheet.type === type && sheet.mediaItem != null)
+      const choices = (details.sheets ?? []).filter(sheet => sheet.type === type && (details.projected || sheet.mediaItem != null))
       // Match booklet behavior: one available chart can be used if no key is specified.
       return key ? choices.filter(sheet => sameSheetKey(sheet.sheetKey, key)).length !== 1 : choices.length !== 1
     })

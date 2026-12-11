@@ -42,7 +42,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
           )
 
     ul.flex.flex-col.mt-4.pb-8
-      li(v-for="item in menu" :key="item.name")
+      li(v-for="item in visibleMenu" :key="item.name")
         component(
           :is="item.to ? 'router-link' : 'button'"
           :class="menuItemClass"
@@ -80,7 +80,8 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
 </template>
 
 <script setup>
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
+import { canOpenRoute } from '@/accessSession'
 import { useRoute } from 'vue-router'
 import { getFullImageUrl } from '@/imageUtils'
 import { useSidebar } from '@/composables/useSidebar'
@@ -214,6 +215,12 @@ const menu = [
     ],
   },
   {
+    name: "Settings",
+    to: { name: 'users-and-access' },
+    svgIcon: "M12 3L3.5 7V12C3.5 16.7 7.1 20.4 12 22C16.9 20.4 20.5 16.7 20.5 12V7L12 3ZM8 12L10.8 14.8L16 9.6L17.1 10.7L10.8 17L6.9 13.1L8 12Z",
+    subMenu: [{ name: "Users & Access", to: { name: 'users-and-access' }, openForPath: '/settings/access' }]
+  },
+  {
     name: "Giving",
     to: {
       name: 'giving'
@@ -228,6 +235,12 @@ const menu = [
     svgIcon: "M22,17H18V10H22M23,8H17A1,1 0 0,0 16,9V19A1,1 0 0,0 17,20H23A1,1 0 0,0 24,19V9A1,1 0 0,0 23,8M4,6H22V4H4A2,2 0 0,0 2,6V17H0V20H14V17H4V6Z"
   }
 ]
+
+const visibleMenu = computed(() => menu.flatMap(item => {
+  const subMenu = item.subMenu?.filter(link => canOpenRoute(link.to.name))
+  if (!canOpenRoute(item.to.name) && !subMenu?.length) return []
+  return [{ ...item, to: canOpenRoute(item.to.name) ? item.to : subMenu[0].to, subMenu: subMenu?.length ? subMenu : undefined }]
+}))
 
 const checkIfSubmenuShouldDisplay = (menuItem, route) => {
   return menuItem.subMenu.some(item => item.to.name === route.name || (item.openForPath && route.path.startsWith(item.openForPath))) || currentSubmenu.value === menuItem.name

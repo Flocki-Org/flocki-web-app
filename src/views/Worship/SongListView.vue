@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasPermission } from '@/accessSession'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { songTitle } from '@/utils/songTitle'
@@ -65,7 +66,9 @@ const requestedPage = computed(() => {
   const number = Number(route.query.page)
   return Number.isSafeInteger(number) && number > 0 ? number : 1
 })
-const sortKey = computed<SortKey>(() => columns.find(col => col.key === route.query.sort)?.key ?? defaultSort(queryText.value))
+const canViewUsage = computed(() => hasPermission('song_usage.view'))
+const visibleColumns = computed(() => canViewUsage.value ? columns : columns.slice(0, 4))
+const sortKey = computed<SortKey>(() => visibleColumns.value.find(col => col.key === route.query.sort)?.key ?? defaultSort(queryText.value))
 function defaultSort(q: string): SortKey {
   return q ? 'relevance' : 'code'
 }
@@ -102,7 +105,7 @@ const load = async (allowCache = true) => {
   const sort = sortKey.value
   const dir = direction.value
   const filter = selectedLabel.value
-  const key = JSON.stringify([q, currentPage, sort, dir, filter?.kind, filter?.label])
+  const key = JSON.stringify([q, currentPage, sort, dir, filter?.kind, filter?.label, canViewUsage.value])
   const cached = allowCache ? getLibrarySnapshot(key) : undefined
   loadError.value = false
   loadingUsage.value = false
@@ -142,11 +145,11 @@ const load = async (allowCache = true) => {
     const previousUsage = quiet ? songUsage.value : {}
     songs.value = results
     songUsage.value = previousUsage
-    loadingUsage.value = results.length > 0
+    loadingUsage.value = canViewUsage.value && results.length > 0
     page.value = data.page
     totalPages.value = data.pages || 1
     loading.value = false
-    const usagePending = results.length ? (async () => {
+    const usagePending = canViewUsage.value && results.length ? (async () => {
       const params = new URLSearchParams()
       results.forEach(song => params.append('song_ids', String(song.id)))
       try {
@@ -177,7 +180,7 @@ const load = async (allowCache = true) => {
   }
 }
 
-watch([queryText, requestedPage, sortKey, direction, () => selectedLabel.value?.kind, () => selectedLabel.value?.label], () => {
+watch([queryText, requestedPage, sortKey, direction, canViewUsage, () => selectedLabel.value?.kind, () => selectedLabel.value?.label], () => {
   if (route.name !== 'songs') return
   search.value = queryText.value
   void load()
@@ -198,7 +201,7 @@ function nextScheduled(songId: number) {
 }
 
 const createSong = async () => {
-  if (!draft.value.name.trim()) return
+  if (!hasPermission('songs.create') || !draft.value.name.trim()) return
   saving.value = true
   try {
     const response = await axios.post<LibrarySong>('/song', draft.value)
@@ -219,10 +222,10 @@ const createSong = async () => {
   <div class="app-page">
     <div class="app-page-header">
       <h1 class="grow">Song library</h1>
-      <router-link class="app-link-btn" :to="{ name: 'worship-group' }">Worship Group</router-link>
-      <router-link class="app-link-btn" :to="{ name: 'ccli-report' }">CCLI report</router-link>
-      <router-link class="app-link-btn" :to="{ name: 'song-booklet-builder' }">Build song booklet</router-link>
-      <Button @click="showAdd = true">Add song</Button>
+      <router-link v-if="hasPermission('groups.view')" class="app-link-btn" :to="{ name: 'worship-group' }">Worship Group</router-link>
+      <router-link v-if="hasPermission('song_usage.export')" class="app-link-btn" :to="{ name: 'ccli-report' }">CCLI report</router-link>
+      <router-link v-if="hasPermission('song_sheets.view')" class="app-link-btn" :to="{ name: 'song-booklet-builder' }">Build song booklet</router-link>
+      <Button v-if="hasPermission('songs.create')" @click="showAdd = true">Add song</Button>
     </div>
     <div class="app-page-section space-y-4">
       <div class="space-y-2">
@@ -260,7 +263,7 @@ const createSong = async () => {
           <table class="app-data-table">
             <thead>
               <tr>
-                <th v-for="column in columns" :key="column.key" :aria-sort="sortKey === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : undefined">
+                <th v-for="column in visibleColumns" :key="column.key" :aria-sort="sortKey === column.key ? (direction === 'asc' ? 'ascending' : 'descending') : undefined">
                   <button type="button" class="inline-flex items-center gap-1 text-left" @click="sortBy(column.key)">
                     {{ column.label }}
                     <span aria-hidden="true" :class="sortKey === column.key ? '' : 'opacity-40'">{{ sortKey === column.key ? (direction === 'asc' ? '↑' : '↓') : '↕' }}</span>
@@ -277,9 +280,9 @@ const createSong = async () => {
                 </td>
                 <td>{{ song.songKey }}</td>
                 <td>{{ song.ccliNumber }}</td>
-                <td class="whitespace-nowrap">{{ lastPlanned(song.id) }}</td>
-                <td class="tabular-nums">{{ songUsage[song.id]?.timesUsedLast3Months ?? '—' }}</td>
-                <td class="whitespace-nowrap">{{ nextScheduled(song.id) }}</td>
+                <td v-if="canViewUsage" class="whitespace-nowrap">{{ lastPlanned(song.id) }}</td>
+                <td v-if="canViewUsage" class="tabular-nums">{{ songUsage[song.id]?.timesUsedLast3Months ?? '—' }}</td>
+                <td v-if="canViewUsage" class="whitespace-nowrap">{{ nextScheduled(song.id) }}</td>
                 <td class="text-sm text-gray-600">
                   <span class="block max-w-52 truncate" :title="classificationPreview(song).join(', ')">
                     {{ classificationPreview(song).slice(0, 2).join(', ') || '—' }}{{ classificationPreview(song).length > 2 ? ' …' : '' }}
@@ -293,7 +296,7 @@ const createSong = async () => {
       </div>
     </div>
   </div>
-  <Dialog :show="showAdd" title="Add song" :is-form="true" @close="showAdd = false" @submit="createSong">
+  <Dialog :show="showAdd && hasPermission('songs.create')" title="Add song" :is-form="true" @close="showAdd = false" @submit="createSong">
     <div class="space-y-3">
       <input v-model="draft.name" class="app-field" placeholder="Song name" />
       <input v-model="draft.secondaryName" class="app-field" placeholder="Secondary name" />

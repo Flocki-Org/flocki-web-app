@@ -1,47 +1,25 @@
-const memory = new Map<string, string>()
-const pending = new Map<string, Promise<string>>()
-
-const CACHE_NAME = 'flocki-images-v1'
+import { axios } from '@/axios'
 
 export function isAppImage(url: string): boolean {
   try {
-    const path = new URL(url, window.location.origin).pathname
-    return /\/images\/\d+$/.test(path)
+    const path = new URL(url, window.location.origin)
+    const base = new URL(axios.defaults.baseURL || window.location.origin, window.location.origin)
+    return path.origin === base.origin && /\/images\/\d+$/.test(path.pathname)
   } catch {
     return false
   }
 }
 
-export function peekCachedImage(url: string): string | null {
-  return memory.get(url) || null
+// Drop the old persistent cache. Protected photos are fetched per view and
+// never stored across users; the server rechecks permission on each fetch.
+if ('caches' in window) void window.caches.delete('flocki-images-v1').catch(() => false)
+
+export async function fetchAppImage(url: string, signal?: AbortSignal): Promise<string> {
+  if (!isAppImage(url)) return url
+  const response = await axios.get<Blob>(url, { responseType: 'blob', signal })
+  return URL.createObjectURL(response.data)
 }
 
-export function rememberImage(url: string): Promise<string> {
-  if (!url) return Promise.resolve('')
-  if (!isAppImage(url)) return Promise.resolve(url)
-  const cached = memory.get(url)
-  if (cached) return Promise.resolve(cached)
-  const existing = pending.get(url)
-  if (existing) return existing
-
-  const task = load(url).finally(() => pending.delete(url))
-  pending.set(url, task)
-  return task
-}
-
-async function load(url: string): Promise<string> {
-  try {
-    const cache = 'caches' in window ? await caches.open(CACHE_NAME) : null
-    let response = cache ? await cache.match(url) : undefined
-    if (!response) {
-      response = await fetch(url, { credentials: 'omit' })
-      if (!response.ok) return url
-      if (cache) await cache.put(url, response.clone())
-    }
-    const blobUrl = URL.createObjectURL(await response.blob())
-    memory.set(url, blobUrl)
-    return blobUrl
-  } catch {
-    return url
-  }
+export function releaseAppImage(url: string) {
+  if (url.startsWith('blob:')) URL.revokeObjectURL(url)
 }

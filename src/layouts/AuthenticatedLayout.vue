@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accessIdentity, canOpenRoute, refreshAccessIdentity } from '@/accessSession'
 import { onMounted, onUnmounted, watch } from 'vue'
 import { RouterView, useRoute } from 'vue-router'
 import MainSidebar from '@/views/Layout/MainSidebar.vue'
@@ -36,6 +37,11 @@ onUnmounted(() => {
       <MainSidebar />
       <MainTopbar />
     </div>
-    <RouterView />
+    <RouterView v-if="accessIdentity && canOpenRoute(route.name)" />
+    <section v-else-if="accessIdentity" class="app-page p-6">
+      <h1>Access not available</h1>
+      <p class="mt-2 text-sm text-slate-600">Your current roles don’t give you access to this section.</p>
+      <RouterLink to="/" class="app-link-btn mt-4">Back to dashboard</RouterLink>
+    </section>
   </div>
 </template>

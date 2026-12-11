@@ -1,0 +1,64 @@
+import { shallowRef } from 'vue'
+import { axios } from '@/axios'
+
+type Grant = { permission: string; scope: string }
+export type AccessIdentity = {
+  user: { id: number; firstName: string; lastName: string; email: string; personId?: number | null }
+  person?: { id: number; firstName?: string; lastName?: string } | null
+  grants: Grant[]
+  roles: { id: number; name: string; key: string }[]
+  superadmin: boolean
+}
+export const accessIdentity = shallowRef<AccessIdentity | null>(null)
+let refreshedAt = 0
+let revision = 0
+let inflight: Promise<void> | null = null
+
+export function setAccessIdentity(identity: AccessIdentity | null) {
+  revision++
+  accessIdentity.value = identity?.user?.id ? identity : null
+  refreshedAt = Date.now()
+}
+
+export function hasPermission(permission: string, scope = 'global') {
+  const identity = accessIdentity.value
+  return Boolean(identity?.superadmin || identity?.grants?.some(grant =>
+    grant.permission === permission && (grant.scope === 'global' || grant.scope === scope)))
+}
+
+export function hasAnyScope(permission: string) {
+  return Boolean(accessIdentity.value?.superadmin || accessIdentity.value?.grants?.some(grant => grant.permission === permission))
+}
+
+export function refreshAccessIdentity(force = false): Promise<void> {
+  if (!accessIdentity.value || (!force && Date.now() - refreshedAt < 15_000)) return Promise.resolve()
+  if (inflight) return inflight
+  const requested = revision
+  inflight = axios.get<AccessIdentity>('/auth/me').then(({ data }) => {
+    if (requested === revision) setAccessIdentity(data)
+  }).catch(error => {
+    if (error?.response?.status === 401 && requested === revision) setAccessIdentity(null)
+  }).finally(() => { inflight = null })
+  return inflight
+}
+
+const routePermissions: Record<string, string[]> = {
+  'people-settings': ['people.edit'], people: ['people.view'], person: ['people.view'],
+  households: ['households.view'], household: ['households.view'],
+  groups: ['groups.view'], group: ['groups.view'], ministries: ['departments.view'], ministry: ['departments.view'],
+  sermons: ['sermons.view'], 'sermon-new': ['sermons.create'], 'sermon-detail': ['sermons.view'],
+  events: ['events.view', 'services.view'], 'event-types': ['events.view'],
+  'event-occurrence': ['events.view', 'services.view'], services: ['services.view'], 'service-plan': ['services.view'],
+  'new-service-plan': ['events.create'], 'service-leaders': ['services.assign_leader'],
+  'service-template': ['service_templates.view'], 'named-service-templates': ['service_templates.view'],
+  'named-service-template': ['service_templates.view'], 'new-service-template': ['service_templates.create'],
+  songs: ['songs.view'], song: ['songs.view'], 'ccli-report': ['song_usage.export'],
+  'song-booklet-builder': ['song_sheets.view'], 'worship-group': ['groups.view'],
+  'users-and-access': ['users.view', 'users.invite', 'roles.view', 'roles.assign', 'audit.view'],
+  giving: [], website: [],
+}
+
+export function canOpenRoute(name: unknown) {
+  if (typeof name !== 'string' || !(name in routePermissions)) return true
+  return accessIdentity.value?.superadmin === true || routePermissions[name].some(hasAnyScope)
+}

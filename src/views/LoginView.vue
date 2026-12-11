@@ -42,7 +42,7 @@ const login = () => {
       .catch((err) => {
         console.log('Login failed');
 
-        if (err.response?.status === 422) {
+        if ([401, 422].includes(err.response?.status)) {
           error.value = 'Incorrect email or password.';
         } else if (err.response?.status === 403) {
           error.value = err.response.data.detail;
