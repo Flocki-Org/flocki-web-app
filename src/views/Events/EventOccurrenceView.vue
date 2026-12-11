@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosError } from 'axios'
@@ -253,6 +254,7 @@ async function loadBookletRequest() {
       <span class="rounded-full px-2.5 py-0.5 text-xs font-medium text-white" :style="{ background: typeColour(occurrence.eventType.colour) }">
         {{ occurrence.eventType.name }}
       </span>
+      <WatchOccurrence :series-id="seriesId" :date="originalDate" :service="occurrence.eventType.hasOrderOfService" />
     </div>
 
     <div class="app-detail-grid">

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { hasAnyScope, hasPermission } from '@/accessSession'
+import { sectionIcons } from '@/components/SectionIconData'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -29,6 +30,20 @@ interface Summary {
   groupsActive: number
   groupMembershipsActive: number
 }
+
+const widgetIcons = new Map<string, (typeof sectionIcons)[keyof typeof sectionIcons]>([
+  ['this_week', sectionIcons.event],
+  ['services_to_plan', sectionIcons.service],
+  ['people_overview', sectionIcons.person],
+  ['birthdays', { color: 'bg-amber-100 text-amber-800', path: 'M3 20h18v-5c0-1-.7-2-2-2H5c-1.3 0-2 1-2 2v5Zm0-3c1 0 2-1 3-1s2 1 3 1 2-1 3-1 2 1 3 1 2-1 3-1 2 1 3 1M7 13V9m5 4V9m5 4V9M7 6h.01M12 6h.01M17 6h.01' }],
+  ['anniversaries', sectionIcons.ministry],
+  ['recent_people', sectionIcons.person],
+  ['contact_gaps', { color: 'bg-blue-100 text-blue-700', path: 'M4 5h16v14H4zM4 7l8 6 8-6' }],
+  ['not_in_group', sectionIcons.group],
+  ['groups_overview', sectionIcons.group],
+  ['top_songs', sectionIcons.song],
+])
+const iconFor = (id: string) => widgetIcons.get(id) ?? sectionIcons.generic
 
 const axios = inject<AxiosInstance>('axios')!
 const error = ref('')
@@ -142,8 +157,13 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
     </div>
     <div v-else class="app-page-section grid gap-4 pb-10 lg:grid-cols-2">
       <section v-for="(widget, index) in visibleWidgets" :key="widget.id" class="app-panel" :class="{ 'opacity-50': editing && !widget.visible }">
-        <header class="flex items-center gap-2 border-b border-gray-100 px-4 py-3">
-          <h2 class="grow text-base">{{ labelFor(widget.id) }}</h2>
+        <header class="flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-gray-100 px-4 py-3">
+          <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg" :class="iconFor(widget.id).color" aria-hidden="true" data-widget-icon>
+            <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path :d="iconFor(widget.id).path" />
+            </svg>
+          </span>
+          <h2 class="min-w-0 grow text-base">{{ labelFor(widget.id) }}</h2>
           <template v-if="editing">
             <button type="button" class="app-toolbar-btn" @click="move(index, -1)">↑</button>
             <button type="button" class="app-toolbar-btn" @click="move(index, 1)">↓</button>

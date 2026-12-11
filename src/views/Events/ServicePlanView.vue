@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import { hasAnyScope, hasPermission } from '@/accessSession'
 import { songTitle } from '@/utils/songTitle'
 import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
@@ -896,6 +897,7 @@ const printPlan = () => window.print()
         </p>
       </div>
       <div class="flex shrink-0 flex-wrap gap-2">
+        <WatchOccurrence v-if="plan && !isTemplate" :series-id="seriesId" :date="date" service />
         <button v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled' && items.length" type="button" class="app-link-btn"
           :disabled="loading || loadFailed" @click="sundayView?.show()">Sunday view</button>
         <button type="button" class="app-link-btn" :disabled="loading || loadFailed" @click="printPlan">Print</button>
