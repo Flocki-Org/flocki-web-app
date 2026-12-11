@@ -33,6 +33,11 @@ const router = createRouter({
       },
       children: [
         {
+          path: 'profile',
+          name: 'my-profile',
+          component: () => import('@/views/Access/MyProfileView.vue'),
+        },
+        {
           path: 'settings/access',
           name: 'users-and-access',
           component: () => import('@/views/Access/UsersAndAccessView.vue'),
