@@ -3,11 +3,12 @@ import { axios } from '@/axios'
 
 type Grant = { permission: string; scope: string }
 export type AccessIdentity = {
-  user: { id: number; firstName: string; lastName: string; email: string; personId?: number | null }
+  user: { id: number; firstName: string; lastName: string; email: string; mobileNumber?: string | null; personId?: number | null }
   person?: { id: number; firstName?: string; lastName?: string } | null
   grants: Grant[]
   roles: { id: number; name: string; key: string }[]
   superadmin: boolean
+  avatarVersion?: string | null
 }
 export const accessIdentity = shallowRef<AccessIdentity | null>(null)
 let refreshedAt = 0

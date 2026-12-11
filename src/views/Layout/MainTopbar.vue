@@ -4,6 +4,7 @@ import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue'
 import { useAuth } from '@websanova/vue-auth'
 import { useSidebar } from '@/composables/useSidebar'
 import { endBrowserSession } from '@/browserSession'
+import ProfileAvatar from '@/components/ProfileAvatar.vue'
 
 const auth = useAuth()
 const { toggle } = useSidebar()
@@ -67,11 +68,7 @@ nav.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
         .flex.flex-row.items-center.rounded-md.border.border-transparent.py-1.transition-colors.cursor-pointer(
           class="px-1.5 hover:border-gray-200 hover:bg-gray-50"
         )
-          img.h-7.w-7.rounded-full.object-cover(
-            class="sm:mr-2"
-            src="@/assets/temp/user-profile-pic.png"
-            alt=""
-          )
+          ProfileAvatar.h-7.w-7(class="sm:mr-2")
           span.mr-1.text-sm.font-medium.text-gray-700(
             class="hidden md:inline"
           ) {{ accessIdentity?.user.firstName || "Account" }}
@@ -95,9 +92,10 @@ nav.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
         MenuItems.absolute.right-0.mt-2.w-44.origin-top-right.divide-y.divide-gray-100.rounded-md.bg-white.shadow-lg.ring-1(class="ring-black/5 focus:outline-hidden")
           .px-1.py-1
             MenuItem(v-slot="{ active }")
-              button.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
+              router-link.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
                 :class="[active ? 'bg-sky-50 text-sky-800' : 'text-gray-700']"
-              ) Profile
+                :to="{ name: 'my-profile' }"
+              ) My Profile
             MenuItem(v-if="canOpenRoute('users-and-access')" v-slot="{ active }")
               router-link.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
                 :class="[active ? 'bg-sky-50 text-sky-800' : 'text-gray-700']"
