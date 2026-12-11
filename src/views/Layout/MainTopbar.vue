@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue'
 import { useAuth } from '@websanova/vue-auth'
 import { useSidebar } from '@/composables/useSidebar'
@@ -73,7 +74,7 @@ nav.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
           )
           span.mr-1.text-sm.font-medium.text-gray-700(
             class="hidden md:inline"
-          ) Adam
+          ) {{ accessIdentity?.user.firstName || "Account" }}
           svg.h-4.w-4.text-gray-500(
             viewBox="0 0 24 24"
             aria-hidden="true"
@@ -97,10 +98,11 @@ nav.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
               button.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
                 :class="[active ? 'bg-sky-50 text-sky-800' : 'text-gray-700']"
               ) Profile
-            MenuItem(v-slot="{ active }")
-              button.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
+            MenuItem(v-if="canOpenRoute('users-and-access')" v-slot="{ active }")
+              router-link.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
                 :class="[active ? 'bg-sky-50 text-sky-800' : 'text-gray-700']"
-              ) Settings
+                :to="{ name: 'users-and-access' }"
+              ) Users & Access
           .px-1.py-1
             MenuItem(v-slot="{ active }")
               button.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(

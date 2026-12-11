@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasAnyScope, hasPermission } from '@/accessSession'
 import { songTitle } from '@/utils/songTitle'
 import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
 import ServiceHandover from '@/components/events/ServiceHandover.vue'
@@ -9,7 +10,7 @@ import ServiceItemIcon from '@/components/events/ServiceItemIcon.vue'
 import ServicePlanPrint from './ServicePlanPrint.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
-import { ministryRosters, type RosterPerson } from '@/api/ministryRosters'
+import { type RosterPerson } from '@/api/ministryRosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -46,7 +47,7 @@ async function loadAssignmentGroups() {
   if (groupState.value === 'loading' || groupState.value === 'ready') return
   groupState.value = 'loading'
   try {
-    groupOptions.value = await ministryRosters.groups()
+    groupOptions.value = (await axios.get('/access/assignment-groups')).data.items
     groupState.value = 'ready'
   } catch {
     groupState.value = 'error'
@@ -138,6 +139,22 @@ async function saveCopyAsTemplate() {
 }
 const axios = inject<AxiosInstance>('axios')!
 const plan = ref<Plan | null>(null)
+const fullEditor = computed(() => isTemplate.value
+  ? hasPermission(namedTemplateId.value || !props.namedTemplate ? 'service_templates.edit' : 'service_templates.create')
+  : plan.value?.canEdit === true)
+const musicEditor = computed(() => !isTemplate.value && !fullEditor.value && plan.value?.canEditSongs === true)
+const canEditPlan = computed(() => fullEditor.value || musicEditor.value)
+const canAddSongs = computed(() => fullEditor.value || (musicEditor.value && (
+  !plan.value?.editableSongGroupIds?.length || (worshipTeamGroupId.value != null && plan.value.editableSongGroupIds.includes(worshipTeamGroupId.value))
+)))
+const canDownloadBooklets = computed(() => hasAnyScope('service_booklets.view'))
+function canEditRow(item: PlanItem) {
+  if (fullEditor.value) return true
+  if (!musicEditor.value || item.itemType !== 'song') return false
+  const groups = plan.value?.editableSongGroupIds
+  const group = item.assignedGroupId ?? (!item.skipWorshipTeamDefault ? worshipTeamGroupId.value : null)
+  return !groups?.length || (group != null && groups.includes(group))
+}
 type EditorItem = PlanItem & { editorId: number }
 let nextEditorId = 0
 const items = ref<EditorItem[]>([])
@@ -162,9 +179,9 @@ function validateSongs() {
   })
   return false
 }
-const canCreateFromTemplate = computed(() => !isTemplate.value && !items.value.length && !plan.value?.items.length)
+const canCreateFromTemplate = computed(() => !isTemplate.value && fullEditor.value && hasPermission('service_templates.view') && !items.value.length && !plan.value?.items.length)
 const openId = ref<number | null>(null)
-watch(openId, id => { if (id != null) void loadAssignmentGroups() })
+watch(openId, id => { if (id != null && fullEditor.value && (hasPermission('groups.lookup') || hasPermission('groups.view'))) void loadAssignmentGroups() })
 const draggedId = ref<number | null>(null)
 const dragTargetId = ref<number | null>(null)
 const draggedIndex = computed(() => items.value.findIndex(item => item.editorId === draggedId.value))
@@ -224,7 +241,7 @@ function suggestionReasons(song: SongOption) {
 watch([serviceFocus, isTemplate, loading, plannedSongKey], ([focus, templateMode, isLoading], _, onCleanup) => {
   songMatches.value = []
   suggestionsError.value = false
-  if (templateMode || isLoading || !hasFocus.value) {
+  if (templateMode || isLoading || !hasFocus.value || !hasPermission('songs.view')) {
     suggestionsLoading.value = false
     return
   }
@@ -279,6 +296,7 @@ const visibleSongIds = computed(() => Array.from(new Set([
 ])))
 
 watch([usageBefore, visibleSongIds], async ([before, ids]) => {
+  if (!hasPermission('song_usage.view')) return
   const key = (songId: number) => usageKey(before, songId)
   const missing = ids.filter(id => !usageBySong.value[key(id)] && !fetchingUsage.has(key(id)))
   missing.forEach(id => fetchingUsage.add(key(id)))
@@ -300,6 +318,7 @@ watch([usageBefore, visibleSongIds], async ([before, ids]) => {
 })
 
 function songUsageLabel(songId: number) {
+  if (!hasPermission('song_usage.view')) return ''
   const key = usageKey(usageBefore.value, songId)
   const usage = usageBySong.value[key]
   if (!usage) return unavailableUsage.value[key] ? 'Song history unavailable' : 'Loading song history…'
@@ -356,7 +375,7 @@ const load = async () => {
     serviceLeader.value = loadedPlan.serviceLeader ?? null
     serviceTheme.value = loadedPlan.serviceTheme ?? ''
     worshipTeamGroupId.value = loadedPlan.worshipTeamGroupId ?? null
-    void loadAssignmentGroups()
+    if (loadedPlan.canEdit && (hasPermission('groups.lookup') || hasPermission('groups.view'))) void loadAssignmentGroups()
     status.value = loadedPlan.status
     items.value = loadedPlan.items.map(blankItem)
     savedDraftSnapshot.value = draftSnapshot.value
@@ -479,6 +498,7 @@ onUnmounted(() => {
 const total = computed(() => items.value.reduce((sum, item) => sum + (Number(item.durationMinutes) || 0), 0))
 
 const addItem = (type: PlanItemType, afterId?: number | null, reveal = true) => {
+  if (type === 'song' ? !canAddSongs.value : !fullEditor.value) return null
   if (templatePanel.value === 'pick') closeTemplatePanel()
   const preset = PLAN_ITEM_TYPES.find((entry) => entry.value === type)
   const editorId = ++nextEditorId
@@ -516,7 +536,7 @@ const insertLabel = computed(() => {
 })
 
 function openInsert(afterId: number | null) {
-  if (saving.value) return
+  if (saving.value || !fullEditor.value) return
   insertAnchor.value = afterId
   insertDialog.value?.showModal()
 }
@@ -541,7 +561,7 @@ const moreItems = PLAN_ITEM_TYPES.filter(type => !quickItems.some(item => item.v
 const move = (index: number, direction: number) => reorder(index, index + direction)
 
 const reorder = (index: number, target: number) => {
-  if (index < 0 || index === target || saving.value) return
+  if (!fullEditor.value || index < 0 || index === target || saving.value) return
   if (target < 0 || target >= items.value.length) return
   const next = [...items.value]
   const [row] = next.splice(index, 1)
@@ -556,7 +576,7 @@ const clearDrag = () => {
 
 const startDrag = (event: DragEvent, editorId: number) => {
   clearDrag()
-  if (saving.value) {
+  if (saving.value || !fullEditor.value) {
     event.preventDefault()
     return
   }
@@ -603,7 +623,7 @@ const dropOn = (event: DragEvent, index: number) => {
 }
 
 const save = async (nextStatus: 'draft' | 'final' = status.value) => {
-  if (saving.value || loading.value || loadFailed.value) return
+  if (!canEditPlan.value || saving.value || loading.value || loadFailed.value) return
   if (!isTemplate.value && nextStatus === 'final' && !validateSongs()) return
   const request = loadSequence
   clearAutosaveTimer()
@@ -670,7 +690,7 @@ async function editSermon() {
 }
 
 async function openSongPicker(editorId: number | null = null, recommendedId?: number, insertAfter?: number | null) {
-  if (saving.value) return
+  if (saving.value || (editorId == null ? !canAddSongs.value : !items.value.some(item => item.editorId === editorId && canEditRow(item)))) return
   priorPickerFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   pickerEditorId.value = editorId
   pickerInsertAfter = insertAfter
@@ -736,7 +756,7 @@ const searchPeople = async (index: number) => {
     return
   }
   try {
-    const response = await axios.get('/people', { params: { full_name: term, page: 1, page_size: 8 } })
+    const response = await axios.get('/access/assignment-people', { params: { full_name: term, page: 1, page_size: 8 } })
     if (personQuery.value[index] === term && items.value.some(item => item.editorId === index)) personResults.value[index] = response.data.items ?? []
   } catch {
     if (personQuery.value[index] === term) lookupError.value = 'Could not search the people directory. Please try again.'
@@ -881,12 +901,12 @@ const printPlan = () => window.print()
       </label>
       <LoadingIndicator v-if="loading" label="Loading the order of service…" />
       <p v-else-if="loadFailed" class="app-empty-state"><button type="button" class="app-link-btn" @click="load">Try loading again</button></p>
-      <ServiceLeaderPicker v-if="!loading && !loadFailed && plan && !isTemplate"
+      <ServiceLeaderPicker v-if="!loading && !loadFailed && plan && !isTemplate && hasPermission('services.assign_leader')"
         :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :assigned="serviceLeader"
         :cancelled="plan.occurrence.status === 'cancelled'" @assigned="serviceLeader = $event" />
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
-      <section v-if="!isTemplate && plan" class="rounded-xl border border-slate-200 bg-white p-4">
+      <section v-if="!isTemplate && plan && fullEditor" class="rounded-xl border border-slate-200 bg-white p-4">
         <div class="flex flex-wrap items-end justify-between gap-3">
           <div>
             <label for="service-worship-team" class="block text-sm font-semibold text-slate-800">Worship team</label>
@@ -907,9 +927,9 @@ const printPlan = () => window.print()
             <p class="mb-1 text-xs font-bold uppercase tracking-widest text-indigo-800">Sermon</p>
             <h2 class="break-words text-xl font-bold text-slate-900 sm:text-2xl">{{ mainSermon?.title?.trim() || (mainSermon?.scriptureReference?.trim() ? 'Sermon passage' : 'No sermon details yet') }}</h2>
             <p v-if="mainSermon?.scriptureReference?.trim()" class="mt-1 break-words font-semibold text-indigo-800">{{ mainSermon.scriptureReference }}</p>
-            <button type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="editSermon">{{ mainSermon ? 'Edit in sermon row ↓' : '+ Add sermon details' }}</button>
+            <button v-if="fullEditor" type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="editSermon">{{ mainSermon ? 'Edit in sermon row ↓' : '+ Add sermon details' }}</button>
             <div v-if="mainSermon?.sermonId" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <RouterLink class="font-semibold text-indigo-700" :to="{ name: 'sermon-detail', params: { id: mainSermon.sermonId } }">Open in Sermons</RouterLink>
+              <RouterLink v-if="hasAnyScope('sermons.view')" class="font-semibold text-indigo-700" :to="{ name: 'sermon-detail', params: { id: mainSermon.sermonId } }">Open in Sermons</RouterLink>
               <span v-if="mainSermon.personDisplayName" class="text-slate-600">{{ mainSermon.personDisplayName }}</span>
               <span v-if="mainSermon.sermonSeriesName" class="text-slate-600">{{ mainSermon.sermonSeriesName }}</span>
               <a v-if="mainSermon.sermonYoutubeUrl" :href="mainSermon.sermonYoutubeUrl" class="font-medium text-indigo-700" target="_blank" rel="noopener noreferrer">Watch recording</a>
@@ -919,6 +939,7 @@ const printPlan = () => window.print()
             <label for="service-theme" class="mb-1 block text-xs text-slate-600">Service theme</label>
             <input v-if="editingTheme" id="service-theme" v-model="serviceTheme" class="app-field w-auto max-w-full" maxlength="120" placeholder="e.g. Assurance"
               @keydown.enter.prevent="editingTheme = false" @blur="editingTheme = false" />
+            <p v-else-if="!fullEditor" class="font-semibold text-slate-800">{{ serviceTheme || 'Not set' }}</p>
             <button v-else type="button" class="max-w-full break-words rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-800"
               @click="editTheme">{{ serviceTheme || '+ Add service theme' }}{{ serviceTheme ? ' · Edit' : '' }}</button>
           </div>
@@ -931,9 +952,9 @@ const printPlan = () => window.print()
             <h2 class="mt-1 text-xl font-semibold text-slate-900">Running order</h2>
             <p class="mt-1 text-sm text-slate-500">{{ items.length }} {{ items.length === 1 ? 'item' : 'items' }} · {{ total }} minutes planned</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Add plan items">
-            <button v-for="type in quickItems" :key="type.value" type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100" @click="type.value === 'song' ? openSongPicker() : addItem(type.value)">+ {{ type.label }}</button>
-            <div class="relative" @keydown.esc="addMenuOpen = false">
+          <div class="flex flex-wrap items-center gap-2" v-if="canAddSongs || fullEditor" role="group" aria-label="Add plan items">
+            <button v-for="type in (fullEditor ? quickItems : quickItems.filter(option => option.value === 'song'))" :key="type.value" type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100" @click="type.value === 'song' ? openSongPicker() : addItem(type.value)">+ {{ type.label }}</button>
+            <div v-if="fullEditor" class="relative" @keydown.esc="addMenuOpen = false">
               <button type="button" class="app-link-btn" :aria-expanded="addMenuOpen" aria-controls="more-plan-items" @click="addMenuOpen = !addMenuOpen">+ More</button>
               <div v-show="addMenuOpen" id="more-plan-items" class="absolute right-0 z-20 mt-2 grid w-48 rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg">
                 <button v-for="type in moreItems" :key="type.value" type="button" class="rounded-md px-3 py-1.5 text-left text-sm text-slate-700 hover:bg-indigo-50" @click="addItem(type.value)">{{ type.label }}</button>
@@ -941,7 +962,7 @@ const printPlan = () => window.print()
             </div>
           </div>
         </div>
-        <details v-if="!isTemplate && hasFocus" class="mt-3 border-t border-slate-200 pt-2">
+        <details v-if="!isTemplate && hasFocus && canAddSongs && hasPermission('songs.view')" class="mt-3 border-t border-slate-200 pt-2">
           <summary class="cursor-pointer text-sm font-semibold text-indigo-800">Consider these songs
             <span v-if="suggestionsLoading" class="font-normal text-slate-600"> · finding matches…</span>
             <span v-else-if="!suggestionsError" class="font-normal text-slate-600"> · {{ suggestedSongs.length }} {{ suggestedSongs.length === 1 ? 'match' : 'matches' }}</span>
@@ -958,7 +979,7 @@ const printPlan = () => window.print()
           <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">View all matches</button>
         </details>
       </section>
-      <ServicePlanReadiness v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
+      <ServicePlanReadiness v-if="canEditPlan && hasPermission('songs.view') && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
         :key="seriesId + ':' + date" :items="items" @edit-item="revealPlanItem" />
       <div v-if="items.length === 0" class="app-empty-state">
         <div class="max-w-md text-center">
@@ -967,7 +988,7 @@ const printPlan = () => window.print()
           <button v-if="canCreateFromTemplate && templatePanel !== 'pick'" type="button" class="mt-4 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800" @click="showTemplates">Create from template</button>
         </div>
       </div>
-      <div v-else-if="!isTemplate" class="flex flex-wrap justify-end gap-2">
+      <div v-else-if="!isTemplate && fullEditor && hasPermission('service_templates.create')" class="flex flex-wrap justify-end gap-2">
         <button type="button" class="app-link-btn" @click="closeTemplatePanel(); nameForCopy = ''; templatePanel = 'save'">Save as template</button>
       </div>
       <section v-if="templatePanel" class="rounded-xl border border-indigo-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="template-panel-title">
@@ -1016,7 +1037,7 @@ const printPlan = () => window.print()
       <p v-if="showSongValidation && incompleteSongs.length" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ missingSongsMessage }}</p>
       <p v-if="lookupError" role="alert" class="text-sm text-red-700">{{ lookupError }}</p>
       <div v-if="items.length" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div class="relative flex h-6 items-center justify-center border-b border-slate-100 bg-slate-50"
+        <div v-if="fullEditor" class="relative flex h-6 items-center justify-center border-b border-slate-100 bg-slate-50"
           @dragover="dragOver($event, gapTarget(0))" @dragleave="leaveGap" @drop="dropOn($event, gapTarget(0))">
           <button type="button" aria-label="Add item before the first row" title="Add item here" :disabled="draggedId !== null"
             class="z-[2] inline-flex size-6 items-center justify-center rounded-full border border-slate-200 bg-white text-base font-semibold text-slate-600 shadow-sm hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:invisible"
@@ -1031,9 +1052,9 @@ const printPlan = () => window.print()
               !saving && dragTargetId === item.editorId ? 'bg-indigo-50' : openId === item.editorId ? 'border-l-indigo-600 bg-indigo-50/60' : 'hover:bg-slate-50',
               draggedId === item.editorId ? 'opacity-60' : '',
             ]">
-            <span class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
+            <span v-if="fullEditor" class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
               aria-hidden="true" title="Drag to reorder" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
-            <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.7rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="openId = openId === item.editorId ? null : item.editorId">
+            <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.7rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="canEditRow(item) && (openId = openId === item.editorId ? null : item.editorId)">
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
               <span class="flex min-w-0 items-start gap-1.5 py-1 sm:gap-2">
                 <ServiceItemIcon :type="item.itemType" class="mt-0.5 size-4 shrink-0 text-slate-500" />
@@ -1050,12 +1071,12 @@ const printPlan = () => window.print()
               <span class="hidden truncate text-sm text-slate-600 sm:block">{{ assignmentName(item) || '—' }}</span>
               <span class="text-right text-xs tabular-nums text-slate-500">{{ item.durationMinutes || 0 }} min</span>
             </button>
-            <div class="flex shrink-0 items-center gap-0.5 pl-1">
+            <div v-if="fullEditor" class="flex shrink-0 items-center gap-0.5 pl-1">
               <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
               <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="index === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
             </div>
           </div>
-          <div v-show="openId === item.editorId" :id="'plan-fields-' + item.editorId" class="space-y-3 border-t border-indigo-100 bg-indigo-50/40 px-4 py-4 sm:px-8">
+          <div v-show="openId === item.editorId && canEditRow(item)" :id="'plan-fields-' + item.editorId" class="space-y-3 border-t border-indigo-100 bg-indigo-50/40 px-4 py-4 sm:px-8">
         <div v-if="item.itemType === 'song'" class="space-y-2">
           <p v-if="item.songId" class="text-sm text-gray-800">
             {{ item.songName || item.title }}
@@ -1078,10 +1099,10 @@ const printPlan = () => window.print()
 
         <input v-else :id="'plan-title-' + item.editorId" v-model="item.title" :aria-label="item.itemType === 'sermon' ? 'Sermon title' : 'Item title'" class="app-field" :placeholder="item.itemType === 'sermon' ? 'Sermon title' : 'Title'" />
         <input v-if="item.itemType === 'reading' || item.itemType === 'sermon'" v-model="item.scriptureReference" :aria-label="item.itemType === 'sermon' ? 'Sermon passage' : 'Scripture reading passage'" class="app-field" placeholder="Passage, such as John 1:1-14" />
-        <RouterLink v-if="!isTemplate && item.itemType === 'sermon' && item.sermonId" class="inline-block text-sm font-semibold text-indigo-700"
+        <RouterLink v-if="hasAnyScope('sermons.view') && !isTemplate && item.itemType === 'sermon' && item.sermonId" class="inline-block text-sm font-semibold text-indigo-700"
           :to="{ name: 'sermon-detail', params: { id: item.sermonId } }">View full sermon</RouterLink>
 
-        <div class="space-y-1">
+        <div v-if="fullEditor" class="space-y-1">
           <label :for="'plan-group-' + item.editorId" class="block text-sm font-medium text-slate-700">Assigned group <span class="font-normal text-slate-500">(optional)</span></label>
           <select :id="'plan-group-' + item.editorId" class="app-field" :value="assignmentSelection(item)"
             :disabled="groupState === 'loading' || groupState === 'error'" @change="setAssignmentGroup(item, $event)">
@@ -1094,7 +1115,7 @@ const printPlan = () => window.print()
           </select>
           <p v-if="groupState === 'error'" class="text-sm text-red-700">Couldn't load groups. <button type="button" class="underline" @click="loadAssignmentGroups">Retry</button></p>
         </div>
-        <div class="space-y-2">
+        <div v-if="fullEditor" class="space-y-2">
           <p v-if="item.personId" class="text-sm text-gray-800">
             {{ item.personDisplayName }}
             <button type="button" class="ml-2 text-sky-700" @click="clearPerson(index)">Change</button>
@@ -1128,7 +1149,7 @@ const printPlan = () => window.print()
           <textarea v-model="item.leaderCue" maxlength="300" rows="2" class="app-field mt-1" placeholder="e.g. Leave a moment of silence before the reading" />
           <span class="mt-1 block text-xs font-normal text-slate-600">A reminder to read just before this item. Shown in Sunday view and on the printed plan.</span>
         </label>
-        <ServiceItemResponse v-if="!isTemplate && serviceItemAssignee(item, worshipTeamGroupId)"
+        <ServiceItemResponse v-if="fullEditor && !isTemplate && serviceItemAssignee(item, worshipTeamGroupId)"
           :item="item" :worship-team-group-id="worshipTeamGroupId" @update:response="item.assignmentResponse = $event" />
           <div class="flex items-center justify-between gap-3 pt-1">
             <button type="button" class="app-danger-btn" @click="items.splice(index, 1); openId = null">Remove item</button>
@@ -1136,7 +1157,7 @@ const printPlan = () => window.print()
           </div>
           </div>
         </article>
-        <div class="relative flex h-6 items-center justify-center border-y border-slate-100 bg-slate-50"
+        <div v-if="fullEditor" class="relative flex h-6 items-center justify-center border-y border-slate-100 bg-slate-50"
           @dragover="dragOver($event, gapTarget(index + 1))" @dragleave="leaveGap" @drop="dropOn($event, gapTarget(index + 1))">
           <button type="button" :aria-label="'Add item after row ' + (index + 1)" title="Add item here" :disabled="draggedId !== null"
             class="z-[2] inline-flex size-6 items-center justify-center rounded-full border border-slate-200 bg-white text-base font-semibold text-slate-600 shadow-sm hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:invisible"
@@ -1144,12 +1165,12 @@ const printPlan = () => window.print()
         </div>
         </template>
       </div>
-      <ServiceHandover v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
+      <ServiceHandover v-if="fullEditor && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
         :key="seriesId + ':' + date" :series-id="seriesId" :date="date" />
-      <SongBookletDownloads v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
+      <SongBookletDownloads v-if="canDownloadBooklets && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
         :key="seriesId + ':' + date" :title="plan.occurrence.title + ' ' + plan.occurrence.date"
         collapsible default-open :load-request="loadBookletRequest" :disabled="saving || (status === 'final' && hasUnsavedPlan)" />
-      <div class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-md">
+      <div v-if="canEditPlan" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-md">
         <p class="mr-auto text-sm font-medium text-slate-600">{{ namedTemplate ? 'Template library' : template ? 'Series template' : status === 'final' ? 'Final plan' : 'Draft plan' }}</p>
         <Button v-if="isTemplate" :show-loader="saving" @click="save()">Save template</Button>
         <template v-else>
@@ -1157,8 +1178,8 @@ const printPlan = () => window.print()
             {{ autosaveError || (autosaving ? 'Saving draft…' : hasUnsavedPlan ? 'Unsaved changes' : autosaveConfirmed ? 'Draft saved' : 'Changes autosave') }}
           </span>
           <button v-if="status === 'draft' && autosaveError && hasUnsavedPlan" type="button" class="app-link-btn" @click="saveDraftInBackground">Retry save</button>
-          <button v-if="status === 'final'" type="button" class="app-link-btn" @click="save('draft')">Save as draft</button>
-          <Button :show-loader="saving" @click="save('final')">{{ status === 'final' ? 'Save final plan' : 'Mark final' }}</Button>
+          <button v-if="status === 'final' && plan?.canFinalise" type="button" class="app-link-btn" @click="save('draft')">Save as draft</button>
+          <Button v-if="plan?.canFinalise" :show-loader="saving" @click="save('final')">{{ status === 'final' ? 'Save final plan' : 'Mark final' }}</Button>
         </template>
       </div>
       </fieldset>

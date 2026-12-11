@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
+import { hasPermission } from '@/accessSession'
 
 import type { AxiosInstance } from 'axios'
 import { computed, ref, inject, watch } from 'vue'
@@ -342,6 +343,10 @@ const handleImageUploadFailed = () => {
           </svg>
         </button>
         <ul v-if="menuOpen" class="absolute right-0 z-10 mt-1 w-44 rounded-md border border-gray-100 bg-white py-1 text-sm shadow-lg">
+          <li v-if="person?.id && hasPermission('roles.view', 'global')">
+            <RouterLink :to="{ name: 'users-and-access', query: { person: String(person.id) } }"
+              class="block w-full px-3 py-2 text-left hover:bg-gray-50" @click="menuOpen = false">View effective access</RouterLink>
+          </li>
           <li><button type="button" class="block w-full px-3 py-2 text-left hover:bg-gray-50" @click="menuOpen = false; editSection = 'basic'">Edit details</button></li>
           <li v-if="person?.lifecycleStatus === 'archived'"><button type="button" class="block w-full px-3 py-2 text-left hover:bg-gray-50" @click="restorePerson">Restore person</button></li>
           <li v-else><button type="button" class="block w-full px-3 py-2 text-left text-red-600 hover:bg-gray-50" @click="archivePerson">Archive person</button></li>

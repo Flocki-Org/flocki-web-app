@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasAnyScope, hasPermission } from '@/accessSession'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -59,13 +60,13 @@ const load = async () => {
     customised.value = layout.data.customised
     const today = dayjs()
     const [summaryResponse, week, upcoming, birthdayResponse, anniversaryResponse, recentResponse, songs] = await Promise.all([
-      axios.get<Summary>('/dashboard/summary'),
-      eventsApi.occurrences({ start: isoDate(startOfWeek(today)), end: isoDate(startOfWeek(today).add(6, 'day')) }),
-      eventsApi.upcomingServices(21),
-      axios.get('/people/upcoming-birthdays', { params: { days: 30 } }),
-      axios.get('/people/upcoming-anniversaries', { params: { days: 30 } }),
-      axios.get('/people', { params: { sort: 'registered_date', direction: 'desc', page: 1, page_size: 5 } }),
-      eventsApi.songUsage(isoDate(today.subtract(90, 'day')), isoDate(today), 5),
+      hasPermission('dashboard.view') ? axios.get<Summary>('/dashboard/summary') : { data: null },
+      hasAnyScope('services.view') || hasPermission('events.view') ? eventsApi.occurrences({ start: isoDate(startOfWeek(today)), end: isoDate(startOfWeek(today).add(6, 'day')) }) : [],
+      hasAnyScope('services.view') ? eventsApi.upcomingServices(21) : [],
+      hasPermission('people.view') ? axios.get('/people/upcoming-birthdays', { params: { days: 30 } }) : { data: [] },
+      hasPermission('people.view') ? axios.get('/people/upcoming-anniversaries', { params: { days: 30 } }) : { data: [] },
+      hasPermission('people.view') ? axios.get('/people', { params: { sort: 'registered_date', direction: 'desc', page: 1, page_size: 5 } }) : { data: { items: [] } },
+      hasPermission('song_usage.view') ? eventsApi.songUsage(isoDate(today.subtract(90, 'day')), isoDate(today), 5) : [],
     ])
     summary.value = summaryResponse.data
     weekEvents.value = week

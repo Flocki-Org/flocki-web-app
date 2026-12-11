@@ -1,3 +1,4 @@
+import { setAccessIdentity } from '@/accessSession'
 import axiosClient, { isAxiosError, type AxiosInstance } from 'axios'
 import type { useAuth } from '@websanova/vue-auth'
 
@@ -37,6 +38,7 @@ export function installBrowserRenewal(api: AxiosInstance, auth: ReturnType<typeo
   let signingOut = false
   const expired = () => {
     setRefreshToken(null)
+    setAccessIdentity(null)
     void auth.logout({ makeRequest: false, redirect: { name: 'login' } })
   }
 
@@ -96,6 +98,7 @@ export function installBrowserRenewal(api: AxiosInstance, auth: ReturnType<typeo
       await pending?.catch(() => undefined)
       const refresh = getRefreshToken()
       setRefreshToken(null)
+      setAccessIdentity(null)
       if (refresh) await renewal.post('/auth/logout', { refresh_token: refresh }).catch(() => undefined)
     } finally {
       signingOut = false

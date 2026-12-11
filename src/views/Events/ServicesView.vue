@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasPermission } from '@/accessSession'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import dayjs from 'dayjs'
 import { ref } from 'vue'
@@ -38,10 +39,10 @@ const statusLabel: Record<string, string> = {
   <div class="app-page">
     <div class="app-page-header">
       <h1 class="grow">Services</h1>
-      <router-link class="app-link-btn" :to="{ name: 'service-leaders' }">Service leaders</router-link>
-      <router-link class="app-link-btn" :to="{ name: 'named-service-templates' }">Manage templates</router-link>
-      <router-link class="rounded-md bg-sky-600 px-3.5 py-2 text-sm font-medium text-white no-underline hover:bg-sky-700" :to="{ name: 'new-service-plan' }">Create service plan</router-link>
-      <router-link class="app-link-btn" :to="{ name: 'new-service-template' }">Create template</router-link>
+      <router-link v-if="hasPermission('services.assign_leader')" class="app-link-btn" :to="{ name: 'service-leaders' }">Service leaders</router-link>
+      <router-link v-if="hasPermission('service_templates.view')" class="app-link-btn" :to="{ name: 'named-service-templates' }">Manage templates</router-link>
+      <router-link v-if="hasPermission('events.create')" class="rounded-md bg-sky-600 px-3.5 py-2 text-sm font-medium text-white no-underline hover:bg-sky-700" :to="{ name: 'new-service-plan' }">Create service plan</router-link>
+      <router-link v-if="hasPermission('service_templates.create')" class="app-link-btn" :to="{ name: 'new-service-template' }">Create template</router-link>
       <select v-model.number="days" class="app-field-sm" @change="load">
         <option :value="14">Next 2 weeks</option>
         <option :value="28">Next 4 weeks</option>

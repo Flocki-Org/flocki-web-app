@@ -1,0 +1,242 @@
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { hasPermission } from '@/accessSession'
+import { accessApi, accessError, accountName, accountStatus, buildAccessLink, type Account, type LinkResult } from '@/api/access'
+import AccessPersonPicker, { type PersonChoice } from './AccessPersonPicker.vue'
+
+const emit = defineEmits<{ person: [person: PersonChoice] }>()
+const accounts = ref<Account[]>([])
+const loading = ref(true)
+const busy = ref(false)
+const pageError = ref('')
+const error = ref('')
+const notice = ref('')
+const shown = ref(false)
+const who = ref<PersonChoice>()
+const email = ref('')
+const filter = ref('')
+const link = ref('')
+const linkVisible = ref(false)
+const linkLabel = ref('Invitation link')
+const expiresAt = ref('')
+const linkInput = ref<HTMLInputElement>()
+const linkPanel = ref<HTMLElement>()
+type Action = 'disable' | 'enable' | 'revoke' | 'cancel' | 'reset' | 'rotate' | 'archive'
+const confirmation = ref<{ action: Action; account: Account }>()
+const excluded = computed(() => accounts.value.flatMap(a => a.personId === null || (!a.pendingInvite && a.setupRequired === true) ? [] : [a.personId]))
+const canView = computed(() => hasPermission('users.view', 'global'))
+const canInvite = computed(() => hasPermission('users.invite', 'global'))
+const canEdit = computed(() => hasPermission('users.edit', 'global'))
+const canArchive = computed(() => hasPermission('users.delete', 'global'))
+const canRevoke = computed(() => hasPermission('users.revoke_sessions', 'global'))
+const canSeeRoles = computed(() => hasPermission('roles.view', 'global'))
+const visibleAccounts = computed(() => {
+  const text = filter.value.trim().toLowerCase()
+  return text ? accounts.value.filter(account => [accountName(account), account.email, accountStatus(account)].some(v => v.toLowerCase().includes(text))) : accounts.value
+})
+const textFor: Record<Action, { title: string; description: string; success?: string }> = {
+  archive: { title: 'Archive account access', description: 'This ends sign-in access and outstanding links, while preserving the Person record and service history.', success: 'Account access archived.' },
+  disable: { title: 'Disable account', description: 'This prevents sign-in and ends their active sessions. Their Person record and roles stay in Flocki.', success: 'Account disabled.' },
+  enable: { title: 'Reactivate account', description: 'This enables sign-in again using the account’s assigned roles.', success: 'Account reactivated.' },
+  revoke: { title: 'Revoke sessions', description: 'This signs the person out on all devices. It does not delete their account or change their roles.', success: 'Sessions revoked.' },
+  cancel: { title: 'Cancel invite', description: 'The current invitation link will stop working.', success: 'Invitation cancelled.' },
+  reset: { title: 'Create password reset link', description: 'This generates a private, single-use link you can send directly to the account holder.' },
+  rotate: { title: 'Replace invite link', description: 'You’ll receive a new copyable link. The previous link will stop working.' },
+}
+const actionText = computed(() => confirmation.value ? textFor[confirmation.value.action] : undefined)
+const count = (status: string) => accounts.value.filter(a => accountStatus(a) === status).length
+const formatDate = (value: string) => {
+  const date = new Date(value)
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+}
+
+async function load(clear = true) {
+  if (!canView.value) { loading.value = false; return }
+  loading.value = clear
+  pageError.value = ''
+  try {
+    accounts.value = await accessApi.accounts()
+  } catch (err) {
+    pageError.value = accessError(err, 'Could not load user accounts.')
+  } finally {
+    loading.value = false
+  }
+}
+onMounted(load)
+
+function dismissLink() {
+  link.value = ''
+  linkVisible.value = false
+  expiresAt.value = ''
+}
+function start() {
+  if (!canInvite.value) return
+  error.value = ''
+  notice.value = ''
+  confirmation.value = undefined
+  dismissLink()
+  who.value = undefined
+  email.value = ''
+  shown.value = true
+}
+function choose(person: PersonChoice) {
+  who.value = person
+  email.value = person.email ?? ''
+}
+function showLink(result: LinkResult, reset = false) {
+  const base = new URL(import.meta.env.BASE_URL, window.location.origin)
+  linkVisible.value = false
+  link.value = buildAccessLink(result.token, base.toString(), reset)
+  linkLabel.value = reset ? 'Password reset link' : 'Invitation link'
+  expiresAt.value = formatDate(result.expiresAt)
+  shown.value = false
+  void nextTick(() => linkPanel.value?.scrollIntoView({ block: 'nearest' }))
+}
+async function copyLink() {
+  try {
+    await navigator.clipboard.writeText(link.value)
+    notice.value = 'Link copied.'
+  } catch {
+    linkVisible.value = true
+    await nextTick()
+    linkInput.value?.select()
+    notice.value = 'The link is selected. Copy it to your clipboard.'
+  }
+}
+async function invite() {
+  if (!canInvite.value || busy.value || !who.value || !email.value.trim()) return
+  error.value = ''
+  notice.value = ''
+  busy.value = true
+  try {
+    showLink(await accessApi.invite(who.value.id, email.value.trim()))
+    await load(false)
+  } catch (err) {
+    error.value = accessError(err, 'Could not create an invitation link.')
+  } finally {
+    busy.value = false
+  }
+}
+function ask(action: Action, account: Account) {
+  shown.value = false
+  dismissLink()
+  notice.value = ''
+  error.value = ''
+  confirmation.value = { action, account }
+}
+async function applyAction() {
+  if (!confirmation.value || busy.value) return
+  const { action, account } = confirmation.value
+  const pending = account.pendingInvite?.id
+  busy.value = true
+  error.value = ''
+  try {
+    if (action === 'rotate' && pending != null) showLink(await accessApi.resend(pending))
+    if (action === 'cancel' && pending != null) await accessApi.cancel(pending)
+    if (action === 'reset') showLink(await accessApi.reset(account.id), true)
+    if (action === 'archive') await accessApi.archive(account.id)
+    if (action === 'revoke') await accessApi.revoke(account.id)
+    if (action === 'enable' || action === 'disable') await accessApi.setEnabled(account.id, action === 'enable')
+    notice.value = textFor[action].success ?? ''
+    confirmation.value = undefined
+    await load(false)
+  } catch (err) {
+    error.value = accessError(err, 'Could not update this account.')
+  } finally {
+    busy.value = false
+  }
+}
+function forPerson(account: Account) {
+  if (account.personId != null) emit('person', { id: account.personId, firstName: account.firstName, lastName: account.lastName, email: account.email })
+}
+</script>
+<template>
+  <section class="space-y-4" aria-label="User accounts">
+    <div v-if="canView" class="grid grid-cols-3 gap-2 sm:gap-3">
+      <div v-for="status in ['Active', 'Invited', 'Disabled']" :key="status" class="min-w-0 rounded-xl border border-slate-200 bg-white p-3 sm:p-4">
+        <p class="text-xs font-medium text-slate-600 sm:text-sm">{{ status }}</p>
+        <p class="mt-1 text-xl font-bold tabular-nums text-slate-900 sm:text-2xl">{{ count(status) }}</p>
+      </div>
+    </div>
+    <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+      <header class="flex flex-wrap items-start justify-between gap-3">
+        <div><h2 class="text-xl font-bold text-slate-950">User accounts</h2>
+          <p class="mt-1 text-sm text-slate-600">Invite a person from your directory or manage their login.</p></div>
+        <button v-if="canInvite" type="button" :disabled="busy" class="shrink-0 rounded-lg bg-indigo-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50" @click="start">Invite a person</button>
+      </header>
+
+      <form v-if="shown" class="mt-4 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4" @submit.prevent="invite">
+        <h3 class="font-semibold text-slate-900">Create an invitation</h3>
+        <AccessPersonPicker v-if="!who" :excluded="excluded" @select="choose" />
+        <div v-else class="space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
+            <span class="font-medium text-slate-900">{{ who.preferredName || who.firstName }} {{ who.lastName }}</span>
+            <button type="button" class="text-sm font-semibold text-indigo-700" :disabled="busy" @click="who = undefined">Choose someone else</button>
+          </div>
+          <label class="block text-sm font-semibold text-slate-800">Sign-in email<input v-model="email" type="email" required maxlength="254" class="app-field mt-1.5" :disabled="busy"></label>
+        </div>
+        <p class="text-sm text-slate-600">Flocki won’t send email. Copy the private link and send it directly to the person.</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="submit" :disabled="!who || !email || busy" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{{ busy ? 'Creating…' : 'Create invite link' }}</button>
+          <button type="button" :disabled="busy" class="app-link-btn" @click="shown = false; error = ''">Cancel</button>
+        </div>
+      </form>
+      <div v-if="confirmation && actionText" class="mt-4 space-y-2 rounded-xl border border-amber-200 bg-amber-50 p-4">
+        <h3 class="font-semibold text-slate-900">{{ actionText.title }}: {{ accountName(confirmation.account) }}</h3>
+        <p class="text-sm text-slate-700">{{ actionText.description }}</p>
+        <div class="flex flex-wrap gap-2">
+          <button type="button" :disabled="busy" class="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" @click="applyAction">{{ busy ? 'Working…' : actionText.title }}</button>
+          <button type="button" :disabled="busy" class="app-link-btn" @click="confirmation = undefined; error = ''">Cancel</button>
+        </div>
+      </div>
+      <p v-if="error" class="mt-3 text-sm text-red-700" role="alert">{{ error }}</p>
+      <div v-if="link" ref="linkPanel" class="mt-4 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+        <div class="flex flex-wrap items-start justify-between gap-2"><h3 class="font-semibold text-emerald-950">{{ linkLabel }} ready</h3><button type="button" class="text-sm font-semibold text-emerald-900 hover:underline" @click="dismissLink">Hide link</button></div>
+        <p class="text-sm text-emerald-900">Single-use and private.<template v-if="expiresAt"> Expires {{ expiresAt }}.</template> Copy it before leaving this screen.</p>
+        <div class="flex flex-wrap gap-2">
+          <input v-if="linkVisible" ref="linkInput" :value="link" :aria-label="linkLabel" readonly class="app-field min-w-0 flex-1 font-mono text-xs" @focus="linkInput?.select()">
+          <span v-else class="flex min-w-0 flex-1 items-center rounded-md border border-emerald-200 bg-white px-3 text-xs text-slate-600">Link hidden for privacy</span>
+          <button type="button" class="app-link-btn" @click="linkVisible = !linkVisible">{{ linkVisible ? 'Mask link' : 'Show link' }}</button>
+          <button type="button" class="rounded-lg bg-emerald-800 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-900" @click="copyLink">Copy link</button>
+        </div>
+      </div>
+      <p v-if="notice" class="mt-3 text-sm text-emerald-800" role="status">{{ notice }}</p>
+
+      <p v-if="loading" class="py-7 text-sm text-slate-600" role="status">Loading accounts…</p>
+      <div v-else-if="pageError" class="mt-4 rounded-lg border border-red-100 bg-red-50 p-3">
+        <p class="text-sm text-red-800" role="alert">{{ pageError }}</p>
+        <button type="button" class="app-link-btn mt-2" @click="load()">Try again</button>
+      </div>
+      <template v-else-if="canView">
+        <label class="mt-5 block text-sm font-semibold text-slate-800">Find an account<input v-model="filter" type="search" class="app-field mt-1.5" placeholder="Search by name, email or status"></label>
+        <ul v-if="visibleAccounts.length" class="mt-3 divide-y divide-slate-100">
+          <li v-for="account in visibleAccounts" :key="account.id" class="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div class="min-w-0">
+              <p class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900">
+                <span class="break-words">{{ accountName(account) }}</span>
+                <span class="rounded-full px-2 py-0.5 text-[11px] font-medium" :class="accountStatus(account) === 'Active' ? 'bg-emerald-50 text-emerald-800' : account.pendingInvite ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'">{{ accountStatus(account) }}</span>
+              </p>
+              <p class="mt-0.5 break-all text-sm text-slate-600">{{ account.email }}</p>
+            </div>
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-semibold">
+              <button v-if="account.personId != null && canSeeRoles" type="button" class="text-indigo-700 hover:underline" :aria-label="'Manage roles for ' + accountName(account)" :disabled="busy" @click="forPerson(account)">Manage roles</button>
+              <template v-if="account.pendingInvite && canInvite">
+                <button type="button" class="text-indigo-700 hover:underline" :disabled="busy" @click="ask('rotate', account)">Replace invite link</button>
+                <button type="button" class="text-red-700 hover:underline" :disabled="busy" @click="ask('cancel', account)">Cancel invite</button>
+              </template>
+              <template v-else-if="!account.pendingInvite">
+                <button v-if="account.enabled && canInvite" type="button" class="text-indigo-700 hover:underline" :disabled="busy" @click="ask('reset', account)">Reset link</button>
+                <button v-if="account.enabled && canRevoke" type="button" class="text-slate-700 hover:underline" :disabled="busy" @click="ask('revoke', account)">Revoke sessions</button>
+                <button v-if="canInvite && account.setupRequired === true && account.personId != null" type="button" class="text-indigo-700 hover:underline"
+                  :disabled="busy" @click="start(); choose({ id: account.personId, firstName: account.firstName, lastName: account.lastName, email: account.email })">Create new invite</button>
+                <button v-if="canArchive && account.enabled" type="button" class="text-red-700 hover:underline" :disabled="busy" @click="ask('archive', account)">Archive access</button>
+                <button v-if="canEdit && account.setupRequired !== true" type="button" :class="account.enabled ? 'text-red-700' : 'text-indigo-700'" class="hover:underline" :disabled="busy" @click="ask(account.enabled ? 'disable' : 'enable', account)">{{ account.enabled ? 'Disable' : 'Reactivate' }}</button>
+              </template>
+            </div>
+          </li>
+        </ul>
+        <p v-else class="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{{ filter.trim() ? 'No matching accounts.' : 'No user accounts yet.' }}</p>
+      </template>
+    </div>
+  </section>
+</template>

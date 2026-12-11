@@ -151,6 +151,11 @@ export interface PlanItem {
 }
 
 export interface Plan {
+  canEdit: boolean
+  canEditSongs: boolean
+  canFinalise: boolean
+  canDelete: boolean
+  editableSongGroupIds: number[]
   serviceTheme?: string | null
   worshipTeamGroupId?: number | null
   worshipTeamGroupName?: string | null

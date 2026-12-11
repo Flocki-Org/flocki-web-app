@@ -16,6 +16,11 @@ const router = createRouter({
       component: () => import('@/views/LoginView.vue'),
     },
     {
+      path: '/accept-invite',
+      name: 'accept-invite',
+      component: () => import('@/views/Access/AcceptInviteView.vue'),
+    },
+    {
       path: '/setup',
       name: 'setup',
       component: () => import('@/views/SetupChurchWizard.vue'),
@@ -27,6 +32,11 @@ const router = createRouter({
         auth: true,
       },
       children: [
+        {
+          path: 'settings/access',
+          name: 'users-and-access',
+          component: () => import('@/views/Access/UsersAndAccessView.vue'),
+        },
         {
           path: '',
           name: 'dashboard',
@@ -197,7 +207,7 @@ const router = createRouter({
     }
     if (to.name === 'songs' && from.name === 'songs') return false
     if (savedPosition) return savedPosition
-    if (to.hash) {
+    if (to.hash && to.name !== 'accept-invite') {
       return { el: to.hash }
     }
 
@@ -213,13 +223,13 @@ function checkIfChurchExists(
   next: NavigationGuardNext,
 ) {
   axios
-    .get('/church')
+    .get('/church/identity')
     .then(() => {
       next()
     })
     .catch((err) => {
-      console.log(err)
-      next({ name: 'setup' })
+      if (err.response?.status === 404) next({ name: 'setup' })
+      else next()
     })
 }
 
@@ -231,12 +241,12 @@ router.afterEach((to, _from, failure) => {
 
 router.beforeEach((to, from, next) => {
   // The church was resolved on entry; avoid blocking drill-down and Back on a network round trip.
-  if (isSongLibraryRoute(to.name) && isSongLibraryRoute(from.name)) {
+  if (to.name === 'login' || to.name === 'accept-invite' || (isSongLibraryRoute(to.name) && isSongLibraryRoute(from.name))) {
     next()
     return
   }
   axios
-    .get('/church')
+    .get('/church/identity')
     .then((response) => {
       document.title = 'Flocki - ' + response.data.name
       next()
