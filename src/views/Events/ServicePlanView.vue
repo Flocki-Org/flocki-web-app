@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { songTitle } from '@/utils/songTitle'
 import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
+import ServiceItemIcon from '@/components/events/ServiceItemIcon.vue'
 import ServicePlanPrint from './ServicePlanPrint.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
@@ -161,6 +162,8 @@ const canCreateFromTemplate = computed(() => !isTemplate.value && !items.value.l
 const openId = ref<number | null>(null)
 watch(openId, id => { if (id != null) void loadAssignmentGroups() })
 const draggedId = ref<number | null>(null)
+const dragTargetId = ref<number | null>(null)
+const draggedIndex = computed(() => items.value.findIndex(item => item.editorId === draggedId.value))
 const loading = ref(true)
 const loadFailed = ref(false)
 const lookupError = ref('')
@@ -499,9 +502,46 @@ const reorder = (index: number, target: number) => {
   items.value = next
 }
 
-const dropOn = (index: number) => {
-  const source = items.value.findIndex(item => item.editorId === draggedId.value)
+const clearDrag = () => {
   draggedId.value = null
+  dragTargetId.value = null
+}
+
+const startDrag = (event: DragEvent, editorId: number) => {
+  clearDrag()
+  if (saving.value) {
+    event.preventDefault()
+    return
+  }
+  draggedId.value = editorId
+  if (event.dataTransfer) {
+    event.dataTransfer.effectAllowed = 'move'
+    event.dataTransfer.setData('text/plain', String(editorId))
+  }
+}
+
+const dragOver = (event: DragEvent, index: number) => {
+  const source = draggedIndex.value
+  if (source < 0 || saving.value || source === index) {
+    dragTargetId.value = null
+    return
+  }
+  event.preventDefault()
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
+  dragTargetId.value = items.value[index].editorId
+}
+
+const dragLeave = (event: DragEvent, editorId: number) => {
+  const row = event.currentTarget
+  if (row instanceof HTMLElement && event.relatedTarget instanceof Node && row.contains(event.relatedTarget)) return
+  if (dragTargetId.value === editorId) dragTargetId.value = null
+}
+
+const dropOn = (event: DragEvent, index: number) => {
+  const source = draggedIndex.value
+  if (source < 0) return
+  event.preventDefault()
+  clearDrag()
   reorder(source, index)
 }
 
@@ -887,17 +927,27 @@ const printPlan = () => window.print()
       <p v-if="showSongValidation && incompleteSongs.length" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ missingSongsMessage }}</p>
       <p v-if="lookupError" role="alert" class="text-sm text-red-700">{{ lookupError }}</p>
       <div v-if="items.length" class="divide-y divide-slate-200 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <article v-for="(item, index) in items" :key="item.editorId" class="group" @dragover.prevent @drop.prevent="dropOn(index)">
-          <div class="flex min-h-16 items-stretch gap-1 border-l-4 border-transparent px-2 py-1 sm:gap-2 sm:px-4" :class="openId === item.editorId ? 'border-l-indigo-600 bg-indigo-50/60' : 'hover:bg-slate-50'">
-            <span class="hidden cursor-grab select-none items-center px-1 text-slate-400 sm:flex" draggable="true" aria-hidden="true" title="Drag to reorder" @dragstart="draggedId = item.editorId; $event.dataTransfer?.setData('text/plain', String(item.editorId))" @dragend="draggedId = null">⠿</span>
+        <article v-for="(item, index) in items" :key="item.editorId" class="group relative"
+          :data-drop-position="!saving && dragTargetId === item.editorId && draggedIndex >= 0 && draggedIndex !== index ? (draggedIndex > index ? 'before' : 'after') : undefined"
+          @dragover="dragOver($event, index)" @dragleave="dragLeave($event, item.editorId)" @drop="dropOn($event, index)">
+          <div class="flex min-h-16 items-stretch gap-1 border-l-4 border-transparent px-2 py-1 sm:gap-2 sm:px-4"
+            :class="[
+              !saving && dragTargetId === item.editorId ? 'bg-indigo-50' : openId === item.editorId ? 'border-l-indigo-600 bg-indigo-50/60' : 'hover:bg-slate-50',
+              draggedId === item.editorId ? 'opacity-60' : '',
+            ]">
+            <span class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
+              aria-hidden="true" title="Drag to reorder" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
             <button type="button" class="grid min-w-0 flex-1 grid-cols-[3.7rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="openId = openId === item.editorId ? null : item.editorId">
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
-              <span class="min-w-0 py-1">
-                <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
-                <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
-                <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
-                <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
-                <span v-if="assignmentName(item)" class="block truncate text-xs text-slate-500 sm:hidden">{{ assignmentName(item) }}</span>
+              <span class="flex min-w-0 items-start gap-1.5 py-1 sm:gap-2">
+                <ServiceItemIcon :type="item.itemType" class="mt-0.5 size-4 shrink-0 text-slate-500" />
+                <span class="min-w-0">
+                  <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
+                  <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
+                  <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
+                  <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
+                  <span v-if="assignmentName(item)" class="block truncate text-xs text-slate-500 sm:hidden">{{ assignmentName(item) }}</span>
+                </span>
               </span>
               <span class="hidden truncate text-sm text-slate-600 sm:block">{{ assignmentName(item) || '—' }}</span>
               <span class="text-right text-xs tabular-nums text-slate-500">{{ item.durationMinutes || 0 }} min</span>
@@ -1006,3 +1056,24 @@ const printPlan = () => window.print()
     :service-theme="serviceTheme" :status="status" :unsaved="hasUnsavedPlan" :items="items.map(item => ({ ...item, assignedGroupName: effectiveGroupName(item) }))"
     :starts="items.map((_, index) => plannedStart(index))" />
 </template>
+
+<style scoped>
+[data-drop-position]::after {
+  position: absolute;
+  z-index: 1;
+  inset-inline: 0.5rem;
+  height: 3px;
+  border-radius: 9999px;
+  background-color: var(--color-indigo-500, #6366f1);
+  pointer-events: none;
+  content: '';
+}
+
+[data-drop-position='before']::after {
+  top: 0;
+}
+
+[data-drop-position='after']::after {
+  bottom: 0;
+}
+</style>
