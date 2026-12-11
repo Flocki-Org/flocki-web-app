@@ -45,7 +45,7 @@ function selectPerson(value: PersonChoice) {
       <div class="flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/40 px-4 py-4 sm:px-6">
         <div class="min-w-0">
           <p class="font-semibold text-slate-900">Give people the access they need</p>
-          <p class="mt-1 text-sm text-slate-700">Invite people to sign in, then use roles to control what they can see and do.</p>
+          <p class="mt-1 text-sm text-slate-700">Invite new accounts to sign in, then use roles to control what they can see and do.</p>
         </div>
       </div>
       <nav v-if="available.length" aria-label="User management sections" class="flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1.5">
