@@ -1,13 +1,27 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { PlanItem } from '@/api/events'
-import { planItemLabel } from '@/utils/events'
+import { formatTime, planItemLabel } from '@/utils/events'
 import ServiceItemIcon from './ServiceItemIcon.vue'
 
 const props = defineProps<{ title: string; dateLabel: string; items: PlanItem[]; starts: string[] }>()
 const dialog = ref<HTMLDialogElement | null>(null)
 const activeHeading = ref<HTMLElement | null>(null)
 const activeIndex = ref(0)
+const currentTime = ref('')
+let clockTimer: number | undefined
+
+function readClock() {
+  const now = new Date()
+  currentTime.value = formatTime(`${now.getHours()}:${now.getMinutes()}`)
+}
+
+function stopClock() {
+  window.clearInterval(clockTimer)
+  clockTimer = undefined
+}
+
+onBeforeUnmount(stopClock)
 const active = computed(() => props.items[activeIndex.value])
 const following = computed(() => props.items[activeIndex.value + 1])
 watch(() => props.items.length, length => {
@@ -19,8 +33,12 @@ function titleFor(item: PlanItem) {
 }
 
 function show() {
+  if (!dialog.value || dialog.value.open) return
   activeIndex.value = 0
-  dialog.value?.showModal()
+  readClock()
+  dialog.value.showModal()
+  stopClock()
+  clockTimer = window.setInterval(readClock, 1000)
   void nextTick(() => activeHeading.value?.focus())
 }
 
@@ -34,7 +52,7 @@ defineExpose({ show })
 </script>
 
 <template>
-  <dialog ref="dialog" aria-labelledby="sunday-view-title"
+  <dialog ref="dialog" aria-labelledby="sunday-view-title" @close="stopClock"
     class="sunday-view m-auto w-full max-w-none overflow-y-auto bg-slate-50 text-slate-900 backdrop:bg-slate-950/65 sm:w-[min(92vw,48rem)] sm:rounded-2xl sm:shadow-2xl">
     <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
       <div class="min-w-0">
@@ -47,7 +65,7 @@ defineExpose({ show })
     <div v-if="active" class="space-y-4 p-5 sm:p-7">
       <section class="rounded-2xl border border-indigo-200 border-l-4 border-l-indigo-600 bg-white p-5 shadow-sm sm:p-6" aria-label="Current service item">
         <p class="text-xs font-bold uppercase tracking-widest text-indigo-700">
-          Now · {{ activeIndex + 1 }} of {{ items.length }}<template v-if="starts[activeIndex]"> · {{ starts[activeIndex] }}</template>
+          Item {{ activeIndex + 1 }} of {{ items.length }}
         </p>
         <div class="mt-2 flex items-start gap-2.5">
           <ServiceItemIcon :type="active.itemType" class="mt-1 size-6 shrink-0 text-indigo-600" />
@@ -56,6 +74,16 @@ defineExpose({ show })
         <p class="mt-2 text-base text-slate-600">
           {{ [planItemLabel(active.itemType), active.scriptureReference, active.itemType === 'song' && (active.songKey || active.songDefaultKey) ? 'Key ' + (active.songKey || active.songDefaultKey) : null, active.assignedGroupName, active.personDisplayName || active.personName].filter(Boolean).join(' · ') }}
         </p>
+        <dl class="mt-4 grid grid-cols-2 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-slate-50">
+          <div class="px-3 py-2.5 sm:px-4">
+            <dt class="text-xs font-semibold text-slate-600">Planned time</dt>
+            <dd class="mt-0.5 text-xl font-bold tabular-nums">{{ starts[activeIndex] || 'Not set' }}</dd>
+          </div>
+          <div class="px-3 py-2.5 sm:px-4">
+            <dt class="text-xs font-semibold text-indigo-700">Current time</dt>
+            <dd class="mt-0.5 text-xl font-bold tabular-nums text-indigo-900">{{ currentTime }}</dd>
+          </div>
+        </dl>
         <div v-if="active.leaderCue?.trim()" class="mt-4 rounded-lg bg-indigo-50 px-4 py-3">
           <p class="text-xs font-bold uppercase tracking-wide text-indigo-800">Leader cue</p>
           <p class="mt-1 whitespace-pre-wrap break-words text-base text-indigo-950">{{ active.leaderCue }}</p>
