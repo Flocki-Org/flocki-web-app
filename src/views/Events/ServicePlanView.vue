@@ -4,6 +4,7 @@ import { hasAnyScope, hasPermission } from '@/accessSession'
 import { songTitle } from '@/utils/songTitle'
 import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
 import PlannerSongReasons from '@/components/worship/PlannerSongReasons.vue'
+import ServiceSuggestionReasons, { type ServiceSongMatch } from '@/components/worship/ServiceSuggestionReasons.vue'
 import ServiceHandover from '@/components/events/ServiceHandover.vue'
 import ServicePlanReadiness from '@/components/events/ServicePlanReadiness.vue'
 import ServiceItemResponse from '@/components/events/ServiceItemResponse.vue'
@@ -211,6 +212,7 @@ const hasFocus = computed(() => Object.values(serviceFocus.value).some(Boolean))
 type SongOption = {
   id: number; name: string; secondaryName?: string | null; code?: string | null; songKey?: string | null
   themes?: string[]; tags?: string[]; scriptureReferences?: string[]
+  serviceMatches?: ServiceSongMatch[]
   matchedThemes?: string[]; matchedTags?: string[]; matchedScripture?: string[]; titleMatch?: boolean; lyricMatch?: boolean
 }
 type SongUsage = { songId: number; lastUsed: string | null; timesUsedLast3Months: number }
@@ -237,6 +239,10 @@ const searchLoading = ref(false)
 let priorPickerFocus: HTMLElement | null = null
 
 function suggestionReasons(song: SongOption) {
+  if (song.serviceMatches?.length) {
+    const matches = [...new Set(song.serviceMatches.map(match => match.label))].slice(0, 3)
+    return (song.serviceMatches.every(match => match.kind === 'lyrics') ? 'Lyric match: ' : 'Matches ') + matches.join(' · ')
+  }
   const labels = [...(song.matchedScripture ?? []), ...(song.matchedThemes ?? []), ...(song.matchedTags ?? [])]
   const matches = [...new Set(labels)]
   if (matches.length) return 'Matches ' + matches.join(' · ')
@@ -878,10 +884,12 @@ const printPlan = () => window.print()
             :aria-label="'Use song: ' + song.name" @click="selectPickerSong(song)">Use song</button>
         </div>
         <p v-if="suggestionReasons(song)" class="mt-1 text-xs text-indigo-800">{{ suggestionReasons(song) }}</p>
-        <ServiceSongLabels :themes="song.themes" :tags="song.tags" :scripture="song.scriptureReferences"
-          :matched-themes="song.matchedThemes" :matched-tags="song.matchedTags" :matched-scripture="song.matchedScripture" />
-        <PlannerSongReasons v-if="song.themes?.length || song.tags?.length || song.scriptureReferences?.length"
-          :key="song.id" :song-id="song.id" />
+        <ServiceSuggestionReasons v-if="pickerTab === 'suggested'" :matches="song.serviceMatches" />
+        <template v-else>
+          <ServiceSongLabels :themes="song.themes" :tags="song.tags" :scripture="song.scriptureReferences" />
+          <PlannerSongReasons v-if="song.themes?.length || song.tags?.length || song.scriptureReferences?.length"
+            :key="song.id" :song-id="song.id" />
+        </template>
       </li>
     </ul>
     <button v-if="pickerEditorId === null" type="button" class="mt-4 text-sm font-semibold text-indigo-700" @click="addBlankSong">Add a blank song slot instead</button>
@@ -985,7 +993,9 @@ const printPlan = () => window.print()
           <ul v-else class="mt-2 divide-y divide-slate-100">
             <li v-for="song in suggestedSongs.slice(0, 3)" :key="song.id" class="flex items-center justify-between gap-3 py-2">
               <div class="min-w-0"><p class="break-words font-semibold text-slate-900">{{ songTitle(song) }}</p>
-                <p class="break-words text-xs text-indigo-700">{{ suggestionReasons(song) }}</p></div>
+                <p class="break-words text-xs text-indigo-700">{{ suggestionReasons(song) }}</p>
+                <ServiceSuggestionReasons :matches="song.serviceMatches" />
+              </div>
               <button type="button" class="app-link-btn shrink-0" :aria-label="'View ' + song.name" @click="openSongPicker(null, song.id)">View</button>
             </li>
           </ul>
