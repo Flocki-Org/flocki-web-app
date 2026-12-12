@@ -2,15 +2,31 @@ export interface SongClassification {
   themes: string[]
   tags: string[]
   scriptureReferences: string[]
+  labelReasons?: SongLabelReason[]
 }
 
 export const classificationFields = [
-  { key: 'themes', label: 'Themes', example: 'e.g. Substitutionary Atonement' },
-  { key: 'tags', label: 'Tags', example: 'e.g. Easter' },
-  { key: 'scriptureReferences', label: 'Scripture', example: 'e.g. John 10:27-29' },
+  { key: 'themes', kind: 'themes', label: 'Themes', example: 'e.g. Substitutionary Atonement' },
+  { key: 'tags', kind: 'tags', label: 'Planning tags', example: 'e.g. Easter' },
+  { key: 'scriptureReferences', kind: 'scripture_references', label: 'Scripture', example: 'e.g. John 10:27-29' },
 ] as const
 
 export function classificationPreview(song: Partial<SongClassification>) {
   return [...new Set(classificationFields.flatMap(({ key }) => song[key] ?? []))]
 }
 
+export type SongLabelKind = 'themes' | 'tags' | 'scripture_references'
+export type ScriptureConnection = 'direct_quote' | 'clear_allusion'
+export interface SongLabelReason {
+  kind: SongLabelKind
+  label: string
+  reason: string
+  connection?: ScriptureConnection | null
+  needsReview: boolean
+}
+
+export function labelIdentity(kind: SongLabelKind, label: string) {
+  const value = label.trim().replace(/\s+/g, ' ').toLowerCase()
+  return kind + '|' + (kind === 'scripture_references'
+    ? value.replace(/[–—]/g, '-').replace(/\s*([-:])\s*/g, '$1') : value)
+}

@@ -3,6 +3,7 @@ import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import { hasAnyScope, hasPermission } from '@/accessSession'
 import { songTitle } from '@/utils/songTitle'
 import ServiceSongLabels from '@/components/worship/ServiceSongLabels.vue'
+import PlannerSongReasons from '@/components/worship/PlannerSongReasons.vue'
 import ServiceHandover from '@/components/events/ServiceHandover.vue'
 import ServicePlanReadiness from '@/components/events/ServicePlanReadiness.vue'
 import ServiceItemResponse from '@/components/events/ServiceItemResponse.vue'
@@ -879,6 +880,8 @@ const printPlan = () => window.print()
         <p v-if="suggestionReasons(song)" class="mt-1 text-xs text-indigo-800">{{ suggestionReasons(song) }}</p>
         <ServiceSongLabels :themes="song.themes" :tags="song.tags" :scripture="song.scriptureReferences"
           :matched-themes="song.matchedThemes" :matched-tags="song.matchedTags" :matched-scripture="song.matchedScripture" />
+        <PlannerSongReasons v-if="song.themes?.length || song.tags?.length || song.scriptureReferences?.length"
+          :key="song.id" :song-id="song.id" />
       </li>
     </ul>
     <button v-if="pickerEditorId === null" type="button" class="mt-4 text-sm font-semibold text-indigo-700" @click="addBlankSong">Add a blank song slot instead</button>
@@ -1096,6 +1099,7 @@ const printPlan = () => window.print()
           </p>
           <button v-else type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800"
             @click="openSongPicker(item.editorId)">Choose a song</button>
+          <PlannerSongReasons v-if="item.songId" :key="item.songId" :song-id="item.songId" />
           <div v-if="!item.songId">
             <label :for="'song-title-' + item.editorId" class="block text-sm text-slate-700">Or enter a song title</label>
             <input :id="'song-title-' + item.editorId" v-model="item.title" class="app-field mt-1" placeholder="e.g. Opening hymn"
