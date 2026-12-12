@@ -5,7 +5,7 @@ import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
 import SongLabelInput from './SongLabelInput.vue'
 import SongLabelReport from './SongLabelReport.vue'
-import { classificationFields, labelIdentity, type SongClassification, type SongLabelKind, type SongLabelReason } from '@/views/Worship/songClassification'
+import { classificationFields, labelIdentity, songLabelRoute, type SongClassification, type SongLabelKind, type SongLabelReason } from '@/views/Worship/songClassification'
 import type { LibrarySong } from '@/views/Worship/songLibraryCache'
 
 const props = defineProps<{ songId: number; songName?: string | null; classification: Partial<SongClassification>; editable?: boolean }>()
@@ -90,7 +90,7 @@ async function save() {
               {{ entry }} <span aria-hidden="true">ⓘ</span>
             </button>
             <router-link v-else class="max-w-full break-words rounded-full bg-gray-100 px-2.5 py-1 text-sm text-gray-800 no-underline hover:bg-gray-200"
-              :to="{ name: 'songs', query: { q: entry } }">{{ entry }}</router-link>
+              :to="songLabelRoute(kind, entry)">{{ entry }}</router-link>
             <div v-if="expanded === labelIdentity(kind, entry) && viewReasons.has(labelIdentity(kind, entry))"
               class="w-full break-words rounded-md bg-slate-50 p-2.5 text-sm text-slate-700">
               <p v-if="viewReasons.get(labelIdentity(kind, entry))?.connection" class="mb-1 text-xs font-semibold text-indigo-800">
@@ -98,7 +98,7 @@ async function save() {
               </p>
               <p>{{ viewReasons.get(labelIdentity(kind, entry))?.reason || 'No reason added yet.' }}</p>
               <p v-if="viewReasons.get(labelIdentity(kind, entry))?.needsReview" class="text-xs font-semibold text-amber-800">Needs review</p>
-              <router-link class="mt-1 inline-block text-xs text-indigo-700 underline" :to="{ name: 'songs', query: { q: entry } }">Find songs with this label</router-link>
+              <router-link class="mt-1 inline-block text-xs text-indigo-700 underline" :to="songLabelRoute(kind, entry)">Find songs with this label</router-link>
             </div>
           </template>
           <span v-if="!classification[key]?.length" class="text-sm text-gray-400">None</span>

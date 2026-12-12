@@ -11,10 +11,19 @@ import Toaster from '@/components/Widgets/Toaster.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import SongSheetsPanel from '@/components/worship/SongSheetsPanel.vue'
 import SongClassificationPanel from '@/components/worship/SongClassificationPanel.vue'
+import { parseSongLabel, songLabelRoute } from './songClassification'
 import { updateCachedSong, type LibrarySong } from './songLibraryCache'
 
 const axios = inject<AxiosInstance>('axios')!
 const route = useRoute()
+const backRoute = computed(() => {
+  const label = parseSongLabel(route.query.kind, route.query.label)
+  const page = Number(route.query.page)
+  if (route.query.fromLabel === '1' && label) {
+    return songLabelRoute(label.kind, label.label, Number.isSafeInteger(page) && page > 1 ? page : 1)
+  }
+  return { name: 'songs', query: route.query }
+})
 const song = ref<Record<string, any> | null>(null)
 const usage = ref<SongUsageDetail | null>(null)
 const error = ref('')
@@ -113,11 +122,11 @@ const saveSong = async () => {
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <LoadingIndicator v-if="loading" label="Loading song…" />
   <div v-else-if="!song" class="app-page app-empty-state">
-    <p>Couldn't load this song.</p><router-link :to="{ name: 'songs', query: route.query }">Back to songs</router-link>
+    <p>Couldn't load this song.</p><router-link :to="backRoute">Back to songs</router-link>
   </div>
   <div v-else class="app-page">
     <div class="app-page-header">
-      <router-link class="inline-flex text-gray-600 no-underline" :to="{ name: 'songs', query: route.query }" aria-label="Back to songs">
+      <router-link class="inline-flex text-gray-600 no-underline" :to="backRoute" aria-label="Back to songs">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>
       </router-link>
       <div class="grow">

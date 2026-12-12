@@ -189,6 +189,11 @@ const router = createRouter({
           component: () => import('@/views/Worship/SongBookletBuilderView.vue'),
         },
         {
+          path: 'worship/labels',
+          name: 'song-label-results',
+          component: () => import('@/views/Worship/SongLabelResultsView.vue'),
+        },
+        {
           path: 'worship/:id',
           name: 'song',
           component: () => import('@/views/Worship/SongView.vue'),
@@ -238,7 +243,7 @@ function checkIfChurchExists(
     })
 }
 
-const isSongLibraryRoute = (name: unknown) => name === 'songs' || name === 'song'
+const isSongLibraryRoute = (name: unknown) => name === 'songs' || name === 'song' || name === 'song-label-results'
 
 router.afterEach((to, _from, failure) => {
   if (!failure && !isSongLibraryRoute(to.name)) clearLibrarySnapshot()

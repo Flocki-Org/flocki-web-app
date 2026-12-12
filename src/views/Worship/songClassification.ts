@@ -30,3 +30,22 @@ export function labelIdentity(kind: SongLabelKind, label: string) {
   return kind + '|' + (kind === 'scripture_references'
     ? value.replace(/[–—]/g, '-').replace(/\s*([-:])\s*/g, '$1') : value)
 }
+
+export const songLabelCategories: Record<SongLabelKind, string> = {
+  themes: 'Theme',
+  tags: 'Planning tag',
+  scripture_references: 'Scripture',
+}
+
+export function parseSongLabel(kind: unknown, label: unknown): { kind: SongLabelKind; label: string } | null {
+  if (kind !== 'themes' && kind !== 'tags' && kind !== 'scripture_references') return null
+  if (typeof label !== 'string' || !label.trim() || label.trim().length > 100) return null
+  return { kind, label: label.trim() }
+}
+
+export function songLabelRoute(kind: SongLabelKind, label: string, page = 1) {
+  return {
+    name: 'song-label-results',
+    query: { kind, label, page: page > 1 ? String(page) : undefined },
+  }
+}
