@@ -94,6 +94,20 @@ function sortBy(key: SortKey) {
   return showPage(1, queryText.value, key, key === sortKey.value && direction.value === 'asc' ? 'desc' : 'asc')
 }
 
+const mobileSortValue = computed(() => sortKey.value === 'relevance' ? 'relevance:asc' : `${sortKey.value}:${direction.value}`)
+const dateSortLabels: Partial<Record<SortKey, readonly [string, string]>> = {
+  last_used: ['Oldest first', 'Most recent first'],
+  next_scheduled: ['Soonest first', 'Latest first'],
+  services_last_3_months: ['Fewest first', 'Most first'],
+}
+
+function changeMobileSort(event: Event) {
+  const [key, dir] = (event.target as HTMLSelectElement).value.split(':')
+  if (key === 'relevance' && queryText.value) return showPage(1, queryText.value, 'relevance', 'asc')
+  const column = visibleColumns.value.find(item => item.key === key)
+  if (column && (dir === 'asc' || dir === 'desc')) return showPage(1, queryText.value, column.key, dir)
+}
+
 function songRoute(id: number) {
   return { name: 'song', params: { id }, query: listQuery(requestedPage.value) }
 }
@@ -221,7 +235,7 @@ const createSong = async () => {
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <div class="app-page">
     <div class="app-page-header">
-      <h1 class="grow">Song library</h1>
+      <h1 class="w-full grow sm:w-auto">Song library</h1>
       <router-link v-if="hasPermission('groups.view')" class="app-link-btn" :to="{ name: 'worship-group' }">Worship Group</router-link>
       <router-link v-if="hasPermission('song_usage.export')" class="app-link-btn" :to="{ name: 'ccli-report' }">CCLI report</router-link>
       <router-link v-if="hasPermission('song_sheets.view')" class="app-link-btn" :to="{ name: 'song-booklet-builder' }">Build song booklet</router-link>
@@ -231,7 +245,7 @@ const createSong = async () => {
       <div class="space-y-2">
         <form class="flex gap-2" @submit.prevent="showPage(1, search.trim())">
           <input v-model="search" class="app-field min-w-0 max-w-md" aria-label="Search songs"
-            placeholder="Search by song name, code, lyrics, tags or Scripture" />
+            placeholder="Search songs, lyrics or tags" />
           <Button type="submit">Search</Button>
         </form>
         <p class="text-sm text-slate-600">
@@ -258,8 +272,47 @@ const createSong = async () => {
       </div>
       <span v-if="refreshing" class="sr-only" role="status">Updating songs…</span>
       <div v-if="!loading && !loadError && songs.length === 0" class="app-empty-state"><p>No songs match.</p></div>
-      <div v-else-if="!loading && !loadError" class="app-panel">
-        <div class="overflow-x-auto">
+      <div v-else-if="!loading && !loadError" class="app-panel song-results">
+        <div class="song-results-compact">
+          <div class="flex items-center gap-3 border-b border-slate-100 bg-slate-50/70 px-3 py-2.5 sm:px-4">
+            <label for="song-list-sort" class="shrink-0 text-sm font-medium text-slate-700">Sort by</label>
+            <select id="song-list-sort" class="app-field min-w-0 flex-1 sm:max-w-xs"
+              :value="mobileSortValue" @change="changeMobileSort">
+              <option v-if="queryText" value="relevance:asc">Best match</option>
+              <optgroup v-for="column in visibleColumns" :key="column.key" :label="column.label">
+                <option :value="`${column.key}:asc`">{{ column.label }} · {{ dateSortLabels[column.key]?.[0] ?? 'Ascending' }}</option>
+                <option :value="`${column.key}:desc`">{{ column.label }} · {{ dateSortLabels[column.key]?.[1] ?? 'Descending' }}</option>
+              </optgroup>
+            </select>
+          </div>
+          <ul role="list" class="divide-y divide-slate-100">
+            <li v-for="song in songs" :key="song.id">
+              <router-link :to="songRoute(song.id)" @click="saveLibraryScroll"
+                class="flex items-center gap-2 px-3 py-3.5 no-underline hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-600 sm:px-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                    <span v-if="song.code" class="rounded-md bg-slate-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-slate-700">{{ song.code }}</span>
+                    <span class="min-w-0 break-words font-semibold leading-snug text-slate-900">{{ songTitle(song) }}</span>
+                  </div>
+                  <dl v-if="canViewUsage" class="mt-2 grid grid-cols-2 gap-2 text-xs sm:max-w-sm">
+                    <div>
+                      <dt class="text-slate-500">Last planned</dt>
+                      <dd class="mt-0.5 font-medium text-slate-800">{{ lastPlanned(song.id) }}</dd>
+                    </div>
+                    <div>
+                      <dt class="text-slate-500">Next scheduled</dt>
+                      <dd class="mt-0.5 font-medium text-slate-800">{{ nextScheduled(song.id) }}</dd>
+                    </div>
+                  </dl>
+                </div>
+                <svg class="size-4 shrink-0 text-slate-400" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                  <path d="m8 5 5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </router-link>
+            </li>
+          </ul>
+        </div>
+        <div class="song-results-table overflow-x-auto">
           <table class="app-data-table">
             <thead>
               <tr>
@@ -311,3 +364,24 @@ const createSong = async () => {
     </template>
   </Dialog>
 </template>
+
+
+<style scoped>
+.song-results {
+  container: song-library-results / inline-size;
+}
+
+.song-results-table {
+  display: none;
+}
+
+@container song-library-results (min-width: 53rem) {
+  .song-results-table {
+    display: block;
+  }
+
+  .song-results-compact {
+    display: none;
+  }
+}
+</style>
