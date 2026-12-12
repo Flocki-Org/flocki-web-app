@@ -249,7 +249,7 @@ function suggestionReasons(song: SongOption) {
   return song.titleMatch ? 'Matches service focus keywords' : song.lyricMatch ? 'Lyric match for the service focus' : ''
 }
 
-watch([serviceFocus, isTemplate, loading, plannedSongKey, canAddSongs], ([focus, templateMode, isLoading, mayPick], _, onCleanup) => {
+watch([serviceFocus, isTemplate, loading, plannedSongKey, canAddSongs], ([focus, templateMode, isLoading, , mayPick], _, onCleanup) => {
   songMatches.value = []
   suggestionsError.value = false
   if (templateMode || isLoading || !hasFocus.value || !mayPick) {
