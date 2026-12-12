@@ -149,7 +149,7 @@ const saveSong = async () => {
           <div v-if="song.authors?.length"><dt class="text-gray-500">Authors</dt><dd>{{ song.authors.map((author) => author.name).join(', ') }}</dd></div>
         </dl>
       </div>
-      <SongClassificationPanel :key="song.id" :song-id="song.id" :classification="song" :editable="canEditSong" @saved="saveClassification" />
+      <SongClassificationPanel :key="song.id" :song-id="song.id" :song-name="song.name" :classification="song" :editable="canEditSong" @saved="saveClassification" />
       <div v-if="canViewUsage && usage" class="app-panel lg:col-span-3">
         <h2 class="app-panel-pad py-4">Where it has been planned</h2>
         <p v-if="usage.history.length === 0" class="px-5 pb-5 text-sm text-gray-500">This song is not on a saved plan yet.</p>
