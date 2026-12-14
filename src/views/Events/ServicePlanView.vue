@@ -1076,12 +1076,12 @@ const printPlan = () => window.print()
             ]">
             <span v-if="fullEditor" class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
               aria-hidden="true" title="Drag to reorder" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
-            <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.7rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="canEditRow(item) && (openId = openId === item.editorId ? null : item.editorId)">
+            <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.3rem_minmax(0,1fr)_2.2rem] items-center gap-1.5 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="canEditRow(item) && (openId = openId === item.editorId ? null : item.editorId)">
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
               <span class="flex min-w-0 items-start gap-1.5 py-1 sm:gap-2">
                 <ServiceItemIcon :type="item.itemType" class="mt-0.5 size-4 shrink-0 text-slate-500" />
                 <span class="min-w-0">
-                  <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
+                  <span class="line-clamp-2 break-words text-sm font-semibold text-slate-900 sm:block sm:truncate">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
                   <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
                   <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                   <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
@@ -1093,38 +1093,31 @@ const printPlan = () => window.print()
               <span class="hidden truncate text-sm text-slate-600 sm:block">{{ assignmentName(item) || '—' }}</span>
               <span class="text-right text-xs tabular-nums text-slate-500">{{ item.durationMinutes || 0 }} min</span>
             </button>
-            <Menu v-if="fullEditor" as="div" class="relative flex shrink-0 items-center">
-              <MenuButton type="button" class="app-toolbar-btn shrink-0 disabled:opacity-40"
-                :aria-label="'Actions for item ' + (index + 1)" title="Item actions"
-                :disabled="saving || draggedId !== null">
-                <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">
-                  <circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" />
-                </svg>
-              </MenuButton>
-              <MenuItems class="absolute right-0 top-full z-20 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg focus:outline-none">
-                <MenuItem as="template" v-slot="{ active, close }">
-                  <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
-                    :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
-                    @click="openRowInsert(index, 'above', close)">Add item above</button>
-                </MenuItem>
-                <MenuItem as="template" v-slot="{ active, close }">
-                  <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
-                    :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
-                    @click="openRowInsert(index, 'below', close)">Add item below</button>
-                </MenuItem>
-                <div role="separator" class="my-1 border-t border-slate-100" />
-                <MenuItem as="template" :disabled="index === 0" v-slot="{ active, disabled }">
-                  <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm"
-                    :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-700'"
-                    :disabled="disabled" @click="move(index, -1)">Move up</button>
-                </MenuItem>
-                <MenuItem as="template" :disabled="index === items.length - 1" v-slot="{ active, disabled }">
-                  <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm"
-                    :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-700'"
-                    :disabled="disabled" @click="move(index, 1)">Move down</button>
-                </MenuItem>
-              </MenuItems>
-            </Menu>
+            <div v-if="fullEditor" class="flex shrink-0 items-center gap-0.5 pl-1">
+              <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
+              <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="index === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
+              <Menu as="div" class="relative flex shrink-0 items-center">
+                <MenuButton type="button" class="app-toolbar-btn shrink-0 disabled:opacity-40"
+                  :aria-label="'Actions for item ' + (index + 1)" title="Item actions"
+                  :disabled="saving || draggedId !== null">
+                  <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">
+                    <circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" />
+                  </svg>
+                </MenuButton>
+                <MenuItems class="absolute right-0 top-full z-20 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg focus:outline-none">
+                  <MenuItem as="template" v-slot="{ active, close }">
+                    <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
+                      :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
+                      @click="openRowInsert(index, 'above', close)">Add item above</button>
+                  </MenuItem>
+                  <MenuItem as="template" v-slot="{ active, close }">
+                    <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
+                      :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
+                      @click="openRowInsert(index, 'below', close)">Add item below</button>
+                  </MenuItem>
+                </MenuItems>
+              </Menu>
+            </div>
           </div>
           <div v-show="openId === item.editorId && canEditRow(item)" :id="'plan-fields-' + item.editorId" class="space-y-3 border-t border-indigo-100 bg-indigo-50/40 px-4 py-4 sm:px-8">
         <div v-if="item.itemType === 'song'" class="space-y-2">
