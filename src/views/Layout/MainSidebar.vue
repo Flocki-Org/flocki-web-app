@@ -41,13 +41,18 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
             d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
           )
 
-    ul.flex.flex-col.mt-4.pb-8
+    .px-5.py-6.text-sm.text-slate-500(v-if="!menuReady" role="status") Loading navigation…
+    .px-5.pt-4.text-xs.text-slate-600(v-if="pinsError" role="status")
+      span Pinned ministries could not load.
+      button.ml-1.font-semibold.text-sky-700(type="button" @click="refreshPins()") Retry
+    ul.flex.flex-col.mt-4.pb-8(v-if="menuReady")
       li(v-for="item in visibleMenu" :key="item.key || item.name")
         component(
           :is="item.to ? 'router-link' : 'button'"
           :class="menuItemClass"
           :to="item.to ? item.to : ''"
           :exact-active-class="item.subMenu ? '' : '!text-sky-700 bg-sky-50'"
+          :aria-expanded="item.subMenu ? isSubmenuOpen(item) : undefined"
           @click="onPrimaryItemClick(item)"
         )
           svg.h-6.w-6(
@@ -60,7 +65,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
           span.ml-2.flex-1.text-left {{ item.name }}
           svg.h-6.w-6(
             v-if="item.subMenu"
-            :class="checkIfSubmenuShouldDisplay(item, $route) ? 'rotate-180' : ''"
+            :class="isSubmenuOpen(item) ? 'rotate-180' : ''"
             viewBox="0 0 24 24"
           )
             path(
@@ -68,7 +73,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
               d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"
             )
 
-        ul(v-if="item.subMenu && checkIfSubmenuShouldDisplay(item, $route)")
+        ul(v-if="item.subMenu && isSubmenuOpen(item)")
           li(v-for="subItem in item.subMenu" :key="subItem.key || subItem.name")
             router-link.flex.items-center.text-gray-600.no-underline.py-2(
               class="px-5 sm:px-6 text-sm hover:bg-gray-50 hover:text-gray-900"
@@ -80,9 +85,9 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
 </template>
 
 <script setup>
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 import { axios } from '@/axios'
-import { accessIdentity, canOpenRoute } from '@/accessSession'
+import { accessIdentity, canOpenRoute, hasPermission } from '@/accessSession'
 import { useRoute } from 'vue-router'
 import { getFullImageUrl } from '@/imageUtils'
 import { useSidebar } from '@/composables/useSidebar'
@@ -90,7 +95,7 @@ import flockiLogo from '@/assets/flocki_logo.jpg'
 
 const route = useRoute()
 const { isOpen, close } = useSidebar()
-const currentSubmenu = ref('')
+const openSubmenus = ref(new Map())
 const logoSrc = ref(getFullImageUrl('/church/logo'))
 const useFallbackLogo = () => {
   logoSrc.value = flockiLogo
@@ -163,13 +168,6 @@ const menu = [
     ]
   },
   {
-    name: "Sermons",
-    to: {
-      name: 'sermons'
-    },
-    svgIcon: "M6.1,10L4,18V8H21A2,2 0 0,0 19,6H12L10,4H4A2,2 0 0,0 2,6V18A2,2 0 0,0 4,20H19C19.9,20 20.7,19.4 20.9,18.5L23.2,10H6.1M19,18H6L7.6,12H20.6L19,18Z"
-  },
-  {
     name: "Ministries",
     to: {
       name: 'ministries'
@@ -217,6 +215,7 @@ const menu = [
     svgIcon: "M4,3H20V5H4V3M4,8H20V10H4V8M4,13H20V15H4V13M4,18H15V20H4V18Z",
     subMenu: [
       { name: "All Services", to: { name: 'services' }, openForPath: '/services' },
+      { name: "Sermons", to: { name: 'sermons' }, openForPath: '/sermons' },
       { name: "All Service Templates", to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
       { name: "Service Leaders", to: { name: 'service-leaders' } },
       { name: "Bible Reading", to: { name: 'bible-reading' }, openForPath: '/services/bible-reading' },
@@ -245,19 +244,30 @@ const menu = [
 ]
 
 const pins = ref([])
+const menuReady = ref(false)
+const pinsError = ref(false)
 let generation = 0
 async function refreshPins() {
   const request = ++generation
-  if (!accessIdentity.value) { pins.value = []; return }
+  if (!accessIdentity.value) return
+  pinsError.value = false
   try {
-    const { data } = await axios.get('/navigation/pinned-ministries')
-    if (request === generation) pins.value = Array.isArray(data) ? data : []
+    const { data } = await axios.get('/navigation/pinned-ministries', { timeout: 15000 })
+    if (!Array.isArray(data)) throw new Error('Unexpected pinned ministries response')
+    if (request === generation) pins.value = data
   } catch {
-    if (request === generation) pins.value = []
+    if (request === generation) pinsError.value = true
+  } finally {
+    if (request === generation) menuReady.value = true
   }
 }
-watch(accessIdentity, (identity, previous) => {
-  if (identity?.user.id !== previous?.user.id) pins.value = []
+watch(() => accessIdentity.value?.user.id, (id, previous) => {
+  if (id !== previous || !id) {
+    pins.value = []
+    menuReady.value = false
+    pinsError.value = false
+    openSubmenus.value.clear()
+  }
   void refreshPins()
 }, { immediate: true })
 onMounted(() => window.addEventListener('flocki-pinned-ministries-changed', refreshPins))
@@ -277,6 +287,10 @@ function pinnedItem(pin) {
   if (pin.ministryMap || pin.hasStudyMaps) {
     subMenu.push({ name: 'Address map', key: key + '-map', to: { name: 'ministry-address-map', params: { ministryId } } })
   }
+  if (!pin.worship && (hasPermission('departments.view') || hasPermission('departments.edit') ||
+      accessIdentity.value?.ledMinistryIds?.some(id => String(id) === String(ministryId)))) {
+    subMenu.push({ name: 'Roster', key: key + '-roster', to: { name: 'ministry-schedule', params: { id: ministryId } } })
+  }
   return { ...base, subMenu }
 }
 
@@ -295,27 +309,36 @@ const visibleMenu = computed(() => menu.flatMap(original => {
   return links
 }))
 
-const checkIfSubmenuShouldDisplay = (menuItem, route) => {
+const menuKey = (item) => item.key || item.name
+const isSubmenuOpen = (item) => openSubmenus.value.get(menuKey(item)) === true
+
+const matchesSubmenuRoute = (menuItem) => {
   if (menuItem.name === 'Ministries' && pins.value.some(pin => {
-    const ministryId = route.params.ministryId || (route.name === 'ministry' && route.params.id)
+    const ministryId = route.params.ministryId || (['ministry', 'ministry-schedule'].includes(String(route.name)) && route.params.id)
     return String(pin.id) === ministryId
-  })) return currentSubmenu.value === 'Ministries'
-  return menuItem.subMenu.some(item => item.to.name === route.name && (!item.to.params || Object.entries(item.to.params).every(([key, value]) => String(value) === route.params[key])) || (item.openForPath && route.path.startsWith(item.openForPath))) || currentSubmenu.value === (menuItem.key || menuItem.name)
+  })) return false
+  return menuItem.subMenu.some(item =>
+    (item.to.name === route.name && (!item.to.params ||
+      Object.entries(item.to.params).every(([key, value]) => String(value) === route.params[key]))) ||
+    (item.openForPath && (route.path === item.openForPath || route.path.startsWith(item.openForPath + '/')))
+  )
 }
 
-const setCurrentSubmenu = (name) => {
-  currentSubmenu.value = (currentSubmenu.value === name ? '' : name)
-}
+// Deep links reveal their section, without closing others or undoing a manual collapse.
+watchEffect(() => {
+  for (const item of visibleMenu.value) {
+    const key = menuKey(item)
+    if (item.subMenu && !openSubmenus.value.has(key) && matchesSubmenuRoute(item)) {
+      openSubmenus.value.set(key, true)
+    }
+  }
+})
 
 const onPrimaryItemClick = (item) => {
   if (item.subMenu) {
-    setCurrentSubmenu(item.key || item.name)
+    openSubmenus.value.set(menuKey(item), !isSubmenuOpen(item))
     return
   }
   close()
 }
-
-setCurrentSubmenu(route.name)
-
-watch(route, () => setCurrentSubmenu(route.name))
 </script>
