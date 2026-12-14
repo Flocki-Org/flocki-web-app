@@ -1,4 +1,5 @@
 import { axios } from '@/axios'
+import type { Plan } from '@/api/events'
 
 export interface DutyInput {
   label: string
@@ -46,7 +47,15 @@ export interface PlanDuty {
   response?: string | null
 }
 const base = (id: string | number) => '/ministry-rosters/' + encodeURIComponent(id)
+const readingPath = (series: string, date: string, item: number, slot: number) =>
+  '/ministry-rosters/service-reading/' + [series, date, item, slot].map(encodeURIComponent).join('/')
+
 export const rostersApi = {
+  readerOptions: (series: string, date: string, item: number, slot: number) =>
+    axios.get<{ revision: number; people: DutyOption[] }>(readingPath(series, date, item, slot) + '/readers').then(r => r.data),
+  replaceReader: (series: string, date: string, item: number, slot: number, revision: number, personId: number) =>
+    axios.put<Plan>(readingPath(series, date, item, slot) + '/reader', { revision, personId }).then(r => r.data),
+
   list: () => axios.get<DutyOption[]>('/ministry-rosters').then(r => r.data),
   calendar: (start: string, end: string) =>
     axios.get<(Duty & { ministry: string })[]>('/ministry-rosters/calendar/duties', { params: { start, end } }).then(r => r.data),
