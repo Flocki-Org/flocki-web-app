@@ -37,6 +37,16 @@ const messageOf = (err: unknown, fallback: string) => {
   return typeof detail === 'string' ? detail : fallback
 }
 
+function canViewGroup(id: number) {
+  return hasPermission('groups.view') || accessIdentity.value?.ledStudyIds?.includes(id) ||
+    accessIdentity.value?.administeredGroupIds?.includes(id)
+}
+
+function canManageMembers(id: number) {
+  return hasPermission('groups.edit') || hasPermission('groups.assign_leaders') ||
+    accessIdentity.value?.administeredGroupIds?.includes(id)
+}
+
 const loadUnassigned = () => {
   axios.get('/groups', { params: { unassigned: true, page: 1, page_size: 100 } }).then((response) => {
     unassigned.value = response.data.items || []
@@ -234,10 +244,16 @@ const unassignGroup = async (groupId: number, name: string) => {
             <li v-for="group in ministry.groups" :key="group.id" class="px-4 py-4 sm:px-6">
               <div class="flex items-start justify-between gap-3">
                 <div class="min-w-0">
-                  <router-link class="font-medium no-underline" :to="{ name: 'group', params: { id: group.id } }">{{ group.name }}</router-link>
+                  <router-link v-if="canViewGroup(group.id)" class="font-medium no-underline" :to="{ name: 'group', params: { id: group.id } }">{{ group.name }}</router-link>
+                  <span v-else class="font-medium">{{ group.name }}</span>
                   <p class="text-xs text-gray-500">{{ group.members?.length || 0 }} {{ group.members?.length === 1 ? 'person' : 'people' }}</p>
                 </div>
-                <button type="button" class="text-sm text-gray-400 hover:text-red-600" @click="unassignGroup(group.id, group.name)">Remove</button>
+                <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                  <RouterLink v-if="canViewGroup(group.id)" class="app-link-btn" :to="{ name: 'group', params: { id: group.id } }">
+                    {{ canManageMembers(group.id) ? 'Manage members' : 'View members' }}<span class="sr-only"> of {{ group.name }}</span>
+                  </RouterLink>
+                  <button type="button" class="text-sm text-gray-400 hover:text-red-600" @click="unassignGroup(group.id, group.name)">Remove</button>
+                </div>
               </div>
               <ul v-if="group.members?.length" class="mt-3 space-y-1.5">
                 <li v-for="person in group.members" :key="person.personId" class="flex items-center gap-2">
