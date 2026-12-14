@@ -90,6 +90,7 @@ async function cancel(slot: Duty) {
 </script>
 
 <template>
+  <div class="app-page">
   <div class="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6">
     <header class="space-y-3">
       <RouterLink class="text-sm font-medium text-sky-700" :to="{ name: 'ministry-rosters' }">‹ All rosters</RouterLink>
@@ -172,5 +173,6 @@ async function cancel(slot: Duty) {
         </li></ul>
       </section>
     </template>
+  </div>
   </div>
 </template>

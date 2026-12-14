@@ -17,6 +17,7 @@ onMounted(load)
 </script>
 
 <template>
+  <div class="app-page">
   <div class="mx-auto max-w-4xl space-y-4 px-4 py-6 sm:px-6">
     <header>
       <p class="text-xs font-semibold uppercase tracking-widest text-sky-700">Ministries</p>
@@ -33,5 +34,6 @@ onMounted(load)
         </RouterLink>
       </li>
     </ul>
+  </div>
   </div>
 </template>
