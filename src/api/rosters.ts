@@ -43,6 +43,7 @@ export interface PlanDuty {
   personId: number | null
   personName: string
   planItemKind?: 'reading' | null
+  response?: string | null
 }
 const base = (id: string | number) => '/ministry-rosters/' + encodeURIComponent(id)
 export const rostersApi = {
