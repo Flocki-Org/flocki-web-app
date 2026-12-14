@@ -6,6 +6,8 @@ export default class Address extends Model {
 
     @Attr(null) id!: number | null
     @Str('') type!: string
+    @Str('') building!: string
+    @Str('') unit!: string
     @Str('') streetNumber!: string
     @Str('') street!: string
     @Str('') suburb!: string

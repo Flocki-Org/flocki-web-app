@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { accessIdentity, hasPermission } from '@/accessSession'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { inject, ref } from 'vue'
@@ -25,7 +26,7 @@ const roleName = ref('')
 const renaming = ref(false)
 const editing = ref(false)
 const saving = ref(false)
-const draft = ref({ name: '', description: '' })
+const draft = ref({ name: '', description: '', showInMainMenu: false })
 const addingGroup = ref(false)
 const groupMode = ref<'new' | 'existing'>('new')
 const groupDraft = ref({ name: '', description: '' })
@@ -108,6 +109,7 @@ const openEdit = () => {
   draft.value = {
     name: ministry.value.name || '',
     description: ministry.value.description || '',
+    showInMainMenu: !!ministry.value.showInMainMenu,
   }
   editing.value = true
 }
@@ -122,8 +124,10 @@ const saveMinistry = async () => {
     const response = await axios.put(`/departments/${ministry.value.id}`, {
       name: draft.value.name.trim(),
       description: draft.value.description.trim() || null,
+      ...(accessIdentity.value?.superadmin ? { showInMainMenu: draft.value.showInMainMenu } : {}),
     })
     ministry.value = response.data
+    window.dispatchEvent(new Event('flocki-pinned-ministries-changed'))
     editing.value = false
   } catch (err) {
     actionError.value = messageOf(err, "Couldn't save this ministry.")
@@ -211,7 +215,8 @@ const unassignGroup = async (groupId: number, name: string) => {
       <h1 class="grow min-w-0">
         {{ ministry?.name }}
       </h1>
-      <Button v-if="ministry" stealth @click="openEdit">Edit ministry</Button>
+      <RouterLink v-if="ministry && hasPermission('addresses.view')" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
+      <Button v-if="ministry && hasPermission('departments.edit')" stealth @click="openEdit">Edit ministry</Button>
     </div>
 
     <div class="app-detail-grid" v-if="ministry">
@@ -220,7 +225,7 @@ const unassignGroup = async (groupId: number, name: string) => {
           <div class="app-panel-pad flex items-start justify-between gap-3 py-5">
             <div>
               <h2>Groups</h2>
-              <p class="mt-1 text-sm text-gray-500">Rosters that belong to this ministry.</p>
+
             </div>
             <Button @click="openAddGroup">Add group</Button>
           </div>
@@ -249,8 +254,15 @@ const unassignGroup = async (groupId: number, name: string) => {
             </li>
           </ul>
         </div>
+        <section class="app-panel app-panel-pad py-5">
+          <h2>All members ({{ ministry.members?.length || 0 }})</h2>
+          <ul class="mt-3 space-y-2">
+            <li v-for="member in ministry.members" :key="member.personId">
+              <UserProfilePopup :person="{ ...member, id: member.personId }">{{ member.firstName }} {{ member.lastName }}</UserProfilePopup>
+            </li>
+          </ul>
+        </section>
       </div>
-
       <div class="app-detail-aside space-y-4">
         <div class="app-panel app-panel-pad py-6">
           <h2>{{ ministry.leaderRole?.name || 'Leaders' }}</h2>
@@ -288,6 +300,7 @@ const unassignGroup = async (groupId: number, name: string) => {
     <div class="space-y-3">
       <label class="block text-sm"><span class="app-label">Name</span><input v-model="draft.name" class="app-field" /></label>
       <label class="block text-sm"><span class="app-label">Description</span><textarea v-model="draft.description" class="app-field" rows="3"></textarea></label>
+      <label v-if="accessIdentity?.superadmin" class="flex items-center gap-2 text-sm"><input v-model="draft.showInMainMenu" type="checkbox" />Show in main menu</label>
       <p class="text-xs text-gray-500">Renaming the ministry leaves the leader role name as it is. Rename the role on the ministry page.</p>
     </div>
     <template #controls>

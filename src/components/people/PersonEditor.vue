@@ -243,11 +243,10 @@ const save = async () => {
         error.value = problem
         return
       }
-      if (draft.id) {
+      if (draft.id && draft.type !== 'home') {
         await axios.put(`/addresses/?id=${draft.id}`, draft)
       } else {
-        const created = await axios.post('/addresses', draft)
-        await patchPerson({ addresses: [created.data.id] })
+        await axios.put(`/people/${props.person.id}/home-address`, draft)
       }
     } else if (props.section === 'emergency') {
       await patchPerson({

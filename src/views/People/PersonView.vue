@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
-import { hasPermission } from '@/accessSession'
+import MapPreference from '@/components/people/MapPreference.vue'
+import { accessIdentity, hasPermission } from '@/accessSession'
 
 import type { AxiosInstance } from 'axios'
 import { computed, ref, inject, watch } from 'vue'
@@ -15,7 +16,6 @@ import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import AddressEntry from '@/components/AddressEntry.vue'
 import { addressProblem, emptyAddress } from '@/addressForm'
 import AddressDisplay from '../../components/AddressDisplay.vue';
-import AddressMap from '@/components/AddressMap.vue';
 import UserProfilePopup from '../../components/people/UserProfilePopup.vue';
 import PersonEditor from '@/components/people/PersonEditor.vue'
 import PersonSearch, { type PersonHit } from '@/components/people/PersonSearch.vue'
@@ -527,10 +527,10 @@ const handleImageUploadFailed = () => {
             </tbody>
           </table>
         </div>
-        <div class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_6px_rgba(0,0,0,0.1)]">
+        <div v-if="hasPermission('addresses.view') || person?.canEditHomeAddress" class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_6px_rgba(0,0,0,0.1)]">
           <div class="flex items-center app-panel-pad py-6 sm:py-8">
             <h2 class="grow text-gray-700">Address</h2>
-            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" aria-label="Edit address" @click="editSection = 'address'">
+            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" v-if="hasPermission('addresses.edit') || person?.canEditHomeAddress" aria-label="Edit address" @click="editSection = 'address'">
               <svg style="width:16px;height:16px" viewBox="0 0 24 24">
                 <path fill="currentColor" d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"></path>
               </svg>
@@ -538,13 +538,12 @@ const handleImageUploadFailed = () => {
           </div>
           <div class="address app-panel-pad mb-6 text-sm text-gray-600" v-if="person && person.addresses && person.addresses[0]">
             <AddressDisplay :address="person.addresses[0]" addressFormat="[[streetNumber]] [[street]] [[newline]] [[suburb]], [[city]], [[postalCode]]" />
-            <AddressMap :address="person.addresses[0]" />
           </div>
           <div class="address app-panel-pad mb-6 text-sm text-gray-600" v-else-if="person && person.households && person.households[0] && person.households[0].address">
             <AddressDisplay :address="person.households[0].address" addressFormat="[[streetNumber]] [[street]] [[newline]] [[suburb]], [[city]], [[postalCode]]" />
-            <AddressMap :address="person.households[0].address" />
           </div>
           <div v-else class="app-panel-pad mb-4 text-gray-500 text-sm">No address</div>
+          <MapPreference v-if="accessIdentity?.superadmin && person?.id" :key="person.id" :person-id="person.id" />
 
         </div>
         <div v-if="person" class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)]">

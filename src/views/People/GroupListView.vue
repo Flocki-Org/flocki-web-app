@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
-import { inject, reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { inject, reactive, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import Button from '@/components/Forms/Button.vue'
 import Input from '@/components/Forms/Input.vue'
 import Label from '@/components/Forms/Label.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
+import { hasPermission } from '@/accessSession'
 import Paginator from '@/components/Paginator.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
 
 const axios = inject<AxiosInstance>('axios')
 const router = useRouter()
+const route = useRoute()
 
 const groups = ref<Record<string, any>[]>([])
 const isLoading = ref(true)
@@ -33,7 +35,7 @@ const loadGroups = (currentPage, itemsPerPage) => {
   isLoading.value = true
   loadFailed.value = false
   axios
-    .get('/groups', { params: { page: currentPage, page_size: itemsPerPage } })
+    .get('/groups', { params: { page: currentPage, page_size: itemsPerPage, department_id: route.params.ministryId, status: route.params.ministryId ? 'active' : undefined } })
     .then((response) => {
       if (request !== loadSequence) return
       groups.value = response.data.items
@@ -49,7 +51,11 @@ const loadGroups = (currentPage, itemsPerPage) => {
     })
 }
 
-loadGroups(1, perPage.value)
+watch(() => route.params.ministryId, () => {
+  groups.value = []
+  page.value = 1
+  loadGroups(1, perPage.value)
+}, { immediate: true })
 
 const createGroup = () => {
   if (isCreating.value || !draft.name.trim()) return
@@ -75,8 +81,8 @@ const createGroup = () => {
   <Toaster message="Couldn't load groups. Please try again." type="error" :show="showError" @close="showError = false"></Toaster>
   <div class="app-page">
     <div class="app-page-header">
-      <h1 class="grow min-w-0">Groups</h1>
-      <Button @click="isOpen = true">Add group</Button>
+      <h1 class="grow min-w-0">{{ route.params.ministryId ? 'Ministry groups' : 'Groups' }}</h1>
+      <Button v-if="!route.params.ministryId && hasPermission('groups.create')" @click="isOpen = true">Add group</Button>
     </div>
     <LoadingIndicator v-if="isLoading" label="Loading groups…" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
@@ -86,7 +92,7 @@ const createGroup = () => {
       <div class="app-empty-state">
         <div>
           <p class="font-medium text-gray-800">No groups yet</p>
-          <p class="mt-1 text-sm text-gray-500">A group created here is not in a ministry until you assign one.</p>
+          <p v-if="!route.params.ministryId" class="mt-1 text-sm text-gray-500">A group created here is not in a ministry until you assign one.</p>
         </div>
       </div>
     </div>
@@ -109,7 +115,8 @@ const createGroup = () => {
                   <p v-if="group.description" class="mt-0.5 max-w-md truncate text-xs text-gray-400">{{ group.description }}</p>
                 </td>
                 <td class="text-gray-600">
-                  <router-link v-if="group.ministry" class="no-underline" :to="{ name: 'ministry', params: { id: group.ministry.id } }">{{ group.ministry.name }}</router-link>
+                  <router-link v-if="group.ministry && hasPermission('departments.view')" class="no-underline" :to="{ name: 'ministry', params: { id: group.ministry.id } }">{{ group.ministry.name }}</router-link>
+                  <span v-else>{{ group.ministry?.name }}</span>
                 </td>
                 <td class="text-gray-600">{{ group.category?.name }}</td>
                 <td>

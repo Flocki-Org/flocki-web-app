@@ -59,6 +59,21 @@ const router = createRouter({
           component: () => import('@/views/People/PeopleListView.vue'),
         },
         {
+          path: 'people/address-map',
+          name: 'people-address-map',
+          component: () => import('@/views/People/MemberMapsView.vue'),
+        },
+        {
+          path: 'ministries/:ministryId(\\d+)/address-map/:groupId(\\d+)?',
+          name: 'ministry-address-map',
+          component: () => import('@/views/People/MemberMapsView.vue'),
+        },
+        {
+          path: 'ministries/:ministryId(\\d+)/groups',
+          name: 'ministry-groups',
+          component: () => import('@/views/People/GroupListView.vue'),
+        },
+        {
           path: 'people/:id',
           name: 'person',
           component: () => import('@/views/People/PersonView.vue'),
@@ -97,6 +112,11 @@ const router = createRouter({
           path: 'sermons/:id(\\d+)',
           name: 'sermon-detail',
           component: () => import('@/views/Sermons/SermonDetailView.vue'),
+        },
+        {
+          path: 'member-maps/:kind(groups|ministries)?/:id(\\d+)?',
+          name: 'member-maps',
+          component: () => import('@/views/People/MemberMapsView.vue'),
         },
         {
           path: 'ministries',
