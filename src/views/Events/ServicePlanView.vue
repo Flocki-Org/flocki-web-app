@@ -790,18 +790,44 @@ const searchPeople = async (index: number) => {
   }
 }
 
-const rosterChoices = (item: PlanItem) => (plan.value?.rosterDuties ?? []).filter(duty =>
-  duty.planItemKind === 'reading' && duty.personId !== null && !items.value.some(other => other !== item && other.rosterAssignmentId === duty.id))
-const pickRosterReader = (item: PlanItem, event: Event) => {
-  const duty = rosterChoices(item).find(choice => choice.id === Number((event.target as HTMLSelectElement).value))
-  if (!duty?.personId || !canEditPlan.value || status.value !== 'draft') return
+const eligibleReaders = computed(() => (plan.value?.rosterDuties ?? []).filter(duty =>
+  duty.planItemKind === 'reading' && duty.personId !== null && duty.response === 'accepted'))
+const rosterChoices = (item: PlanItem) => eligibleReaders.value.filter(duty =>
+  !items.value.some(other => other !== item && other.rosterAssignmentId === duty.id))
+function assignRosterReader(item: PlanItem, dutyId: number) {
+  const duty = rosterChoices(item).find(choice => choice.id === dutyId)
+  if (!duty?.personId || !fullEditor.value || saving.value || plan.value?.occurrence.status === 'cancelled') return false
   item.personId = duty.personId
   item.personName = ''
   item.personDisplayName = duty.personName
   item.rosterAssignmentId = duty.id
+  return true
 }
-const rosterChanged = computed(() => status.value === 'final' && items.value.some(item => item.rosterAssignmentId &&
-  !plan.value?.rosterDuties?.some(duty => duty.id === item.rosterAssignmentId && duty.personId === item.personId)))
+function pickRosterReader(item: PlanItem, event: Event) {
+  assignRosterReader(item, Number((event.target as HTMLSelectElement).value))
+}
+const readerConflicts = computed(() => {
+  const readings = items.value.filter(item => item.itemType === 'reading')
+  return readings.flatMap(item => {
+    if (item.assignedGroupId || (!item.personId && !item.personName?.trim())) return []
+    const choices = rosterChoices(item)
+    const linked = choices.find(duty => duty.id === item.rosterAssignmentId)
+    const match = linked ?? (readings.length === 1 && eligibleReaders.value.length === 1 ? choices[0] : undefined)
+    if ((match && match.personId !== item.personId) || (item.rosterAssignmentId && !match)) {
+      return [{ item, match, assigned: item.personDisplayName || item.personName || 'Current reader' }]
+    }
+    return []
+  })
+})
+async function useRosteredReader(item: PlanItem, dutyId: number) {
+  const alreadyEditing = hasUnsavedPlan.value
+  if (!assignRosterReader(item, dutyId) || status.value !== 'final') return
+  if (alreadyEditing) {
+    notice.value = 'Reader updated. Save the final plan to keep this change.'
+  } else {
+    await save('final')
+  }
+}
 
 const choosePerson = (index: number, person: { id: number; firstName?: string; lastName?: string; preferredName?: string }) => {
   const item = items.value[index]
@@ -1028,12 +1054,22 @@ const printPlan = () => window.print()
           <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">View all matches</button>
         </details>
       </section>
-      <details v-if="!isTemplate && (plan?.rosterDuties?.length || rosterChanged)" class="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3" :open="rosterChanged">
-        <summary class="cursor-pointer text-sm font-semibold text-sky-900">Ministry roster
-          <span v-if="rosterChanged" class="font-normal text-amber-900"> · Reader changed after finalising</span>
+      <details v-if="!isTemplate && plan?.occurrence.status !== 'cancelled' && (plan?.rosterDuties?.length || readerConflicts.length)"
+        class="rounded-xl border px-4 py-3" :class="readerConflicts.length ? 'border-orange-200 bg-orange-50' : 'border-sky-200 bg-sky-50'"
+        :open="readerConflicts.length > 0">
+        <summary class="cursor-pointer text-sm font-semibold" :class="readerConflicts.length ? 'text-orange-950' : 'text-sky-900'">Ministry roster
+          <span v-if="readerConflicts.length" class="font-normal"> · Reader mismatch</span>
           <span v-else class="font-normal"> · {{ plan?.rosterDuties?.length }} scheduled</span>
         </summary>
-        <p v-if="rosterChanged" class="mt-2 text-sm text-amber-900">The current roster differs from this final plan. Its assignments have not been changed.</p>
+        <ul v-if="readerConflicts.length" class="mt-2 space-y-2 text-sm text-orange-950">
+          <li v-for="{ item, match, assigned } in readerConflicts" :key="item.editorId" class="flex flex-wrap items-center justify-between gap-2">
+            <span><strong>{{ item.scriptureReference || item.title || 'Scripture reading' }}:</strong>
+              {{ assigned }} is on the plan<span v-if="match">; {{ match.personName }} is on the roster.</span><span v-else>, but their roster assignment is no longer available.</span>
+            </span>
+            <button v-if="match && fullEditor" type="button" class="rounded-md border border-orange-300 bg-white px-3 py-2 font-semibold text-orange-950 hover:bg-orange-100 disabled:opacity-50"
+              :disabled="saving" @click="useRosteredReader(item, match.id)">Use rostered reader</button>
+          </li>
+        </ul>
         <ul class="mt-2 space-y-1 text-sm text-slate-700">
           <li v-for="duty in plan?.rosterDuties" :key="duty.id">
             <strong>{{ duty.personName }}</strong> · {{ duty.label }} <span class="text-slate-500">({{ duty.ministry }})</span>
@@ -1196,7 +1232,7 @@ const printPlan = () => window.print()
           <p v-if="groupState === 'error'" class="text-sm text-red-700">Couldn't load groups. <button type="button" class="underline" @click="loadAssignmentGroups">Retry</button></p>
         </div>
         <div v-if="fullEditor" class="space-y-2">
-          <label v-if="!isTemplate && item.itemType === 'reading' && status === 'draft' && !item.personId && !item.personName && !item.assignedGroupId && rosterChoices(item).length" class="block text-sm text-slate-700">
+          <label v-if="!isTemplate && item.itemType === 'reading' && plan?.occurrence.status !== 'cancelled' && !item.personId && !item.personName && !item.assignedGroupId && rosterChoices(item).length" class="block text-sm text-slate-700">
             Use a rostered reader
             <select class="app-field mt-1" value="" @change="pickRosterReader(item, $event)">
               <option value="">Choose a reader</option>
