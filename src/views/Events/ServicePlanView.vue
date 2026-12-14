@@ -1352,9 +1352,9 @@ const printPlan = () => window.print()
               <label :for="'ministry-reader-' + item.editorId" class="block text-sm font-semibold text-slate-900">Change rostered reader</label>
               <p class="text-xs text-slate-600">Choose a ministry member to update both the roster and this service plan.</p>
               <p v-if="readersLoading" role="status" class="text-sm text-slate-600">Loading ministry readers…</p>
-              <div v-else-if="readerOptions.length" class="flex flex-wrap gap-2">
-                <select :id="'ministry-reader-' + item.editorId" v-model="proposedReader" class="app-field min-w-0 flex-1" :disabled="saving">
-                  <option value="">Choose a ministry reader</option>
+              <div v-else-if="readerOptions.length" class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <select :id="'ministry-reader-' + item.editorId" v-model="proposedReader" class="app-field min-w-0" :disabled="saving">
+                  <option value="">Select reader</option>
                   <option v-for="person in readerOptions" :key="person.id" :value="person.id" :disabled="person.id === item.personId">{{ person.name }}{{ person.id === item.personId ? ' (current)' : '' }}</option>
                 </select>
                 <button type="button" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="!proposedReader || saving"
