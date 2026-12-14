@@ -170,6 +170,11 @@ const router = createRouter({
           component: () => import('@/views/Events/NewServicePlanView.vue'),
         },
         {
+          path: 'services/bible-reading',
+          name: 'bible-reading',
+          component: () => import('@/views/Ministries/BibleReadingRosterView.vue'),
+        },
+        {
           path: 'services/service-leaders',
           name: 'service-leaders',
           component: () => import('@/views/Events/MinistryRosterView.vue'),

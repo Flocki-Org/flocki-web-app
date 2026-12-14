@@ -219,6 +219,7 @@ const menu = [
       { name: "All Services", to: { name: 'services' }, openForPath: '/services' },
       { name: "All Service Templates", to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
       { name: "Service Leaders", to: { name: 'service-leaders' } },
+      { name: "Bible Reading", to: { name: 'bible-reading' }, openForPath: '/services/bible-reading' },
     ],
   },
   {
@@ -250,7 +251,7 @@ async function refreshPins() {
   if (!accessIdentity.value) { pins.value = []; return }
   try {
     const { data } = await axios.get('/navigation/pinned-ministries')
-    if (request === generation) pins.value = data
+    if (request === generation) pins.value = Array.isArray(data) ? data : []
   } catch {
     if (request === generation) pins.value = []
   }

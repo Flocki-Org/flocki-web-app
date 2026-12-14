@@ -5,8 +5,9 @@ import QuickReadingEntry from './QuickReadingEntry.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import { rostersApi, type Duty, type DutyInput, type Roster, type RosterService } from '@/api/rosters'
 
+const props = defineProps<{ ministryId?: number; bibleReading?: boolean }>()
 const route = useRoute()
-const id = computed(() => String(route.params.id))
+const id = computed(() => String(props.ministryId ?? route.params.id))
 const dateString = (d: Date) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
 const shift = (iso: string, days: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + days); return dateString(d) }
 const dateLabel = (iso: string) => new Intl.DateTimeFormat('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00:00'))
@@ -108,11 +109,11 @@ async function cancel(slot: Duty) {
   <div class="app-page">
   <div class="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6">
     <header class="space-y-3">
-      <RouterLink class="text-sm font-medium text-sky-700" :to="{ name: 'ministry-rosters' }">‹ All rosters</RouterLink>
+      <RouterLink v-if="!bibleReading" class="text-sm font-medium text-sky-700" :to="{ name: 'ministry-rosters' }">‹ All rosters</RouterLink>
       <div class="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-sky-700">{{ services?.ministryName || 'Ministries' }}</p>
-          <h1 class="mt-1 text-3xl font-semibold text-slate-900">Roster</h1>
+          <h1 class="mt-1 text-3xl font-semibold text-slate-900">{{ bibleReading ? 'Bible Reading' : 'Roster' }}</h1>
           <p class="mt-1 text-sm text-slate-600">Assign people or teams, then publish when the roster is ready.</p>
         </div>
         <div v-if="services?.canEdit && !quick" class="flex flex-wrap gap-2">
