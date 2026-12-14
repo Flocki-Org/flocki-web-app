@@ -48,6 +48,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
           :class="menuItemClass"
           :to="item.to ? item.to : ''"
           :exact-active-class="item.subMenu ? '' : '!text-sky-700 bg-sky-50'"
+          :aria-expanded="item.subMenu ? isSubmenuOpen(item) : undefined"
           @click="onPrimaryItemClick(item)"
         )
           svg.h-6.w-6(
@@ -60,7 +61,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
           span.ml-2.flex-1.text-left {{ item.name }}
           svg.h-6.w-6(
             v-if="item.subMenu"
-            :class="checkIfSubmenuShouldDisplay(item, $route) ? 'rotate-180' : ''"
+            :class="isSubmenuOpen(item) ? 'rotate-180' : ''"
             viewBox="0 0 24 24"
           )
             path(
@@ -68,7 +69,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
               d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"
             )
 
-        ul(v-if="item.subMenu && checkIfSubmenuShouldDisplay(item, $route)")
+        ul(v-if="item.subMenu && isSubmenuOpen(item)")
           li(v-for="subItem in item.subMenu" :key="subItem.key || subItem.name")
             router-link.flex.items-center.text-gray-600.no-underline.py-2(
               class="px-5 sm:px-6 text-sm hover:bg-gray-50 hover:text-gray-900"
@@ -80,7 +81,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
 </template>
 
 <script setup>
-import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 import { axios } from '@/axios'
 import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { useRoute } from 'vue-router'
@@ -90,7 +91,7 @@ import flockiLogo from '@/assets/flocki_logo.jpg'
 
 const route = useRoute()
 const { isOpen, close } = useSidebar()
-const currentSubmenu = ref('')
+const openSubmenus = ref(new Map())
 const logoSrc = ref(getFullImageUrl('/church/logo'))
 const useFallbackLogo = () => {
   logoSrc.value = flockiLogo
@@ -295,27 +296,36 @@ const visibleMenu = computed(() => menu.flatMap(original => {
   return links
 }))
 
-const checkIfSubmenuShouldDisplay = (menuItem, route) => {
+const menuKey = (item) => item.key || item.name
+const isSubmenuOpen = (item) => openSubmenus.value.get(menuKey(item)) === true
+
+const matchesSubmenuRoute = (menuItem) => {
   if (menuItem.name === 'Ministries' && pins.value.some(pin => {
     const ministryId = route.params.ministryId || (route.name === 'ministry' && route.params.id)
     return String(pin.id) === ministryId
-  })) return currentSubmenu.value === 'Ministries'
-  return menuItem.subMenu.some(item => item.to.name === route.name && (!item.to.params || Object.entries(item.to.params).every(([key, value]) => String(value) === route.params[key])) || (item.openForPath && route.path.startsWith(item.openForPath))) || currentSubmenu.value === (menuItem.key || menuItem.name)
+  })) return false
+  return menuItem.subMenu.some(item =>
+    (item.to.name === route.name && (!item.to.params ||
+      Object.entries(item.to.params).every(([key, value]) => String(value) === route.params[key]))) ||
+    (item.openForPath && (route.path === item.openForPath || route.path.startsWith(item.openForPath + '/')))
+  )
 }
 
-const setCurrentSubmenu = (name) => {
-  currentSubmenu.value = (currentSubmenu.value === name ? '' : name)
-}
+// Deep links reveal their section, without closing others or undoing a manual collapse.
+watchEffect(() => {
+  for (const item of visibleMenu.value) {
+    const key = menuKey(item)
+    if (item.subMenu && !openSubmenus.value.has(key) && matchesSubmenuRoute(item)) {
+      openSubmenus.value.set(key, true)
+    }
+  }
+})
 
 const onPrimaryItemClick = (item) => {
   if (item.subMenu) {
-    setCurrentSubmenu(item.key || item.name)
+    openSubmenus.value.set(menuKey(item), !isSubmenuOpen(item))
     return
   }
   close()
 }
-
-setCurrentSubmenu(route.name)
-
-watch(route, () => setCurrentSubmenu(route.name))
 </script>
