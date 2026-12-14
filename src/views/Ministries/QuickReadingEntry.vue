@@ -67,8 +67,8 @@ function close() {
 </script>
 
 <template>
-  <section class="overflow-hidden rounded-xl border border-sky-200 bg-white shadow-sm" aria-labelledby="quick-reading-title">
-    <header class="border-b border-sky-100 bg-sky-50 p-4 sm:p-5">
+  <section class="rounded-xl border border-sky-200 bg-white shadow-sm" aria-labelledby="quick-reading-title">
+    <header class="rounded-t-xl border-b border-sky-100 bg-sky-50 p-4 sm:p-5">
       <div class="flex items-start justify-between gap-3">
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-sky-800">Bible reading roster</p>
@@ -115,7 +115,7 @@ function close() {
         </select>
       </li>
     </ul>
-    <footer class="sticky bottom-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white p-4 sm:px-5">
+    <footer class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white p-4 sm:px-5">
       <p class="text-sm text-slate-600">{{ selected.length }} {{ selected.length === 1 ? 'reader' : 'readers' }} selected · not published</p>
       <button type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         :disabled="saving || !selected.length" @click="emit('save', selected)">{{ saving ? 'Saving…' : 'Save as drafts' }}</button>
