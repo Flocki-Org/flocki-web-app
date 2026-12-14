@@ -124,6 +124,16 @@ const router = createRouter({
           component: () => import('@/views/Ministries/MinistryListView.vue'),
         },
         {
+          path: 'ministry-rosters',
+          name: 'ministry-rosters',
+          component: () => import('@/views/Ministries/MinistryRostersIndex.vue'),
+        },
+        {
+          path: 'ministries/:id/roster',
+          name: 'ministry-schedule',
+          component: () => import('@/views/Ministries/MinistryScheduleView.vue'),
+        },
+        {
           path: 'ministries/:id',
           name: 'ministry',
           component: () => import('@/views/Ministries/MinistryView.vue'),

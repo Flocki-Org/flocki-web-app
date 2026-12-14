@@ -215,6 +215,7 @@ const unassignGroup = async (groupId: number, name: string) => {
       <h1 class="grow min-w-0">
         {{ ministry?.name }}
       </h1>
+      <RouterLink v-if="ministry" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
       <RouterLink v-if="ministry && hasPermission('addresses.view')" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
       <Button v-if="ministry && hasPermission('departments.edit')" stealth @click="openEdit">Edit ministry</Button>
     </div>
@@ -279,10 +280,10 @@ const unassignGroup = async (groupId: number, name: string) => {
                   <span class="truncate font-medium text-gray-800">{{ person.firstName }} {{ person.lastName }}</span>
                 </span>
               </UserProfilePopup>
-              <button type="button" class="text-gray-400 hover:text-red-600" @click="removeLeader(person.personId, `${person.firstName} ${person.lastName}`)">Remove</button>
+              <button v-if="hasPermission('departments.assign_leaders')" type="button" class="text-gray-400 hover:text-red-600" @click="removeLeader(person.personId, `${person.firstName} ${person.lastName}`)">Remove</button>
             </li>
           </ul>
-          <div class="mt-4 space-y-2">
+          <div v-if="hasPermission('departments.assign_leaders')" class="mt-4 space-y-2">
             <PersonSearch inline :exclude-ids="leaderIds()" @select="pickedLeader = $event" />
             <p v-if="pickedLeader" class="text-sm text-gray-700">{{ pickedLeader.firstName }} {{ pickedLeader.lastName }}</p>
             <Button :show-loader="addingLeader" :disabled="!pickedLeader" @click="addLeader">Add leader</Button>

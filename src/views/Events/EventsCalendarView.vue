@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { rostersApi, type Duty } from '@/api/rosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import dayjs from 'dayjs'
 import { computed, onMounted, ref, watch } from 'vue'
@@ -20,6 +21,7 @@ const types = ref<EventType[]>([])
 const selectedTypeIds = ref<number[]>([])
 const groupId = ref<number | ''>('')
 const groups = ref<{ id: number; name: string }[]>([])
+const standaloneDuties = ref<(Duty & { ministry: string })[]>([])
 const occurrences = ref<Occurrence[]>([])
 const loading = ref(true)
 const loadFailed = ref(false)
@@ -56,6 +58,12 @@ let loadSequence = 0
 const load = async () => {
   const request = ++loadSequence
   loading.value = true
+  standaloneDuties.value = []
+  if (!selectedTypeIds.value.length && !groupId.value) {
+    void rostersApi.calendar(isoDate(range.value.start), isoDate(range.value.end)).then(rows => {
+      if (request === loadSequence) standaloneDuties.value = rows
+    }).catch(() => {})
+  }
   loadFailed.value = false
   try {
     const result = await eventsApi.occurrences({
@@ -206,7 +214,7 @@ function messageOf(err: unknown) {
               :style="{ background: typeColour(event.eventType.colour) }"
               @click.stop="router.push(occurrenceRoute(event))"
             >
-              {{ event.title }}
+              {{ event.title }}<template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} rostered</template>
             </span>
             <span v-if="onDate(isoDate(day)).length > 3" class="mt-1 block text-xs text-gray-500">+{{ onDate(isoDate(day)).length - 3 }} more</span>
           </button>
@@ -227,7 +235,7 @@ function messageOf(err: unknown) {
             @click="router.push(occurrenceRoute(event))"
           >
             <span class="block text-sm font-medium text-gray-900" :class="{ 'line-through': event.status === 'cancelled' }">{{ event.title }}</span>
-            <span class="block text-xs text-gray-500">{{ timeRange(event) }}</span>
+            <span class="block text-xs text-gray-500">{{ timeRange(event) }}<template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} rostered</template></span>
           </button>
         </section>
       </div>
@@ -249,12 +257,21 @@ function messageOf(err: unknown) {
             <span class="w-28 shrink-0 text-sm text-gray-500">{{ timeRange(event) }}</span>
             <span class="min-w-0">
               <span class="block truncate font-medium text-gray-900" :class="{ 'line-through': event.status === 'cancelled' }">{{ event.title }}</span>
-              <span class="block truncate text-xs text-gray-500">{{ event.eventType.name }}<template v-if="event.groupName"> · {{ event.groupName }}</template></span>
+              <span class="block truncate text-xs text-gray-500">{{ event.eventType.name }}<template v-if="event.groupName"> · {{ event.groupName }}</template><template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} rostered</template></span>
             </span>
             <span v-if="event.status === 'cancelled'" class="ml-auto text-xs text-red-600">Cancelled</span>
           </button>
         </div>
       </div>
+      <section v-if="standaloneDuties.length" class="app-panel mt-4 p-4">
+        <h2 class="font-semibold text-slate-800">Standalone ministry duties</h2>
+        <ul class="mt-2 divide-y divide-slate-100">
+          <li v-for="duty in standaloneDuties" :key="duty.id" class="py-2 text-sm text-slate-700">
+            <strong>{{ dayjs(duty.dutyDate).format('ddd D MMM') }} {{ duty.startTime?.slice(0, 5) }}</strong>
+            · {{ duty.label }} · {{ duty.assigneeName }} <span class="text-slate-500">({{ duty.ministry }})</span>
+          </li>
+        </ul>
+      </section>
     </div>
   </div>
 
