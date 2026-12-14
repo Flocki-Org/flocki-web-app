@@ -15,6 +15,7 @@ import ServicePlanPrint from './ServicePlanPrint.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
 import { type RosterPerson } from '@/api/ministryRosters'
+import { rostersApi, type DutyOption } from '@/api/rosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -340,6 +341,26 @@ function songUsageLabel(songId: number) {
 const personQuery = ref<Record<number, string>>({})
 const personResults = ref<Record<number, { id: number; firstName?: string; lastName?: string; preferredName?: string; profileImage?: { id?: number | string | null } | null; externalImageUrl?: string | null }[]>>({})
 
+const changingReader = ref<number | null>(null)
+const readerOptions = ref<DutyOption[]>([])
+const readerRevision = ref<number | null>(null)
+const proposedReader = ref<number | ''>('')
+const guestReader = ref('')
+const readersLoading = ref(false)
+const readerError = ref('')
+let readerLookup = 0
+
+function closeReaderPicker() {
+  readerLookup++
+  changingReader.value = null
+  readerOptions.value = []
+  readerRevision.value = null
+  proposedReader.value = ''
+  guestReader.value = ''
+  readerError.value = ''
+  readersLoading.value = false
+}
+
 const seriesId = computed(() => String(route.params.seriesId))
 const date = computed(() => String(route.params.date || ''))
 const planningPath = computed(() => '/events/occurrences/' + encodeURIComponent(seriesId.value) + '/' + encodeURIComponent(date.value) + '/planning')
@@ -353,6 +374,7 @@ const load = async () => {
   loadFailed.value = false
   error.value = ''
   lookupError.value = ''
+  closeReaderPicker()
   notice.value = ''
   openId.value = null
   showSongValidation.value = false
@@ -450,6 +472,8 @@ function saveDraftInBackground(): Promise<boolean> {
         // Carry back the link/version without replacing text typed during this request.
         editedItems.forEach((sent, index) => {
           const result = saved.items[index]
+          const row = items.value.find(current => current.editorId === sent.editorId)
+          if (row && result) row.id = result.id
           if (sent.itemType === 'reading' && result?.itemType === 'reading') {
             const current = items.value.find(row => row.editorId === sent.editorId)
             const unchanged = current && current.personId === sent.personId && current.personName === sent.personName &&
@@ -829,6 +853,81 @@ async function useRosteredReader(item: PlanItem, dutyId: number) {
   }
 }
 
+function canChangeRosterReader(item: PlanItem) {
+  return !isTemplate.value && item.itemType === 'reading' && !!item.rosterAssignmentId &&
+    eligibleReaders.value.some(duty => duty.id === item.rosterAssignmentId) && plan.value?.occurrence.status !== 'cancelled'
+}
+
+async function openReaderPicker(item: EditorItem) {
+  closeReaderPicker()
+  changingReader.value = item.editorId
+  personQuery.value[item.editorId] = ''
+  personResults.value[item.editorId] = []
+  if (!canChangeRosterReader(item)) return
+  const context = ++readerLookup
+  readersLoading.value = true
+  try {
+    // The roster lookup is tied to a saved reading, including when autosave just added it.
+    if (status.value === 'draft' && !(await flushDraft())) throw new Error('draft not saved')
+    if (context !== readerLookup) return
+    if (!item.id || !item.rosterAssignmentId) throw new Error('reading not saved')
+    const result = await rostersApi.readerOptions(seriesId.value, date.value, item.id, item.rosterAssignmentId)
+    if (context !== readerLookup) return
+    readerOptions.value = result.people
+    readerRevision.value = result.revision
+  } catch (err) {
+    if (context === readerLookup) readerError.value = detail(err, "Couldn't load the ministry readers. You can still look up a substitute below.")
+  } finally {
+    if (context === readerLookup) readersLoading.value = false
+  }
+}
+
+async function replaceRosterReader(item: EditorItem) {
+  const personId = proposedReader.value
+  const revision = readerRevision.value
+  if (!personId || !revision || !item.rosterAssignmentId || !fullEditor.value || saving.value) return
+  readerError.value = ''
+  if (status.value === 'final' && hasUnsavedPlan.value) {
+    readerError.value = 'Save your pending changes before changing the rostered reader.'
+    return
+  }
+  if (status.value === 'draft' && !(await flushDraft())) {
+    readerError.value = 'Save the draft before changing the rostered reader.'
+    return
+  }
+  if (!item.id || changingReader.value !== item.editorId || !items.value.includes(item)) return
+  const context = loadSequence
+  saving.value = true
+  try {
+    const saved = await rostersApi.replaceReader(seriesId.value, date.value, item.id, item.rosterAssignmentId, revision, personId)
+    if (context !== loadSequence) return
+    const updated = saved.items.find(row => row.id === item.id)
+    if (!updated) return
+    plan.value = saved
+    Object.assign(item, { personId: updated.personId, personName: updated.personName ?? '',
+      personDisplayName: updated.personDisplayName, rosterAssignmentId: updated.rosterAssignmentId,
+      assignmentResponse: updated.assignmentResponse })
+    savedDraftSnapshot.value = planSnapshot(saved.serviceTheme ?? '', saved.items, saved.worshipTeamGroupId ?? null)
+    notice.value = 'Reader updated on the plan and ministry roster.'
+    closeReaderPicker()
+  } catch (err) {
+    if (context === loadSequence) readerError.value = detail(err, "Couldn't update the rostered reader. Try reopening this picker.")
+  } finally {
+    saving.value = false
+    scheduleAutosave()
+  }
+}
+
+function useGuestReader(item: EditorItem) {
+  const name = guestReader.value.trim()
+  if (!name || saving.value) return
+  item.personId = null
+  item.personName = name
+  item.personDisplayName = name
+  item.rosterAssignmentId = null
+  closeReaderPicker()
+}
+
 const choosePerson = (index: number, person: { id: number; firstName?: string; lastName?: string; preferredName?: string }) => {
   const item = items.value[index]
   item.rosterAssignmentId = null
@@ -837,6 +936,7 @@ const choosePerson = (index: number, person: { id: number; firstName?: string; l
   item.personDisplayName = [person.preferredName || person.firstName, person.lastName].filter(Boolean).join(' ')
   personResults.value[item.editorId] = []
   personQuery.value[item.editorId] = ''
+  if (changingReader.value === item.editorId) closeReaderPicker()
 }
 
 const clearPerson = (index: number) => {
@@ -1239,11 +1339,51 @@ const printPlan = () => window.print()
               <option v-for="duty in rosterChoices(item)" :key="duty.id" :value="duty.id">{{ duty.personName }} · {{ duty.label }}</option>
             </select>
           </label>
-          <p v-if="item.personId" class="text-sm text-gray-800">
-            {{ item.personDisplayName }} <span v-if="item.rosterAssignmentId" class="text-xs text-sky-800">· From ministry roster</span>
-            <button type="button" class="ml-2 text-sky-700" @click="clearPerson(index)">Change</button>
+          <p v-if="item.personId || (!isTemplate && item.itemType === 'reading' && item.personName && item.personDisplayName)" class="text-sm text-gray-800">
+            {{ item.personDisplayName || item.personName }} <span v-if="item.rosterAssignmentId" class="text-xs text-sky-800">· From ministry roster</span>
+            <button v-if="!isTemplate && item.itemType === 'reading'" type="button" class="ml-2 font-semibold text-sky-800" :disabled="saving"
+              :aria-expanded="changingReader === item.editorId" @click="changingReader === item.editorId ? closeReaderPicker() : openReaderPicker(item)">
+              {{ changingReader === item.editorId ? 'Cancel reader change' : 'Change reader' }}
+            </button>
+            <button v-else-if="item.personId" type="button" class="ml-2 text-sky-700" @click="clearPerson(index)">Change</button>
           </p>
-          <template v-else>
+          <div v-if="changingReader === item.editorId" class="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
+            <section v-if="canChangeRosterReader(item)" class="space-y-2" aria-label="Change ministry roster">
+              <label :for="'ministry-reader-' + item.editorId" class="block text-sm font-semibold text-slate-900">Change rostered reader</label>
+              <p class="text-xs text-slate-600">Choose a ministry member to update both the roster and this service plan.</p>
+              <p v-if="readersLoading" role="status" class="text-sm text-slate-600">Loading ministry readers…</p>
+              <div v-else-if="readerOptions.length" class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
+                <select :id="'ministry-reader-' + item.editorId" v-model="proposedReader" class="app-field min-w-0" :disabled="saving">
+                  <option value="">Select reader</option>
+                  <option v-for="person in readerOptions" :key="person.id" :value="person.id" :disabled="person.id === item.personId">{{ person.name }}{{ person.id === item.personId ? ' (current)' : '' }}</option>
+                </select>
+                <button type="button" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="!proposedReader || saving"
+                  @click="replaceRosterReader(item)">Update roster</button>
+              </div>
+              <p v-else-if="!readerError" class="text-sm text-slate-600">No active ministry readers are available.</p>
+            </section>
+            <p v-if="readerError" role="alert" class="text-sm text-red-700">{{ readerError }}</p>
+            <section :class="canChangeRosterReader(item) ? 'border-t border-slate-200 pt-3' : ''" class="space-y-2" aria-label="Assign a substitute">
+              <p class="text-sm font-semibold text-slate-900">Assign someone else for this service</p>
+              <p class="text-xs text-slate-600">This changes the plan only. The ministry roster stays as it is.</p>
+              <input v-model="personQuery[item.editorId]" aria-label="Find a substitute reader" class="app-field" placeholder="Search people by name" :disabled="saving" @input="searchPeople(item.editorId)" />
+              <ul v-if="personResults[item.editorId]?.length" class="rounded-md border border-slate-200 bg-white">
+                <li v-for="person in personResults[item.editorId]" :key="person.id">
+                  <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" :disabled="saving" @click="choosePerson(index, person)">
+                    <PersonAvatar :person="person" />
+                    <span>{{ person.preferredName || person.firstName }} {{ person.lastName }}</span>
+                  </button>
+                </li>
+              </ul>
+              <div class="flex flex-wrap gap-2">
+                <input v-model="guestReader" type="text" aria-label="Guest reader name" class="app-field min-w-0 flex-1" placeholder="Or enter a guest name" :disabled="saving"
+                  @keydown.enter.prevent="useGuestReader(item)" />
+                <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50" :disabled="!guestReader.trim() || saving"
+                  @click="useGuestReader(item)">Use guest</button>
+              </div>
+            </section>
+          </div>
+          <template v-else-if="!item.personId && !(!isTemplate && item.itemType === 'reading' && item.personName && item.personDisplayName)">
             <input v-model="personQuery[item.editorId]" class="app-field" placeholder="Search people, or type a guest name below" @input="searchPeople(item.editorId)" />
             <ul v-if="personResults[item.editorId]?.length" class="rounded-md border border-gray-200">
               <li v-for="person in personResults[item.editorId]" :key="person.id">
