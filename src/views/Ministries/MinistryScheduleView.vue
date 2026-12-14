@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import QuickReadingEntry from './QuickReadingEntry.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import { rostersApi, type Duty, type DutyInput, type Roster, type RosterService } from '@/api/rosters'
 
@@ -19,6 +20,7 @@ const notice = ref('')
 const draft = ref<DutyInput | null>(null)
 const chosen = ref('')
 const editing = ref<Duty | null>(null)
+const quick = ref(false)
 const dutyEditor = ref<HTMLFormElement | null>(null)
 let sequence = 0
 watch([id, start], async () => {
@@ -27,6 +29,7 @@ watch([id, start], async () => {
   busy.value = true
   error.value = ''
   draft.value = null
+  quick.value = false
   try { const data = await rostersApi.load(id.value, start.value, end.value); if (request === sequence) services.value = data }
   catch { if (request === sequence) { services.value = null; error.value = 'Could not load the roster.' } }
   finally { if (request === sequence) busy.value = false }
@@ -34,16 +37,17 @@ watch([id, start], async () => {
 
 const slots = computed(() => services.value?.slots.filter(s => s.state !== 'cancelled') ?? [])
 const drafts = computed(() => slots.value.filter(s => s.state === 'draft'))
+const readingMinistry = computed(() => /bible read|scripture read/i.test(services.value?.ministryName || '') || slots.value.some(s => s.planItemKind === 'reading'))
 const forService = (service: RosterService) => slots.value.filter(s => s.serviceSeriesId === service.seriesId && s.serviceOriginalDate === service.originalDate)
 const standalone = computed(() => slots.value.filter(s => s.dutyDate).sort((a, b) => a.dutyDate!.localeCompare(b.dutyDate!)))
 const open = (service?: RosterService, slot?: Duty) => {
   editing.value = slot || null
   chosen.value = slot ? (slot.personId ? 'person:' + slot.personId : 'team:' + slot.groupId) : ''
   draft.value = slot ? { ...slot } : {
-    label: /bible reader/i.test(services.value?.ministryName || '') ? 'Corporate Scripture reading' : '',
+    label: readingMinistry.value ? 'Corporate Scripture reading' : '',
     dutyDate: service ? null : start.value, serviceSeriesId: service?.seriesId ?? null,
     serviceOriginalDate: service?.originalDate ?? null, startTime: null, personId: null, groupId: null,
-    planItemKind: service && /bible reader/i.test(services.value?.ministryName || '') ? 'reading' : null,
+    planItemKind: service && readingMinistry.value ? 'reading' : null,
   }
   error.value = ''
   void nextTick(() => dutyEditor.value?.querySelector('input')?.focus())
@@ -67,6 +71,17 @@ async function save() {
     draft.value = null
     notice.value = 'Draft assignment saved.'
   } catch (e) { error.value = detail(e, 'Could not save the assignment.') }
+  finally { saving.value = false }
+}
+async function saveQuick(readings: { serviceSeriesId: number; serviceOriginalDate: string; personId: number }[]) {
+  saving.value = true
+  error.value = ''
+  try {
+    const assignments = await rostersApi.quickReadings(id.value, readings)
+    assignments.forEach(update)
+    notice.value = assignments.length + (assignments.length === 1 ? ' reading draft saved.' : ' reading drafts saved.')
+    quick.value = false
+  } catch (e) { error.value = detail(e, 'Could not save the readings. Your choices are still here.') }
   finally { saving.value = false }
 }
 async function publish() {
@@ -100,13 +115,17 @@ async function cancel(slot: Duty) {
           <h1 class="mt-1 text-3xl font-semibold text-slate-900">Roster</h1>
           <p class="mt-1 text-sm text-slate-600">Assign people or teams, then publish when the roster is ready.</p>
         </div>
-        <button v-if="services?.canEdit" class="app-link-btn inline-flex gap-2" type="button" :disabled="busy || saving" @click="open()">
+        <div v-if="services?.canEdit && !quick" class="flex flex-wrap gap-2">
+        <button v-if="readingMinistry" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" :disabled="busy || saving"
+          @click="quick = true; draft = null; error = ''">Quick entry readings</button>
+        <button class="app-link-btn inline-flex gap-2" type="button" :disabled="busy || saving" @click="open()">
           <span aria-hidden="true">+</span> Standalone duty
         </button>
+        </div>
       </div>
     </header>
 
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+    <div v-if="!quick" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="app-link-btn" aria-label="Previous 13 weeks" @click="start = shift(start, -91)"><span aria-hidden="true">‹</span></button>
         <input v-model="start" class="app-field !w-auto" type="date" aria-label="Start of roster window" required />
@@ -117,9 +136,12 @@ async function cancel(slot: Duty) {
         :disabled="!drafts.length || saving || busy" @click="publish">Publish {{ drafts.length || '' }} {{ drafts.length === 1 ? 'assignment' : 'assignments' }}</button>
     </div>
     <p v-if="notice" class="text-sm text-emerald-700" role="status">{{ notice }}</p>
-    <p v-if="error" class="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
+    <p v-if="error && !quick" class="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
 
-    <form v-if="draft" ref="dutyEditor" class="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4" @submit.prevent="save">
+    <QuickReadingEntry v-if="quick && services" :services="services.services" :slots="slots" :people="services.people" :saving="saving" :error="error"
+      @save="saveQuick" @close="quick = false; error = ''" />
+
+    <form v-if="draft && !quick" ref="dutyEditor" class="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4" @submit.prevent="save">
       <h2 class="font-semibold text-slate-900">{{ editing ? 'Edit assignment' : draft.serviceSeriesId ? 'Add a service duty' : 'Add a standalone duty' }}</h2>
       <p v-if="editing?.state === 'published'" class="text-sm text-amber-900">Saving changes returns this assignment to draft. Publish it again to put it back on the calendar.</p>
       <div class="grid gap-3 sm:grid-cols-2">
@@ -143,7 +165,7 @@ async function cancel(slot: Duty) {
       </div>
     </form>
     <LoadingIndicator v-if="busy" label="Loading roster…" />
-    <template v-else-if="services">
+    <template v-else-if="services && !quick">
       <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <h2 class="border-b border-slate-200 bg-slate-50 px-4 py-3 font-semibold text-slate-800">Services</h2>
         <p v-if="!services.services.length" class="p-4 text-sm text-slate-600">No services in this date range.</p>
