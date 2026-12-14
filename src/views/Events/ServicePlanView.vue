@@ -474,7 +474,7 @@ function saveDraftInBackground(): Promise<boolean> {
           const result = saved.items[index]
           const row = items.value.find(current => current.editorId === sent.editorId)
           if (row && result) row.id = result.id
-          if (sent.itemType === 'reading' && result?.itemType === 'reading') {
+          if (sent.itemType === 'corporate_reading' && result?.itemType === 'corporate_reading') {
             const current = items.value.find(row => row.editorId === sent.editorId)
             const unchanged = current && current.personId === sent.personId && current.personName === sent.personName &&
               current.rosterAssignmentId === sent.rosterAssignmentId && current.assignedGroupId === sent.assignedGroupId
@@ -602,6 +602,7 @@ const addMenuOpen = ref(false)
 const quickItems: { value: PlanItemType; label: string }[] = [
   { value: 'song', label: 'Song' },
   { value: 'reading', label: 'Reading' },
+  { value: 'corporate_reading', label: 'Corporate Bible Reading' },
   { value: 'prayer', label: 'Prayer' },
 ]
 function responseLabel(item: PlanItem) {
@@ -831,7 +832,7 @@ function pickRosterReader(item: PlanItem, event: Event) {
   assignRosterReader(item, Number((event.target as HTMLSelectElement).value))
 }
 const readerConflicts = computed(() => {
-  const readings = items.value.filter(item => item.itemType === 'reading')
+  const readings = items.value.filter(item => item.itemType === 'corporate_reading')
   return readings.flatMap(item => {
     if (item.assignedGroupId || (!item.personId && !item.personName?.trim())) return []
     const choices = rosterChoices(item)
@@ -853,8 +854,19 @@ async function useRosteredReader(item: PlanItem, dutyId: number) {
   }
 }
 
+const isReading = (item: PlanItem) => item.itemType === 'reading' || item.itemType === 'corporate_reading'
+
+function changeReadingType(item: PlanItem, event: Event) {
+  const type = (event.target as HTMLSelectElement).value
+  if (type !== 'reading' && type !== 'corporate_reading') return
+  if (item.itemType === type) return
+  item.itemType = type
+  if (type === 'reading') item.rosterAssignmentId = null
+  closeReaderPicker()
+}
+
 function canChangeRosterReader(item: PlanItem) {
-  return !isTemplate.value && item.itemType === 'reading' && !!item.rosterAssignmentId &&
+  return !isTemplate.value && item.itemType === 'corporate_reading' && !!item.rosterAssignmentId &&
     eligibleReaders.value.some(duty => duty.id === item.rosterAssignmentId) && plan.value?.occurrence.status !== 'cancelled'
 }
 
@@ -1314,7 +1326,15 @@ const printPlan = () => window.print()
         </div>
 
         <input v-else :id="'plan-title-' + item.editorId" v-model="item.title" :aria-label="item.itemType === 'sermon' ? 'Sermon title' : 'Item title'" class="app-field" :placeholder="item.itemType === 'sermon' ? 'Sermon title' : 'Title'" />
-        <input v-if="item.itemType === 'reading' || item.itemType === 'sermon'" v-model="item.scriptureReference" :aria-label="item.itemType === 'sermon' ? 'Sermon passage' : 'Scripture reading passage'" class="app-field" placeholder="Passage, such as John 1:1-14" />
+        <label v-if="fullEditor && isReading(item)" class="block text-sm font-medium text-slate-700">
+          Reading type
+          <select class="app-field mt-1" :value="item.itemType" @change="changeReadingType(item, $event)">
+            <option value="reading">Reading</option>
+            <option value="corporate_reading">Corporate Bible Reading</option>
+          </select>
+          <span class="mt-1 block text-xs font-normal text-slate-600">{{ item.itemType === 'corporate_reading' ? 'Use this for the dedicated reading that can be assigned from the Bible Readers roster.' : 'Use this for a service-led reading, such as the call to worship. It does not use the Bible Readers roster.' }}</span>
+        </label>
+        <input v-if="isReading(item) || item.itemType === 'sermon'" v-model="item.scriptureReference" :aria-label="item.itemType === 'sermon' ? 'Sermon passage' : 'Scripture reading passage'" class="app-field" placeholder="Passage, such as John 1:1-14" />
         <RouterLink v-if="hasAnyScope('sermons.view') && !isTemplate && item.itemType === 'sermon' && item.sermonId" class="inline-block text-sm font-semibold text-indigo-700"
           :to="{ name: 'sermon-detail', params: { id: item.sermonId } }">View full sermon</RouterLink>
 
@@ -1332,16 +1352,16 @@ const printPlan = () => window.print()
           <p v-if="groupState === 'error'" class="text-sm text-red-700">Couldn't load groups. <button type="button" class="underline" @click="loadAssignmentGroups">Retry</button></p>
         </div>
         <div v-if="fullEditor" class="space-y-2">
-          <label v-if="!isTemplate && item.itemType === 'reading' && plan?.occurrence.status !== 'cancelled' && !item.personId && !item.personName && !item.assignedGroupId && rosterChoices(item).length" class="block text-sm text-slate-700">
+          <label v-if="!isTemplate && item.itemType === 'corporate_reading' && plan?.occurrence.status !== 'cancelled' && !item.personId && !item.personName && !item.assignedGroupId && rosterChoices(item).length" class="block text-sm text-slate-700">
             Use a rostered reader
             <select class="app-field mt-1" value="" @change="pickRosterReader(item, $event)">
               <option value="">Choose a reader</option>
               <option v-for="duty in rosterChoices(item)" :key="duty.id" :value="duty.id">{{ duty.personName }} · {{ duty.label }}</option>
             </select>
           </label>
-          <p v-if="item.personId || (!isTemplate && item.itemType === 'reading' && item.personName && item.personDisplayName)" class="text-sm text-gray-800">
+          <p v-if="item.personId || (!isTemplate && isReading(item) && item.personName && item.personDisplayName)" class="text-sm text-gray-800">
             {{ item.personDisplayName || item.personName }} <span v-if="item.rosterAssignmentId" class="text-xs text-sky-800">· From ministry roster</span>
-            <button v-if="!isTemplate && item.itemType === 'reading'" type="button" class="ml-2 font-semibold text-sky-800" :disabled="saving"
+            <button v-if="!isTemplate && isReading(item)" type="button" class="ml-2 font-semibold text-sky-800" :disabled="saving"
               :aria-expanded="changingReader === item.editorId" @click="changingReader === item.editorId ? closeReaderPicker() : openReaderPicker(item)">
               {{ changingReader === item.editorId ? 'Cancel reader change' : 'Change reader' }}
             </button>
@@ -1383,7 +1403,7 @@ const printPlan = () => window.print()
               </div>
             </section>
           </div>
-          <template v-else-if="!item.personId && !(!isTemplate && item.itemType === 'reading' && item.personName && item.personDisplayName)">
+          <template v-else-if="!item.personId && !(!isTemplate && isReading(item) && item.personName && item.personDisplayName)">
             <input v-model="personQuery[item.editorId]" class="app-field" placeholder="Search people, or type a guest name below" @input="searchPeople(item.editorId)" />
             <ul v-if="personResults[item.editorId]?.length" class="rounded-md border border-gray-200">
               <li v-for="person in personResults[item.editorId]" :key="person.id">

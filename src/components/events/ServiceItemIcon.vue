@@ -4,7 +4,7 @@ import type { PlanItemType } from '@/api/events'
 defineProps<{ type: PlanItemType }>()
 
 // Small, single-colour symbols that stay legible next to the running order.
-const paths: Record<PlanItemType, string> = {
+const paths: Record<Exclude<PlanItemType, 'corporate_reading'>, string> = {
   song: 'M9 17.5V6l11-2v11.5M9 10l11-2M9 17.5c0 1.4-1.5 2.5-3.4 2.5S3 19.2 3 18s1.5-2.5 3.4-2.5S9 16.3 9 17.5Zm11-2c0 1.4-1.5 2.5-3.4 2.5S14 17.2 14 16s1.5-2.5 3.4-2.5 2.6.8 2.6 2Z',
   prayer: 'M12 4c-1.1 0-1.6.7-1.7 1.7l-.5 4.9-2 3.4-2.3 1.5L3 20h5l3.5-4.2.5-2.2V4Zm0 0c1.1 0 1.6.7 1.7 1.7l.5 4.9 2 3.4 2.3 1.5L21 20h-5l-3.5-4.2-.5-2.2',
   reading: 'M12 6.5C9.5 4.5 6 4 3 5v13c3-1 6.5-.5 9 1.5 2.5-2 6-2.5 9-1.5V5c-3-1-6.5-.5-9 1.5Zm0 0v13',
@@ -22,6 +22,6 @@ const paths: Record<PlanItemType, string> = {
 <template>
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor"
     stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
-    <path :d="paths[type] ?? paths.custom" />
+    <path :d="paths[type === 'corporate_reading' ? 'reading' : type] ?? paths.custom" />
   </svg>
 </template>

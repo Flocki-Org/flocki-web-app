@@ -8,6 +8,7 @@ export type PlanState = 'not_started' | 'draft' | 'final'
 export type PlanItemType =
   | 'song'
   | 'reading'
+  | 'corporate_reading'
   | 'sermon'
   | 'prayer'
   | 'communion'
@@ -398,7 +399,7 @@ export const assignmentResponseLabels: Record<AssignmentResponseStatus, string> 
 
 export function planItemPayload(item: PlanItem, worshipTeamGroupId?: number | null) {
   const response = currentAssignmentResponse(item, worshipTeamGroupId)
-  const payload = { ...itemPayload(item), ...(item.itemType === 'reading' ? { rosterAssignmentId: item.rosterAssignmentId ?? null } : {}), assignmentResponse: response ? { ...response, note: response.note?.trim() || null } : null }
+  const payload = { ...itemPayload(item), ...(item.itemType === 'corporate_reading' ? { rosterAssignmentId: item.rosterAssignmentId ?? null } : {}), assignmentResponse: response ? { ...response, note: response.note?.trim() || null } : null }
   return item.itemType === 'sermon'
     ? { ...payload, sermonId: item.sermonId ?? null, sermonRevision: item.sermonRevision ?? null }
     : payload
