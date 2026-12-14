@@ -1,3 +1,4 @@
+import type { PlanDuty } from '@/api/rosters'
 import { axios } from '@/axios'
 
 export type Weekday = 'MO' | 'TU' | 'WE' | 'TH' | 'FR' | 'SA' | 'SU'
@@ -105,6 +106,7 @@ export interface Occurrence {
   cancelReason?: string | null
   overriddenFields: string[]
   planState?: PlanState | null
+  rosterDutyCount?: number
   planItemCount: number
 }
 
@@ -123,6 +125,7 @@ export interface AssignmentResponse {
 }
 
 export interface PlanItem {
+  rosterAssignmentId?: number | null
   id?: number
   position?: number
   itemType: PlanItemType
@@ -151,6 +154,7 @@ export interface PlanItem {
 }
 
 export interface Plan {
+  rosterDuties?: PlanDuty[]
   canEdit: boolean
   canEditSongs: boolean
   canFinalise: boolean
@@ -394,7 +398,7 @@ export const assignmentResponseLabels: Record<AssignmentResponseStatus, string> 
 
 export function planItemPayload(item: PlanItem, worshipTeamGroupId?: number | null) {
   const response = currentAssignmentResponse(item, worshipTeamGroupId)
-  const payload = { ...itemPayload(item), assignmentResponse: response ? { ...response, note: response.note?.trim() || null } : null }
+  const payload = { ...itemPayload(item), ...(item.itemType === 'reading' ? { rosterAssignmentId: item.rosterAssignmentId ?? null } : {}), assignmentResponse: response ? { ...response, note: response.note?.trim() || null } : null }
   return item.itemType === 'sermon'
     ? { ...payload, sermonId: item.sermonId ?? null, sermonRevision: item.sermonRevision ?? null }
     : payload

@@ -1,0 +1,201 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import QuickReadingEntry from './QuickReadingEntry.vue'
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
+import { rostersApi, type Duty, type DutyInput, type Roster, type RosterService } from '@/api/rosters'
+
+const props = defineProps<{ ministryId?: number; bibleReading?: boolean }>()
+const route = useRoute()
+const id = computed(() => String(props.ministryId ?? route.params.id))
+const dateString = (d: Date) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+const shift = (iso: string, days: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + days); return dateString(d) }
+const dateLabel = (iso: string) => new Intl.DateTimeFormat('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00:00'))
+const start = ref(dateString(new Date()))
+const end = computed(() => shift(start.value, 90))
+const services = ref<Roster | null>(null)
+const busy = ref(false)
+const saving = ref(false)
+const error = ref('')
+const notice = ref('')
+const draft = ref<DutyInput | null>(null)
+const chosen = ref('')
+const editing = ref<Duty | null>(null)
+const quick = ref(false)
+const dutyEditor = ref<HTMLFormElement | null>(null)
+let sequence = 0
+watch([id, start], async () => {
+  if (!start.value) return
+  const request = ++sequence
+  busy.value = true
+  error.value = ''
+  draft.value = null
+  quick.value = false
+  try { const data = await rostersApi.load(id.value, start.value, end.value); if (request === sequence) services.value = data }
+  catch { if (request === sequence) { services.value = null; error.value = 'Could not load the roster.' } }
+  finally { if (request === sequence) busy.value = false }
+}, { immediate: true })
+
+const slots = computed(() => services.value?.slots.filter(s => s.state !== 'cancelled') ?? [])
+const drafts = computed(() => slots.value.filter(s => s.state === 'draft'))
+const readingMinistry = computed(() => /bible read|scripture read/i.test(services.value?.ministryName || '') || slots.value.some(s => s.planItemKind === 'reading'))
+const forService = (service: RosterService) => slots.value.filter(s => s.serviceSeriesId === service.seriesId && s.serviceOriginalDate === service.originalDate)
+const standalone = computed(() => slots.value.filter(s => s.dutyDate).sort((a, b) => a.dutyDate!.localeCompare(b.dutyDate!)))
+const open = (service?: RosterService, slot?: Duty) => {
+  editing.value = slot || null
+  chosen.value = slot ? (slot.personId ? 'person:' + slot.personId : 'team:' + slot.groupId) : ''
+  draft.value = slot ? { ...slot } : {
+    label: readingMinistry.value ? 'Corporate Scripture reading' : '',
+    dutyDate: service ? null : start.value, serviceSeriesId: service?.seriesId ?? null,
+    serviceOriginalDate: service?.originalDate ?? null, startTime: null, personId: null, groupId: null,
+    planItemKind: service && readingMinistry.value ? 'reading' : null,
+  }
+  error.value = ''
+  void nextTick(() => dutyEditor.value?.querySelector('input')?.focus())
+}
+const detail = (e: unknown, fallback: string) => {
+  const value = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
+  return typeof value === 'string' ? value : fallback
+}
+const update = (row: Duty) => {
+  if (services.value) services.value.slots = [...services.value.slots.filter(other => other.id !== row.id), row]
+}
+async function save() {
+  if (!draft.value || !services.value || saving.value) return
+  const [kind, picked] = chosen.value.split(':')
+  const payload = { ...draft.value, personId: kind === 'person' ? Number(picked) : null, groupId: kind === 'team' ? Number(picked) : null,
+    planItemKind: kind === 'person' ? draft.value.planItemKind : null }
+  saving.value = true
+  error.value = ''
+  try {
+    update(editing.value ? await rostersApi.edit(id.value, editing.value, payload) : await rostersApi.create(id.value, payload))
+    draft.value = null
+    notice.value = 'Draft assignment saved.'
+  } catch (e) { error.value = detail(e, 'Could not save the assignment.') }
+  finally { saving.value = false }
+}
+async function saveQuick(readings: { serviceSeriesId: number; serviceOriginalDate: string; personId: number }[]) {
+  saving.value = true
+  error.value = ''
+  try {
+    const assignments = await rostersApi.quickReadings(id.value, readings)
+    assignments.forEach(update)
+    notice.value = assignments.length + (assignments.length === 1 ? ' reading draft saved.' : ' reading drafts saved.')
+    quick.value = false
+  } catch (e) { error.value = detail(e, 'Could not save the readings. Your choices are still here.') }
+  finally { saving.value = false }
+}
+async function publish() {
+  if (!drafts.value.length || saving.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    const result = await rostersApi.publish(id.value, drafts.value)
+    result.forEach(update)
+    notice.value = result.length === 1 ? 'One assignment published.' : result.length + ' assignments published.'
+  } catch (e) { error.value = detail(e, 'Could not publish the roster.') }
+  finally { saving.value = false }
+}
+async function cancel(slot: Duty) {
+  if (saving.value || !confirm('Cancel this assignment?')) return
+  saving.value = true
+  try { update(await rostersApi.cancel(id.value, slot)); draft.value = null; notice.value = 'Assignment cancelled.' }
+  catch (e) { error.value = detail(e, 'Could not cancel the assignment.') }
+  finally { saving.value = false }
+}
+</script>
+
+<template>
+  <div class="app-page">
+  <div class="mx-auto max-w-5xl space-y-5 px-4 py-6 sm:px-6">
+    <header class="space-y-3">
+      <RouterLink v-if="!bibleReading" class="text-sm font-medium text-sky-700" :to="{ name: 'ministry-rosters' }">‹ All rosters</RouterLink>
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-widest text-sky-700">{{ services?.ministryName || 'Ministries' }}</p>
+          <h1 class="mt-1 text-3xl font-semibold text-slate-900">{{ bibleReading ? 'Bible Reading' : 'Roster' }}</h1>
+          <p class="mt-1 text-sm text-slate-600">Assign people or teams, then publish when the roster is ready.</p>
+        </div>
+        <div v-if="services?.canEdit && !quick" class="flex flex-wrap gap-2">
+        <button v-if="readingMinistry" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" :disabled="busy || saving"
+          @click="quick = true; draft = null; error = ''">Quick entry readings</button>
+        <button class="app-link-btn inline-flex gap-2" type="button" :disabled="busy || saving" @click="open()">
+          <span aria-hidden="true">+</span> Standalone duty
+        </button>
+        </div>
+      </div>
+    </header>
+
+    <div v-if="!quick" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+      <div class="flex flex-wrap items-center gap-2">
+        <button type="button" class="app-link-btn" aria-label="Previous 13 weeks" @click="start = shift(start, -91)"><span aria-hidden="true">‹</span></button>
+        <input v-model="start" class="app-field !w-auto" type="date" aria-label="Start of roster window" required />
+        <button type="button" class="app-link-btn" aria-label="Next 13 weeks" @click="start = shift(start, 91)"><span aria-hidden="true">›</span></button>
+        <span v-if="start" class="text-sm text-slate-600">through {{ dateLabel(end) }}</span>
+      </div>
+      <button v-if="services?.canEdit" type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+        :disabled="!drafts.length || saving || busy" @click="publish">Publish {{ drafts.length || '' }} {{ drafts.length === 1 ? 'assignment' : 'assignments' }}</button>
+    </div>
+    <p v-if="notice" class="text-sm text-emerald-700" role="status">{{ notice }}</p>
+    <p v-if="error && !quick" class="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
+
+    <QuickReadingEntry v-if="quick && services" :services="services.services" :slots="slots" :people="services.people" :saving="saving" :error="error"
+      @save="saveQuick" @close="quick = false; error = ''" />
+
+    <form v-if="draft && !quick" ref="dutyEditor" class="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4" @submit.prevent="save">
+      <h2 class="font-semibold text-slate-900">{{ editing ? 'Edit assignment' : draft.serviceSeriesId ? 'Add a service duty' : 'Add a standalone duty' }}</h2>
+      <p v-if="editing?.state === 'published'" class="text-sm text-amber-900">Saving changes returns this assignment to draft. Publish it again to put it back on the calendar.</p>
+      <div class="grid gap-3 sm:grid-cols-2">
+        <label class="text-sm">Duty name<input v-model="draft.label" class="app-field mt-1" required maxlength="120"></label>
+        <label class="text-sm">Person or team<select v-model="chosen" class="app-field mt-1" required>
+          <option value="">Choose someone</option>
+          <optgroup v-if="services?.people.length" label="People"><option v-for="person in services.people" :key="person.id" :value="'person:' + person.id">{{ person.name }}</option></optgroup>
+          <optgroup v-if="services?.teams.length" label="Teams"><option v-for="team in services.teams" :key="team.id" :value="'team:' + team.id">{{ team.name }}</option></optgroup>
+        </select></label>
+        <label v-if="!draft.serviceSeriesId" class="text-sm">Date<input v-model="draft.dutyDate" class="app-field mt-1" type="date" required></label>
+        <label v-if="!draft.serviceSeriesId" class="text-sm">Time (optional)<input v-model="draft.startTime" class="app-field mt-1" type="time"></label>
+        <label v-if="draft.serviceSeriesId && !chosen.startsWith('team:')" class="flex items-center gap-2 text-sm">
+          <input type="checkbox" :checked="draft.planItemKind === 'reading'" @change="draft.planItemKind = ($event.target as HTMLInputElement).checked ? 'reading' : null">
+          Link to a Scripture reading in the service plan
+        </label>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="saving">Save draft</button>
+        <button type="button" class="app-link-btn" @click="draft = null">Close</button>
+        <button v-if="editing" type="button" class="ml-auto text-sm text-red-700" :disabled="saving" @click="cancel(editing)">Cancel assignment</button>
+      </div>
+    </form>
+    <LoadingIndicator v-if="busy" label="Loading roster…" />
+    <template v-else-if="services && !quick">
+      <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <h2 class="border-b border-slate-200 bg-slate-50 px-4 py-3 font-semibold text-slate-800">Services</h2>
+        <p v-if="!services.services.length" class="p-4 text-sm text-slate-600">No services in this date range.</p>
+        <ul v-else class="divide-y divide-slate-100">
+          <li v-for="service in services.services" :key="service.seriesId + ':' + service.originalDate" class="grid gap-3 p-4 sm:grid-cols-[9rem_1fr_auto] sm:items-start">
+            <div><p class="font-semibold text-slate-900">{{ dateLabel(service.date) }}</p><p class="text-xs text-slate-600">{{ service.time?.slice(0, 5) }} {{ service.status === 'cancelled' ? 'Cancelled' : '' }}</p></div>
+            <div class="min-w-0"><p class="text-sm font-medium text-slate-700">{{ service.title }}</p>
+              <div v-if="forService(service).length" class="mt-2 flex flex-wrap gap-2">
+                <component :is="services.canEdit ? 'button' : 'span'" v-for="slot in forService(service)" :key="slot.id" type="button"
+                  class="rounded-md px-2 py-1 text-left text-xs font-medium"
+                  :class="slot.state === 'draft' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'"
+                  @click="services.canEdit && open(service, slot)">{{ slot.assigneeName }} · {{ slot.label }} · {{ slot.state === 'draft' ? 'Draft' : 'Published' }}</component>
+              </div>
+              <p v-else class="mt-1 text-xs text-slate-500">No one rostered</p>
+            </div>
+            <button v-if="services.canEdit && service.status !== 'cancelled'" type="button" class="app-link-btn inline-flex items-center gap-1 justify-self-start"
+              @click="open(service)"><span aria-hidden="true">+</span> Add duty</button>
+          </li>
+        </ul>
+      </section>
+      <section v-if="standalone.length" class="rounded-xl border border-slate-200 bg-white p-4">
+        <h2 class="mb-3 font-semibold text-slate-800">Standalone duties</h2>
+        <ul class="space-y-2"><li v-for="slot in standalone" :key="slot.id" class="flex flex-wrap items-center gap-2 text-sm">
+          <span class="font-medium">{{ dateLabel(slot.dutyDate!) }} {{ slot.startTime?.slice(0, 5) }}</span>
+          <span>{{ slot.label }} · {{ slot.assigneeName }} · {{ slot.state }}</span>
+          <button v-if="services.canEdit" class="app-link-btn ml-auto" type="button" @click="open(undefined, slot)">Edit</button>
+        </li></ul>
+      </section>
+    </template>
+  </div>
+  </div>
+</template>

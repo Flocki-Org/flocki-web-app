@@ -124,6 +124,16 @@ const router = createRouter({
           component: () => import('@/views/Ministries/MinistryListView.vue'),
         },
         {
+          path: 'ministry-rosters',
+          name: 'ministry-rosters',
+          component: () => import('@/views/Ministries/MinistryRostersIndex.vue'),
+        },
+        {
+          path: 'ministries/:id/roster',
+          name: 'ministry-schedule',
+          component: () => import('@/views/Ministries/MinistryScheduleView.vue'),
+        },
+        {
           path: 'ministries/:id',
           name: 'ministry',
           component: () => import('@/views/Ministries/MinistryView.vue'),
@@ -158,6 +168,11 @@ const router = createRouter({
           path: 'services/new',
           name: 'new-service-plan',
           component: () => import('@/views/Events/NewServicePlanView.vue'),
+        },
+        {
+          path: 'services/bible-reading',
+          name: 'bible-reading',
+          component: () => import('@/views/Ministries/BibleReadingRosterView.vue'),
         },
         {
           path: 'services/service-leaders',

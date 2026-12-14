@@ -9,6 +9,7 @@ export type AccessIdentity = {
   roles: { id: number; name: string; key: string }[]
   superadmin: boolean
   ledStudyIds?: number[]
+  ledMinistryIds?: number[]
   administeredGroupIds?: number[]
   avatarVersion?: string | null
 }
@@ -62,6 +63,8 @@ const routePermissions: Record<string, string[]> = {
 }
 
 export function canOpenRoute(name: unknown): boolean {
+  if (name === 'ministry-rosters' || name === 'bible-reading') return hasPermission('departments.view') || hasPermission('departments.edit') || Boolean(accessIdentity.value?.ledMinistryIds?.length)
+
   if (name === 'people-address-map') return hasPermission('addresses.view')
   if (name === 'ministry-groups') return canOpenRoute('groups')
   if (name === 'member-maps' || name === 'ministry-address-map') return hasPermission('addresses.view') || Boolean(accessIdentity.value?.ledStudyIds?.length)

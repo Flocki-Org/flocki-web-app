@@ -282,6 +282,7 @@ async function loadBookletRequest() {
             {{ occurrence.planState === 'final' ? 'Final' : occurrence.planState === 'draft' ? 'Draft' : 'Not started' }}
             · {{ occurrence.planItemCount }} {{ occurrence.planItemCount === 1 ? 'item' : 'items' }}
           </p>
+          <p v-if="occurrence.rosterDutyCount" class="mt-2 text-sm font-medium text-sky-800">{{ occurrence.rosterDutyCount }} published ministry {{ occurrence.rosterDutyCount === 1 ? 'assignment' : 'assignments' }} for this service.</p>
           <router-link class="app-link-btn mt-4" :to="planRoute(occurrence)">Open the plan</router-link>
           <SongBookletDownloads
             v-if="occurrence.status !== 'cancelled' && occurrence.planItemCount > 0" collapsible
