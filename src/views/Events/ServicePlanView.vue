@@ -1094,10 +1094,10 @@ const printPlan = () => window.print()
               <span class="text-right text-xs tabular-nums text-slate-500">{{ item.durationMinutes || 0 }} min</span>
             </button>
             <div v-if="fullEditor" class="flex shrink-0 items-center gap-0.5 pl-1">
-              <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
-              <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="index === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
+              <button type="button" class="plan-row-action" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
+              <button type="button" class="plan-row-action" :disabled="index === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
               <Menu as="div" class="relative flex shrink-0 items-center">
-                <MenuButton type="button" class="app-toolbar-btn shrink-0 disabled:opacity-40"
+                <MenuButton type="button" class="plan-row-action"
                   :aria-label="'Actions for item ' + (index + 1)" title="Item actions"
                   :disabled="saving || draggedId !== null">
                   <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">
@@ -1236,6 +1236,33 @@ const printPlan = () => window.print()
 </template>
 
 <style scoped>
+.plan-row-action {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  color: var(--color-slate-600);
+}
+
+.plan-row-action:enabled:hover,
+.plan-row-action[aria-expanded='true'] {
+  background: var(--color-slate-100);
+  color: var(--color-slate-900);
+}
+
+.plan-row-action:focus-visible {
+  outline: 2px solid var(--color-indigo-600);
+  outline-offset: 1px;
+}
+
+.plan-row-action:disabled {
+  opacity: 0.3;
+}
+
+
 [data-drop-position]::after {
   position: absolute;
   z-index: 1;
