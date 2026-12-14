@@ -42,7 +42,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
           )
 
     ul.flex.flex-col.mt-4.pb-8
-      li(v-for="item in visibleMenu" :key="item.name")
+      li(v-for="item in visibleMenu" :key="item.key || item.name")
         component(
           :is="item.to ? 'router-link' : 'button'"
           :class="menuItemClass"
@@ -69,7 +69,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
             )
 
         ul(v-if="item.subMenu && checkIfSubmenuShouldDisplay(item, $route)")
-          li(v-for="subItem in item.subMenu" :key="subItem.name")
+          li(v-for="subItem in item.subMenu" :key="subItem.key || subItem.name")
             router-link.flex.items-center.text-gray-600.no-underline.py-2(
               class="px-5 sm:px-6 text-sm hover:bg-gray-50 hover:text-gray-900"
               :to="subItem.to"
@@ -80,8 +80,9 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
 </template>
 
 <script setup>
-import { computed, ref, watch } from 'vue'
-import { canOpenRoute } from '@/accessSession'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { axios } from '@/axios'
+import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { useRoute } from 'vue-router'
 import { getFullImageUrl } from '@/imageUtils'
 import { useSidebar } from '@/composables/useSidebar'
@@ -119,6 +120,7 @@ const menu = [
         },
         openForPath: '/people',
       },
+      { name: "Address map", to: { name: 'people-address-map' } },
       {
         name: "Households",
         to: {
@@ -151,7 +153,7 @@ const menu = [
         to: { name: 'song-booklet-builder' },
       },
       {
-        name: "Worship Group",
+        name: "Worship roster",
         to: { name: 'worship-group' },
       },
       {
@@ -236,14 +238,63 @@ const menu = [
   }
 ]
 
-const visibleMenu = computed(() => menu.flatMap(item => {
+const pins = ref([])
+let generation = 0
+async function refreshPins() {
+  const request = ++generation
+  if (!accessIdentity.value) { pins.value = []; return }
+  try {
+    const { data } = await axios.get('/navigation/pinned-ministries')
+    if (request === generation) pins.value = data
+  } catch {
+    if (request === generation) pins.value = []
+  }
+}
+watch(accessIdentity, (identity, previous) => {
+  if (identity?.user.id !== previous?.user.id) pins.value = []
+  void refreshPins()
+}, { immediate: true })
+onMounted(() => window.addEventListener('flocki-pinned-ministries-changed', refreshPins))
+onUnmounted(() => window.removeEventListener('flocki-pinned-ministries-changed', refreshPins))
+
+function pinnedItem(pin) {
+  const key = 'ministry-' + pin.id
+  const base = { name: pin.name, key, svgIcon: menu.find(item => item.name === 'Ministries').svgIcon }
+  const subMenu = []
+  const ministryId = pin.id
+  if (pin.overview || pin.groups.length) {
+    let to = { name: 'ministry-groups', params: { ministryId } }
+    if (pin.overview) to = { name: 'ministry', params: { id: ministryId } }
+    else if (pin.groups.length === 1) to = { name: 'group', params: { id: pin.groups[0].id } }
+    subMenu.push({ name: 'Groups', key: key + '-groups', to })
+  }
+  if (pin.ministryMap || pin.hasStudyMaps) {
+    subMenu.push({ name: 'Address map', key: key + '-map', to: { name: 'ministry-address-map', params: { ministryId } } })
+  }
+  return { ...base, subMenu }
+}
+
+const visibleMenu = computed(() => menu.flatMap(original => {
+  let item = original
+  if (item.name === 'Worship') {
+    const teams = pins.value.filter(pin => pin.worship).flatMap(pin => {
+      return pinnedItem(pin).subMenu
+    })
+    item = { ...item, subMenu: [...item.subMenu, ...teams] }
+  }
   const subMenu = item.subMenu?.filter(link => canOpenRoute(link.to.name))
-  if (!canOpenRoute(item.to.name) && !subMenu?.length) return []
-  return [{ ...item, to: canOpenRoute(item.to.name) ? item.to : subMenu[0].to, subMenu: subMenu?.length ? subMenu : undefined }]
+  const links = canOpenRoute(item.to.name) || subMenu?.length
+    ? [{ ...item, to: canOpenRoute(item.to.name) ? item.to : subMenu[0].to, subMenu: subMenu?.length ? subMenu : undefined }] : []
+  if (item.name === 'Ministries') links.push(...pins.value.filter(pin => !pin.worship).map(pinnedItem))
+  return links
 }))
 
 const checkIfSubmenuShouldDisplay = (menuItem, route) => {
-  return menuItem.subMenu.some(item => item.to.name === route.name || (item.openForPath && route.path.startsWith(item.openForPath))) || currentSubmenu.value === menuItem.name
+  if (menuItem.name === 'Ministries' && pins.value.some(pin => {
+    const ministryId = route.params.ministryId || (route.name === 'ministry' && route.params.id)
+    return String(pin.id) === ministryId
+  })) return currentSubmenu.value === 'Ministries'
+  return menuItem.subMenu.some(item => item.to.name === route.name && (!item.to.params || Object.entries(item.to.params).every(([key, value]) => String(value) === route.params[key])) || (item.openForPath && route.path.startsWith(item.openForPath))) || currentSubmenu.value === (menuItem.key || menuItem.name)
 }
 
 const setCurrentSubmenu = (name) => {
@@ -252,7 +303,7 @@ const setCurrentSubmenu = (name) => {
 
 const onPrimaryItemClick = (item) => {
   if (item.subMenu) {
-    setCurrentSubmenu(item.name)
+    setCurrentSubmenu(item.key || item.name)
     return
   }
   close()

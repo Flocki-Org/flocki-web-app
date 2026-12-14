@@ -38,6 +38,7 @@ export default class Person extends Model {
   @Attr([]) relationships!: { id?: number; relationshipType?: string; direction?: string; relatedFirstName?: string | null; relatedLastName?: string | null; relatedPersonId?: number }[]
   @Attr([]) groups!: { groupId: number; groupName: string; role?: string | null; status?: string | null; category?: string | null }[]
   @Attr([]) socialMediaLinks!: { type?: string; url: string }[]
+  @Attr(false) canEditHomeAddress!: boolean
   @Attr([]) addresses!: Address[] | []
   @Attr([]) households!: Household[] | []
   @Attr(null) profileImage!: EntityImage | null

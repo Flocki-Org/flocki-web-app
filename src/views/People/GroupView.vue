@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { accessIdentity, hasPermission } from '@/accessSession'
+import MemberHomeAddress from '@/components/people/MemberHomeAddress.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
-import { inject, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import UserProfilePopup from '@/components/people/UserProfilePopup.vue'
@@ -24,9 +26,13 @@ const isLoading = ref(true)
 const showError = ref(false)
 const notice = ref('')
 const actionError = ref('')
-const roles = ref<{ id: number; name: string }[]>([])
+const roles = ref<{ id: number; name: string; isLeader: boolean }[]>([])
 const categories = ref<{ id: number; name: string }[]>([])
 const ministries = ref<{ id: number; name: string }[]>([])
+const ledStudy = computed(() => accessIdentity.value?.ledStudyIds?.includes(Number(route.params.id)))
+const canAssign = computed(() => hasPermission('groups.assign_leaders') || accessIdentity.value?.administeredGroupIds?.includes(Number(route.params.id)))
+const selectableRoles = computed(() => roles.value.filter(role => role.isLeader ? canAssign.value : hasPermission('groups.edit')))
+const addressMember = ref<{ id: number; firstName: string; lastName: string } | null>(null)
 const adminName = ref('')
 const renamingAdmin = ref(false)
 const pickedAdmin = ref<PersonHit | null>(null)
@@ -34,7 +40,7 @@ const addingAdmin = ref(false)
 const editing = ref(false)
 const saving = ref(false)
 const adding = ref(false)
-const roleName = ref('Member')
+const roleName = ref(hasPermission('groups.edit') ? 'Member' : 'Leader')
 const draft = ref({
   name: '',
   description: '',
@@ -252,7 +258,8 @@ const addEvent = () => {
         {{ group?.name }}
       </h1>
       <span v-if="group?.status" class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium capitalize text-sky-800">{{ group.status }}</span>
-      <Button v-if="group" stealth @click="openEdit">Edit group</Button>
+      <RouterLink v-if="group?.status === 'active' && (ledStudy || hasPermission('addresses.view'))" class="app-link-btn" :to="group.ministry ? { name: 'ministry-address-map', params: { ministryId: group.ministry.id, groupId: group.id } } : { name: 'member-maps', params: { kind: 'groups', id: group.id } }">Address map</RouterLink>
+      <Button v-if="group && hasPermission('groups.edit')" stealth @click="openEdit">Edit group</Button>
     </div>
     <div class="app-detail-grid" v-if="group">
       <div class="app-detail-primary">
@@ -282,16 +289,16 @@ const addEvent = () => {
             </ul>
           </template>
           <template v-else>
-            <div class="app-panel-pad space-y-3 border-b border-gray-100 pb-4">
+            <div v-if="canAssign || hasPermission('groups.edit')" class="app-panel-pad space-y-3 border-b border-gray-100 pb-4">
               <p class="text-sm font-medium text-gray-700">Add a person</p>
               <div class="flex flex-wrap items-center gap-2">
                 <label class="text-sm text-gray-500" for="new-member-role">Role</label>
                 <select id="new-member-role" v-model="roleName" class="app-field max-w-48" :disabled="adding">
-                  <option v-for="role in roles" :key="role.id" :value="role.name">{{ role.name }}</option>
+                  <option v-for="role in selectableRoles" :key="role.id" :value="role.name">{{ role.name }}</option>
                   <option v-if="roles.length === 0" value="Member">Member</option>
                 </select>
               </div>
-              <PersonSearch :exclude-ids="memberIds()" @select="addMember" />
+              <PersonSearch :assignment-lookup="!hasPermission('people.view')" :exclude-ids="memberIds()" @select="addMember" />
               <p class="text-xs text-gray-400">{{ adding ? 'Adding…' : 'Click a name to add them.' }}</p>
             </div>
             <div v-if="!group.members?.length" class="app-panel-pad pb-6 text-sm text-gray-400">No members yet.</div>
@@ -303,10 +310,12 @@ const addEvent = () => {
                     <span class="truncate font-medium text-gray-900">{{ member.person.firstName }} {{ member.person.lastName }}</span>
                   </span>
                 </UserProfilePopup>
-                <select class="app-field max-w-44" :value="member.role?.name" aria-label="Member role" @change="changeRole(member.person.id, ($event.target as HTMLSelectElement).value)">
-                  <option v-for="role in roles" :key="role.id" :value="role.name">{{ role.name }}</option>
+                <button v-if="ledStudy || hasPermission('addresses.view')" type="button" class="app-link-btn" @click="addressMember = member.person">Address</button>
+                <span v-if="!canAssign && (!hasPermission('groups.edit') || member.role?.isLeader)">{{ member.role?.name }}</span>
+                <select v-else class="app-field max-w-44" :value="member.role?.name" aria-label="Member role" @change="changeRole(member.person.id, ($event.target as HTMLSelectElement).value)">
+                  <option v-for="role in (member.role?.isLeader && canAssign ? roles : selectableRoles)" :key="role.id" :value="role.name">{{ role.name }}</option>
                 </select>
-                <button type="button" class="text-sm text-gray-400 hover:text-red-600" @click="removeMember(member.person.id, `${member.person.firstName} ${member.person.lastName}`)">Remove</button>
+                <button type="button" class="text-sm text-gray-400 hover:text-red-600" v-if="member.role?.isLeader ? canAssign : hasPermission('groups.edit')" @click="removeMember(member.person.id, `${member.person.firstName} ${member.person.lastName}`)">Remove</button>
               </li>
             </ul>
           </template>
@@ -316,7 +325,7 @@ const addEvent = () => {
         <div class="app-panel app-panel-pad py-6">
           <h2>Ministry</h2>
           <p class="mt-1 text-sm text-gray-500">Leave this empty until the group should belong to a ministry.</p>
-          <select class="app-field mt-3" :value="group.ministry?.id || ''" aria-label="Ministry" @change="assignMinistry">
+          <select v-if="hasPermission('groups.edit')" class="app-field mt-3" :value="group.ministry?.id || ''" aria-label="Ministry" @change="assignMinistry">
             <option value="">No ministry</option>
             <option v-for="ministry in ministries" :key="ministry.id" :value="ministry.id">{{ ministry.name }}</option>
           </select>
@@ -324,7 +333,7 @@ const addEvent = () => {
         <div class="app-panel app-panel-pad py-6">
           <h2>{{ group.administratorRoleName || 'Group Administrator' }}</h2>
           <p class="mt-1 text-sm text-gray-500">Who can manage this group. Assigning someone here does not add them to the member list. The role name is shared by every group.</p>
-          <form class="mt-3 flex gap-2" @submit.prevent="renameAdministratorRole">
+          <form class="mt-3 flex gap-2" v-if="hasPermission('groups.edit')" @submit.prevent="renameAdministratorRole">
             <input v-model="adminName" class="app-field" :placeholder="group.administratorRoleName" aria-label="Administrator role name" />
             <Button type="submit" stealth :show-loader="renamingAdmin">Rename</Button>
           </form>
@@ -336,10 +345,10 @@ const addEvent = () => {
                   <span class="truncate font-medium text-gray-800">{{ admin.person.firstName }} {{ admin.person.lastName }}</span>
                 </span>
               </UserProfilePopup>
-              <button type="button" class="text-gray-400 hover:text-red-600" @click="removeAdministrator(admin.person.id, `${admin.person.firstName} ${admin.person.lastName}`)">Remove</button>
+              <button type="button" class="text-gray-400 hover:text-red-600" v-if="hasPermission('roles.assign')" @click="removeAdministrator(admin.person.id, `${admin.person.firstName} ${admin.person.lastName}`)">Remove</button>
             </li>
           </ul>
-          <div class="mt-3 space-y-2">
+          <div v-if="hasPermission('roles.assign')" class="mt-3 space-y-2">
             <PersonSearch :exclude-ids="adminIds()" @select="pickedAdmin = $event" />
             <p v-if="pickedAdmin" class="text-sm text-gray-700">{{ pickedAdmin.firstName }} {{ pickedAdmin.lastName }}</p>
             <Button :show-loader="addingAdmin" :disabled="!pickedAdmin" @click="addAdministrator">Add administrator</Button>
@@ -385,4 +394,5 @@ const addEvent = () => {
       </div>
     </template>
   </Dialog>
+  <MemberHomeAddress v-if="addressMember" :key="addressMember.id" :member="addressMember" :editable="!!ledStudy || hasPermission('addresses.edit')" @close="addressMember = null" />
 </template>

@@ -12,7 +12,7 @@ export interface PersonHit {
   profileImage?: { id?: number | string | null } | null
 }
 
-const props = defineProps<{ excludeIds?: number[]; inline?: boolean }>()
+const props = defineProps<{ excludeIds?: number[]; inline?: boolean; assignmentLookup?: boolean }>()
 const emit = defineEmits<{ select: [person: PersonHit] }>()
 
 const axios = inject<AxiosInstance>('axios')!
@@ -28,7 +28,7 @@ const search = () => {
       results.value = []
       return
     }
-    const response = await axios.get('/people', { params: { full_name: term, page: 1, page_size: 8 } })
+    const response = await axios.get(props.assignmentLookup ? '/access/assignment-people' : '/people', { params: { full_name: term, page: 1, page_size: 8 } })
     const excluded = new Set(props.excludeIds ?? [])
     results.value = (response.data.items ?? []).filter((person: PersonHit) => !excluded.has(person.id))
   }, 250)

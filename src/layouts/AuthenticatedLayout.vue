@@ -37,7 +37,7 @@ onUnmounted(() => {
       <MainSidebar />
       <MainTopbar />
     </div>
-    <RouterView v-if="accessIdentity && canOpenRoute(route.name)" />
+    <RouterView :key="['group', 'ministry'].includes(String(route.name)) ? route.path : undefined" v-if="accessIdentity && canOpenRoute(route.name)" />
     <section v-else-if="accessIdentity" class="app-page p-6">
       <h1>Access not available</h1>
       <p class="mt-2 text-sm text-slate-600">Your current roles don’t give you access to this section.</p>

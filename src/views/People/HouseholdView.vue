@@ -9,11 +9,11 @@ import ImageCropperUploader from '../../components/ImageCropperUploader.vue'
 import { getHouseholdImageUrl } from '@/imageUtils'
 import CachedImage from '@/components/CachedImage.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
+import { hasPermission } from '@/accessSession'
 import AddressEntry, { type AddressDraft } from '@/components/AddressEntry.vue'
 import { addressProblem, emptyAddress } from '@/addressForm'
 import Household from '@/models/Household'
 import AddressDisplay from '../../components/AddressDisplay.vue'
-import AddressMap from '@/components/AddressMap.vue'
 import UserProfilePopup from '../../components/people/UserProfilePopup.vue'
 import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
@@ -117,7 +117,8 @@ const saveEdit = async () => {
   const current = household.value
   if (!current) return
   const next = draft.value
-  const problem = addressProblem(next.address)
+  const editAddress = hasPermission('addresses.edit') && hasPermission('addresses.view')
+  const problem = editAddress && addressProblem(next.address)
   if (problem) {
     editError.value = problem
     return
@@ -129,22 +130,24 @@ const saveEdit = async () => {
   savingEdit.value = true
   editError.value = ''
   try {
-    const addressPayload = {
-      ...next.address,
-      id: current.address?.id,
-      type: next.address.type || current.address?.type || 'home',
-      postalCode: next.address.postalCode || null,
-    }
     let addressId = current.address?.id
-    if (addressId) {
-      await axios.put(`/addresses/?id=${addressId}`, addressPayload)
-    } else {
-      const created = await axios.post('/addresses', addressPayload)
-      addressId = created.data.id
+    if (editAddress) {
+      const addressPayload = {
+        ...next.address,
+        id: current.address?.id,
+        type: next.address.type || current.address?.type || 'home',
+        postalCode: next.address.postalCode || null,
+      }
+      if (addressId) {
+        await axios.put(`/addresses/?id=${addressId}`, addressPayload)
+      } else {
+        const created = await axios.post('/addresses', addressPayload)
+        addressId = created.data.id
+      }
     }
     await axios.put(`/households?id=${current.id}`, {
       id: current.id,
-      addressId,
+      ...(editAddress ? { addressId } : {}),
       peopleIds: (current.people || []).map((person) => person.id),
       leaderId: next.leaderId,
       name: next.name.trim() || null,
@@ -278,16 +281,15 @@ const handleImageUploadFailed = () => {
           <p v-if="household.notes" class="app-panel-pad pb-6 text-sm whitespace-pre-wrap text-gray-600">{{ household.notes }}</p>
         </section>
 
-        <section class="rounded-xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
+        <section v-if="hasPermission('addresses.view')" class="rounded-xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
           <div class="flex items-center gap-3 app-panel-pad py-6">
             <h2 class="grow text-gray-700">Address</h2>
-            <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-md border border-gray-300 text-gray-400 hover:bg-gray-50" aria-label="Edit address" @click="openEdit">
+            <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-md border border-gray-300 text-gray-400 hover:bg-gray-50" v-if="hasPermission('addresses.edit')" aria-label="Edit address" @click="openEdit">
               <svg style="width:16px;height:16px" viewBox="0 0 24 24"><path fill="currentColor" d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z" /></svg>
             </button>
           </div>
           <div v-if="household.address" class="app-panel-pad pb-6 text-sm text-gray-600">
             <AddressDisplay :address="household.address" addressFormat="[[streetNumber]] [[street]] [[newline]] [[suburb]], [[city]], [[postalCode]] [[newline]] [[province]], [[country]]" />
-            <AddressMap :address="household.address" />
           </div>
           <p v-else class="app-panel-pad pb-6 text-sm text-gray-400">No address yet.</p>
         </section>
@@ -344,7 +346,7 @@ const handleImageUploadFailed = () => {
           <option v-for="member in household?.people || []" :key="member.id" :value="member.id">{{ personName(member) }}</option>
         </select>
       </label>
-      <AddressEntry v-model="draft.address" />
+      <AddressEntry v-if="hasPermission('addresses.edit') && hasPermission('addresses.view')" v-model="draft.address" />
     </div>
     <template #controls>
       <div class="flex items-center">
