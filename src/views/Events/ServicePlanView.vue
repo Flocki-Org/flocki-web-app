@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import { hasAnyScope, hasPermission } from '@/accessSession'
 import { songTitle } from '@/utils/songTitle'
@@ -546,14 +547,16 @@ async function revealPlanItem(editorId: number, focus = true) {
 
 const sundayView = ref<InstanceType<typeof ServiceSundayView> | null>(null)
 const insertAnchor = ref<number | null>(null)
-const insertLabel = computed(() => {
-  const item = items.value.find(row => row.editorId === insertAnchor.value)
-  return item ? 'After ' + (item.title || item.songName || planItemLabel(item.itemType)) : 'Before the first item'
-})
+const insertLabel = ref('')
 
-function openInsert(afterId: number | null) {
-  if (saving.value || !fullEditor.value) return
-  insertAnchor.value = afterId
+async function openRowInsert(index: number, position: 'above' | 'below', close: () => void) {
+  const row = items.value[index]
+  if (!row || saving.value || !fullEditor.value || draggedId.value !== null) return
+  insertAnchor.value = position === 'above' ? items.value[index - 1]?.editorId ?? null : row.editorId
+  insertLabel.value = (position === 'above' ? 'Above ' : 'Below ') +
+    (row.title || row.songName || (songNeedsTitle(row) ? 'Song to be chosen' : planItemLabel(row.itemType)))
+  close()
+  await nextTick()
   insertDialog.value?.showModal()
 }
 
@@ -1059,30 +1062,26 @@ const printPlan = () => window.print()
       </section>
       <p v-if="showSongValidation && incompleteSongs.length" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ missingSongsMessage }}</p>
       <p v-if="lookupError" role="alert" class="text-sm text-red-700">{{ lookupError }}</p>
-      <div v-if="items.length" class="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm">
-        <div v-if="fullEditor" class="relative flex h-6 items-center justify-center border-b border-slate-100 bg-slate-50"
-          @dragover="dragOver($event, gapTarget(0))" @dragleave="leaveGap" @drop="dropOn($event, gapTarget(0))">
-          <button type="button" aria-label="Add item before the first row" title="Add item here" :disabled="draggedId !== null"
-            class="z-[2] inline-flex size-6 items-center justify-center rounded-full border border-slate-200 bg-white text-base font-semibold text-slate-600 shadow-sm hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:invisible"
-            @click="openInsert(null)">+</button>
-        </div>
+      <div v-if="items.length" class="rounded-xl border border-slate-200 bg-white shadow-sm">
         <template v-for="(item, index) in items" :key="item.editorId">
-        <article :id="'plan-row-' + item.editorId" class="group relative"
+        <article :id="'plan-row-' + item.editorId" class="group relative first:rounded-t-xl last:rounded-b-xl"
           :data-drop-position="!saving && dragTargetId === item.editorId && draggedIndex >= 0 && draggedIndex !== index ? (draggedIndex > index ? 'before' : 'after') : undefined"
           @dragover="dragOver($event, index)" @dragleave="dragLeave($event, item.editorId)" @drop="dropOn($event, index)">
           <div class="flex min-h-16 items-stretch gap-1 border-l-4 border-transparent px-2 py-1 sm:gap-2 sm:px-4"
             :class="[
               !saving && dragTargetId === item.editorId ? 'bg-indigo-50' : openId === item.editorId ? 'border-l-indigo-600 bg-indigo-50/60' : 'hover:bg-slate-50',
               draggedId === item.editorId ? 'opacity-60' : '',
+              index === 0 ? 'rounded-t-xl' : '',
+              index === items.length - 1 && openId !== item.editorId ? 'rounded-b-xl' : '',
             ]">
             <span v-if="fullEditor" class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
               aria-hidden="true" title="Drag to reorder" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
-            <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.7rem_minmax(0,1fr)_2.6rem] items-center gap-2 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="canEditRow(item) && (openId = openId === item.editorId ? null : item.editorId)">
+            <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.3rem_minmax(0,1fr)_2.2rem] items-center gap-1.5 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="canEditRow(item) && (openId = openId === item.editorId ? null : item.editorId)">
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
               <span class="flex min-w-0 items-start gap-1.5 py-1 sm:gap-2">
                 <ServiceItemIcon :type="item.itemType" class="mt-0.5 size-4 shrink-0 text-slate-500" />
                 <span class="min-w-0">
-                  <span class="block truncate text-sm font-semibold text-slate-900">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
+                  <span class="line-clamp-2 break-words text-sm font-semibold text-slate-900 sm:block sm:truncate">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
                   <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
                   <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                   <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
@@ -1095,8 +1094,29 @@ const printPlan = () => window.print()
               <span class="text-right text-xs tabular-nums text-slate-500">{{ item.durationMinutes || 0 }} min</span>
             </button>
             <div v-if="fullEditor" class="flex shrink-0 items-center gap-0.5 pl-1">
-              <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
-              <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="index === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
+              <button type="button" class="plan-row-action" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
+              <button type="button" class="plan-row-action" :disabled="index === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
+              <Menu as="div" class="relative flex shrink-0 items-center">
+                <MenuButton type="button" class="plan-row-action"
+                  :aria-label="'Actions for item ' + (index + 1)" title="Item actions"
+                  :disabled="saving || draggedId !== null">
+                  <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">
+                    <circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" />
+                  </svg>
+                </MenuButton>
+                <MenuItems class="absolute right-0 top-full z-20 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg focus:outline-none">
+                  <MenuItem as="template" v-slot="{ active, close }">
+                    <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
+                      :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
+                      @click="openRowInsert(index, 'above', close)">Add item above</button>
+                  </MenuItem>
+                  <MenuItem as="template" v-slot="{ active, close }">
+                    <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
+                      :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
+                      @click="openRowInsert(index, 'below', close)">Add item below</button>
+                  </MenuItem>
+                </MenuItems>
+              </Menu>
             </div>
           </div>
           <div v-show="openId === item.editorId && canEditRow(item)" :id="'plan-fields-' + item.editorId" class="space-y-3 border-t border-indigo-100 bg-indigo-50/40 px-4 py-4 sm:px-8">
@@ -1181,12 +1201,8 @@ const printPlan = () => window.print()
           </div>
           </div>
         </article>
-        <div v-if="fullEditor" class="relative flex h-6 items-center justify-center border-y border-slate-100 bg-slate-50"
-          @dragover="dragOver($event, gapTarget(index + 1))" @dragleave="leaveGap" @drop="dropOn($event, gapTarget(index + 1))">
-          <button type="button" :aria-label="'Add item after row ' + (index + 1)" title="Add item here" :disabled="draggedId !== null"
-            class="z-[2] inline-flex size-6 items-center justify-center rounded-full border border-slate-200 bg-white text-base font-semibold text-slate-600 shadow-sm hover:border-indigo-300 hover:text-indigo-700 focus-visible:outline-2 focus-visible:outline-indigo-600 disabled:invisible"
-            @click="openInsert(item.editorId)">+</button>
-        </div>
+        <div v-if="index < items.length - 1" aria-hidden="true" class="h-px bg-slate-100"
+          @dragover="dragOver($event, gapTarget(index + 1))" @dragleave="leaveGap" @drop="dropOn($event, gapTarget(index + 1))" />
         </template>
       </div>
       <ServiceHandover v-if="fullEditor && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
@@ -1220,6 +1236,33 @@ const printPlan = () => window.print()
 </template>
 
 <style scoped>
+.plan-row-action {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  color: var(--color-slate-600);
+}
+
+.plan-row-action:enabled:hover,
+.plan-row-action[aria-expanded='true'] {
+  background: var(--color-slate-100);
+  color: var(--color-slate-900);
+}
+
+.plan-row-action:focus-visible {
+  outline: 2px solid var(--color-indigo-600);
+  outline-offset: 1px;
+}
+
+.plan-row-action:disabled {
+  opacity: 0.3;
+}
+
+
 [data-drop-position]::after {
   position: absolute;
   z-index: 1;
