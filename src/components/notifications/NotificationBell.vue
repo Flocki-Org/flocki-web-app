@@ -32,16 +32,23 @@ const requestError = ref('')
 const saving = ref<string | null>(null)
 let timer: number
 let generation = 0
+let accountGeneration = 0
 
 function activeAccount() { return accessIdentity.value?.user.id }
+function activeRequest() {
+  const user = activeAccount()
+  const account = accountGeneration
+  return () => Boolean(user && account === accountGeneration && user === activeAccount())
+}
 async function loadInbox(older = false, quiet = false) {
   const user = activeAccount()
   if (!user || loading.value) return
+  const isCurrent = activeRequest()
   const stamp = ++generation
   if (!quiet) loading.value = true
   try {
     const { data } = await axios.get<Inbox>('/notifications', { params: { before: older ? next.value : undefined } })
-    if (stamp !== generation || user !== activeAccount()) return
+    if (stamp !== generation || !isCurrent()) return
     unread.value = data.unreadCount
     if (!quiet || !ready.value || items.value.length <= 20) {
       items.value = older ? [...items.value, ...data.items] : data.items
@@ -50,9 +57,9 @@ async function loadInbox(older = false, quiet = false) {
     }
     if (!quiet) requestError.value = ''
   } catch {
-    if (!quiet && stamp === generation) requestError.value = 'Couldn’t load notifications. Try again.'
+    if (!quiet && stamp === generation && isCurrent()) requestError.value = 'Couldn’t load notifications. Try again.'
   } finally {
-    if (!quiet) loading.value = false
+    if (!quiet && isCurrent()) loading.value = false
   }
 }
 async function openPanel(open: boolean) {
@@ -63,37 +70,37 @@ async function openPanel(open: boolean) {
 }
 async function showSubscriptions() {
   tab.value = 'subscriptions'
-  const user = activeAccount()
+  const isCurrent = activeRequest()
   subscriptionsReady.value = false
   requestError.value = ''
   try {
     const { data } = await axios.get<Subscription[]>('/notifications/subscriptions')
-    if (user === activeAccount()) {
+    if (isCurrent()) {
       subscriptions.value = data
       subscriptionsReady.value = true
     }
-  } catch { if (user === activeAccount()) requestError.value = 'Couldn’t load subscriptions. Try again.' }
+  } catch { if (isCurrent()) requestError.value = 'Couldn’t load subscriptions. Try again.' }
 }
 async function toggleSubscription(item: Subscription) {
   if (saving.value) return
-  const user = activeAccount()
+  const isCurrent = activeRequest()
   requestError.value = ''
   saving.value = item.key
   try {
     await axios.put('/notifications/subscriptions/' + item.key, null, { params: { enabled: !item.subscribed } })
-    if (user === activeAccount()) item.subscribed = !item.subscribed
-  } catch { if (user === activeAccount()) requestError.value = 'Couldn’t save that subscription. Try again.' }
-  finally { saving.value = null }
+    if (isCurrent()) item.subscribed = !item.subscribed
+  } catch { if (isCurrent()) requestError.value = 'Couldn’t save that subscription. Try again.' }
+  finally { if (isCurrent()) saving.value = null }
 }
 async function mark(item?: Notice) {
   if (saving.value) return
-  const user = activeAccount()
+  const isCurrent = activeRequest()
   requestError.value = ''
   saving.value = 'read'
   ++generation
   try {
     await axios.post(item ? `/notifications/${item.id}/read` : '/notifications/read-all')
-    if (user !== activeAccount()) return
+    if (!isCurrent()) return
     if (item) {
       if (!item.read) unread.value = Math.max(0, unread.value - 1)
       item.read = true
@@ -101,11 +108,13 @@ async function mark(item?: Notice) {
       unread.value = 0
       items.value.forEach(row => { row.read = true })
     }
-  } catch { if (user === activeAccount()) requestError.value = 'Couldn’t mark as read. Try again.' }
-  finally { saving.value = null }
+  } catch { if (isCurrent()) requestError.value = 'Couldn’t mark as read. Try again.' }
+  finally { if (isCurrent()) saving.value = null }
 }
 async function follow(item: Notice, close: () => void) {
+  const isCurrent = activeRequest()
   if (!item.read) await mark(item)
+  if (!isCurrent()) return
   close()
   await router.push(item.path)
 }
@@ -114,7 +123,12 @@ const date = (value: string) => new Intl.DateTimeFormat(undefined, {
   month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 }).format(new Date(value))
 watch(() => accessIdentity.value?.user.id, () => {
+  ++accountGeneration
   ++generation
+  loading.value = false
+  saving.value = null
+  requestError.value = ''
+  tab.value = 'inbox'
   ready.value = false
   subscriptionsReady.value = false
   items.value = []
@@ -129,6 +143,7 @@ onMounted(() => {
   document.addEventListener('visibilitychange', refresh)
 })
 onUnmounted(() => {
+  ++accountGeneration
   ++generation
   window.clearInterval(timer)
   document.removeEventListener('visibilitychange', refresh)

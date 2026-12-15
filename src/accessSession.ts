@@ -18,7 +18,7 @@ export type AccessIdentity = {
 export const accessIdentity = shallowRef<AccessIdentity | null>(null)
 let refreshedAt = 0
 let revision = 0
-let inflight: Promise<void> | null = null
+let inflight: { revision: number; promise: Promise<void> } | null = null
 
 export function setAccessIdentity(identity: AccessIdentity | null) {
   revision++
@@ -43,14 +43,17 @@ export function hasAnyScope(permission: string) {
 
 export function refreshAccessIdentity(force = false): Promise<void> {
   if (!accessIdentity.value || (!force && Date.now() - refreshedAt < 15_000)) return Promise.resolve()
-  if (inflight) return inflight
+  if (inflight?.revision === revision) return inflight.promise
   const requested = revision
-  inflight = axios.get<AccessIdentity>('/auth/me').then(({ data }) => {
+  const promise = axios.get<AccessIdentity>('/auth/me').then(({ data }) => {
     if (requested === revision) setAccessIdentity(data)
   }).catch(error => {
     if (error?.response?.status === 401 && requested === revision) setAccessIdentity(null)
-  }).finally(() => { inflight = null })
-  return inflight
+  }).finally(() => {
+    if (inflight?.promise === promise) inflight = null
+  })
+  inflight = { revision: requested, promise }
+  return promise
 }
 
 const routePermissions: Record<string, string[]> = {

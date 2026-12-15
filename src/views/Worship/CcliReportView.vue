@@ -9,6 +9,8 @@ const start = ref(dayjs().startOf('year').format('YYYY-MM-DD'))
 const end = ref(dayjs().format('YYYY-MM-DD'))
 const rows = ref<SongUsage[]>([])
 const loadError = ref('')
+const downloadError = ref('')
+const downloading = ref(false)
 const loading = ref(true)
 let loadSequence = 0
 
@@ -29,13 +31,24 @@ const load = async () => {
 load()
 
 const download = async () => {
-  const csv = await eventsApi.ccliReportCsv(start.value, end.value)
-  const blob = new Blob([csv], { type: 'text/csv' })
-  const link = document.createElement('a')
-  link.href = URL.createObjectURL(blob)
-  link.download = `ccli-report-${start.value}-to-${end.value}.csv`
-  link.click()
-  URL.revokeObjectURL(link.href)
+  if (downloading.value) return
+  const from = start.value
+  const to = end.value
+  downloading.value = true
+  downloadError.value = ''
+  try {
+    const csv = await eventsApi.ccliReportCsv(from, to)
+    const blob = new Blob([csv], { type: 'text/csv' })
+    const link = document.createElement('a')
+    const url = URL.createObjectURL(blob)
+    try {
+      link.href = url
+      link.download = `ccli-report-${from}-to-${to}.csv`
+      link.click()
+    } finally { URL.revokeObjectURL(url) }
+  } catch {
+    downloadError.value = 'Could not download the CSV. Try again.'
+  } finally { downloading.value = false }
 }
 </script>
 
@@ -46,9 +59,10 @@ const download = async () => {
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>
       </router-link>
       <h1 class="grow">CCLI report</h1>
-      <Button @click="download">Download CSV</Button>
+      <Button :disabled="downloading" @click="download">{{ downloading ? 'Downloading…' : 'Download CSV' }}</Button>
     </div>
     <div class="app-page-section space-y-4">
+      <p v-if="downloadError" class="text-sm text-rose-700" role="alert">{{ downloadError }}</p>
       <form class="flex flex-wrap items-end gap-3" @submit.prevent="load">
         <label class="text-sm text-gray-700">From <input v-model="start" class="app-field mt-1" type="date" /></label>
         <label class="text-sm text-gray-700">To <input v-model="end" class="app-field mt-1" type="date" /></label>

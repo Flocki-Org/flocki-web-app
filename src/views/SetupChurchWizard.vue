@@ -1,6 +1,6 @@
 <template>
   <div class="min-h-screen flex flex-col items-center justify-center bg-gray-100 px-4 py-8">
-    <div v-if="error" class="error-banner">
+    <div v-if="error" class="error-banner" role="alert">
       <div class="error-banner-text">
         {{ error }}
       </div>
@@ -11,7 +11,7 @@
     <div class="w-full max-w-md bg-white p-5 sm:p-8 rounded-lg shadow-md">
       <h2 class="text-xl sm:text-2xl font-semibold mb-4">Church Setup Wizard</h2>
       <!-- Add description of this form -->
-      <div class="pb-3"><p>Please enter details fo the church. This will be used throughout the  app. <br> You will be able to edit these details later on.</p></div>
+      <div class="pb-3"><p>Please enter details for the church. This will be used throughout the  app. <br> You will be able to edit these details later on.</p></div>
       <form @submit.prevent="handleButtonClick" class="space-y-4">
         <div class="form-group">
           <label for="name" class="block font-medium">Church Name:</label>
@@ -49,6 +49,7 @@
                 id="logo"
                 ref="logoInput"
                 accept="image/*"
+                :disabled="isLoading"
                 class="w-full h-full opacity-0 cursor-pointer"
                 @change="handleFileSelect"
               />
@@ -101,50 +102,6 @@
 <script>
 import axios from 'axios';
 
-function createChurch() {
-  if (this.formData.logo_image_id == -1) {
-    this.formData.logo_image_id = null;
-  }
-  axios.post('/church', this.formData)
-      .then(response => {
-        console.error("submit completed");
-        if (response.status === 201 || response.status === 200) {
-          // Church created successfully
-          setTimeout(() => {
-            // Navigate to the dashboard route after the delay
-            this.isLoading = false;
-            this.$router.push({name: 'dashboard'});
-          }, 1000); // 2000 milliseconds = 2 seconds
-        } else {
-          console.log("error creating church");
-          this.error = 'Failed to create church.';
-          //display error banner for 2 seconds and redirect user to dashboard
-          setTimeout(() => {
-            // Navigate to the dashboard route after the delay
-            this.isLoading = false;
-            this.error = null;
-            this.$router.push({name: 'dashboard'});
-          }, 3000); // 3000 milliseconds = 3 seconds
-        }
-      })
-      .catch(error => {
-        console.error(error);
-        //this is a bit of a hack
-        if (error.response != null && error.response.data != null && error.response.data.detail == "Church has already been defined. You can only update the existing record.") {
-          this.error = 'A church has already been defined. You can only update the existing record.';
-        } else {
-          this.error = 'An error occurred while creating the church.';
-        }
-        this.isLoading = false;
-        setTimeout(() => {
-          // Navigate to the dashboard route after the delay
-          this.isLoading = false;
-          this.error = null;
-          this.$router.push({name: 'dashboard'});
-        }, 3000); // 3000 milliseconds = 3 seconds
-      })
-}
-
 export default {
   data() {
     return {
@@ -154,7 +111,7 @@ export default {
         email: '',
         phone: '',
         description: '',
-        logo_image_id: -1, //this will fail if not overwritten
+        logo_image_id: null,
         // Add more fields for address_id, logo_image_id, etc.\
       },
       error: null,
@@ -164,51 +121,58 @@ export default {
     };
   },
   methods: {
-    handleButtonClick(event) {
-      event.preventDefault()
+    async handleButtonClick() {
+      if (this.isLoading) return;
       this.isLoading = true;
+      this.error = null;
       try {
-          //const file = this.$refs.logoInput.files[0]; // Get the selected file
-      
-          // Create a FormData object to send the file to the server
-          if (this.file != null) {
-            const fd = new FormData();
-            fd.append('file', this.file);
-            axios.post('/image', fd, {
-              headers: {
-                'Content-Type': 'multipart/form-data', // Set the content type for file upload
-              },
-            }).then(response => {
-                  this.formData.logo_image_id=response.data.id;
-                  // Send a POST request to create the church
-                  createChurch.call(this);
-            }).catch(error => {
-              console.error('Error uploading logo:', error);
-              this.isLoading = false;
-              this.error = 'An error occurred while uploading the logo. Please try again';
-              setTimeout(() => {
-                // Navigate to the dashboard route after the delay
-                this.isLoading = false;
-                this.error = null;
-              }, 2000); // 2000 milliseconds = 2 seconds
-            });
-          } else {
-            createChurch.call(this);
+        if (this.file && this.formData.logo_image_id === null) {
+          const data = new FormData();
+          data.append('file', this.file);
+          try {
+            const response = await axios.post('/image', data);
+            this.formData.logo_image_id = response.data.id;
+          } catch {
+            this.error = 'An error occurred while uploading the logo. Please try again.';
+            return;
           }
-
+        }
+        const response = await axios.post('/church', {
+          ...this.formData,
+          email: this.formData.email.trim() || null,
+          website: this.formData.website.trim() || null,
+        });
+        if (response.status === 201 || response.status === 200) {
+          await this.$router.push({ name: 'dashboard' });
+        } else {
+          this.error = 'Failed to create church.';
+        }
       } catch (error) {
-          console.error(error);
+        this.error = error.response?.data?.detail === 'Church has already been defined. You can only update the existing record.'
+          ? 'A church has already been defined. You can only update the existing record.'
+          : 'An error occurred while creating the church.';
+      } finally {
+        this.isLoading = false;
       }
     },
- 
+
     handleFileSelect(event) {
-      this.file = event.target.files[0];
-      this.previewImage(this.file);
+      this.selectLogo(event.target.files[0]);
     },
 
     handleDrop(event) {
       event.preventDefault();
-      const file = event.dataTransfer.files[0];
+      this.selectLogo(event.dataTransfer.files[0]);
+    },
+
+    selectLogo(file) {
+      if (!file || this.isLoading) return;
+      if (!file.type.startsWith('image/')) {
+        this.error = 'Choose an image file for the church logo.';
+        return;
+      }
+      this.error = null;
+      this.formData.logo_image_id = null;
       this.file = file;
       this.previewImage(file);
     },
@@ -221,7 +185,7 @@ export default {
       if (file && file.type.startsWith('image/')) {
         const reader = new FileReader();
         reader.onload = (e) => {
-          this.logoPreview = e.target.result;
+          if (this.file === file) this.logoPreview = e.target.result;
         };
         reader.readAsDataURL(file);
       }

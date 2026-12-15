@@ -1,0 +1,30 @@
+import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, expect, it, vi } from 'vitest'
+import SermonListView from './SermonListView.vue'
+const api = vi.hoisted(() => ({ list: vi.fn(), series: vi.fn() }))
+vi.mock('@/api/sermons', () => ({ sermonsApi: api, sermonError: (_e: unknown, fallback: string) => fallback }))
+afterEach(() => { vi.resetAllMocks(); vi.useRealTimers() })
+it('returns to page one when filtering and ignores late responses from the previous page', async () => {
+  vi.useFakeTimers()
+  let resolveOld!: (reply: unknown) => void
+  api.series.mockResolvedValue([])
+  api.list.mockResolvedValueOnce({ items: [{ id: 1, title: 'First page' }], total: 31 })
+    .mockImplementationOnce(() => new Promise(resolve => { resolveOld = resolve }))
+    .mockResolvedValueOnce({ items: [{ id: 2, title: 'Latest result' }], total: 1 })
+  const view = mount(SermonListView, { global: { stubs: { RouterLink: { template: '<a><slot /></a>' } } } })
+  await vi.advanceTimersByTimeAsync(240)
+  await flushPromises()
+  await view.findAll('button').find(b => b.text() === 'Next')!.trigger('click')
+  await vi.advanceTimersByTimeAsync(240)
+  await view.get('input[type=search]').setValue('  grace  ')
+  await vi.advanceTimersByTimeAsync(240)
+  expect(api.list.mock.calls[1][3]).toBe(2)
+  expect(api.list.mock.calls[1][4].aborted).toBe(true)
+  expect(api.list.mock.calls[2].slice(0, 4)).toEqual(['grace', null, false, 1])
+  resolveOld({ items: [{ id: 4, title: 'Obsolete result' }], total: 31 })
+  await flushPromises()
+  expect(view.text()).toContain('Latest result')
+  expect(view.text()).not.toContain('Obsolete result')
+  expect(view.find('[aria-label="Sermon pages"]').exists()).toBe(false)
+  view.unmount()
+})
