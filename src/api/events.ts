@@ -161,6 +161,8 @@ export interface PlanItem {
 export interface PreachingRosterVersion { assignmentId: number; revision: number }
 export interface RosteredPreacher extends PreachingRosterVersion { personId: number; name: string }
 
+export type WorshipTeamOption = { id: number; name: string }
+
 export interface Plan {
   rosteredPreacher?: RosteredPreacher | null
   rosterDuties?: PlanDuty[]
@@ -172,6 +174,10 @@ export interface Plan {
   serviceTheme?: string | null
   worshipTeamGroupId?: number | null
   worshipTeamGroupName?: string | null
+  worshipTeamOptions?: WorshipTeamOption[]
+  rosteredWorshipTeam?: WorshipTeamOption | null
+  effectiveWorshipTeamGroupId?: number | null
+  effectiveWorshipTeamGroupName?: string | null
   occurrence: Occurrence
   serviceLeader?: { id: number; name: string } | null
   initialised: boolean
@@ -345,9 +351,9 @@ export const eventsApi = {
 
   plan: (seriesId: number | string, date: string) =>
     axios.get<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
-  savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null, worshipTeamGroupId?: number | null, preachingRosterVersion?: PreachingRosterVersion) =>
+  savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null, worshipTeamGroupId?: number | null, preachingRosterVersion?: PreachingRosterVersion, effectiveWorshipTeamGroupId?: number | null) =>
     axios
-      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(item => planItemPayload(item, worshipTeamGroupId)), service_theme: serviceTheme, worship_team_group_id: worshipTeamGroupId, preaching_roster_version: preachingRosterVersion })
+      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(item => planItemPayload(item, effectiveWorshipTeamGroupId === undefined ? worshipTeamGroupId : effectiveWorshipTeamGroupId)), service_theme: serviceTheme, worship_team_group_id: worshipTeamGroupId, preaching_roster_version: preachingRosterVersion })
       .then((r) => r.data),
   resetPlan: (seriesId: number | string, date: string) =>
     axios.delete<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
