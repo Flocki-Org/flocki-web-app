@@ -82,7 +82,13 @@ function itemTitle(item: PlanItem) {
         <template v-for="(item, index) in items" :key="index">
         <tr v-if="sectionStarts(items, index)" class="run-section"><th colspan="4"><span class="run-section-band">{{ item.sectionTitle }}</span></th></tr>
         <tr>
-          <td>{{ item.duringItemKey ? '↳' : (scheduled ? starts[index] : String(index + 1)) || '—' }}</td>
+          <td>
+            <svg v-if="item.duringItemKey" class="during-cue" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 5v10h13m-4-4 4 4-4 4" />
+            </svg>
+            <template v-else>{{ (scheduled ? starts[index] : String(index + 1)) || '—' }}</template>
+          </td>
           <td>
             <p class="item-title">{{ itemTitle(item) }}</p>
             <p v-if="item.duringItemKey" class="run-meta">{{ timingLabel(items, item) }}</p>
@@ -146,6 +152,7 @@ function itemTitle(item: PlanItem) {
   .run-person { width: 20%; }
   .run-duration { width: 12%; }
   .run-order .number { text-align: right; white-space: nowrap; }
+  .during-cue { display: inline-block; width: 10pt; height: 10pt; vertical-align: middle; }
   .item-title { font-weight: 700; }
   .item-notes { font-size: 9pt; margin-top: .7mm; white-space: pre-wrap; }
   .empty-order { margin-top: 3mm; }
