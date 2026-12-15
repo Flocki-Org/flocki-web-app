@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { accessIdentity, hasPermission } from '@/accessSession'
+import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
+import MinistryIconPicker from '@/components/ministries/MinistryIconPicker.vue'
 import MinistrySettingsFields from './MinistrySettingsFields.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
@@ -27,6 +29,7 @@ const leader = ref<PersonHit | null>(null)
 const draft = reactive({
   name: '',
   description: '',
+  icon: null as string | null,
   ministryType: '', customTypeLabel: '', showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false,
   groupNames: [''],
 })
@@ -61,6 +64,7 @@ loadMinistries()
 const resetDraft = () => {
   draft.name = ''
   draft.description = ''
+  draft.icon = null
   draft.ministryType = draft.customTypeLabel = ''
   draft.showInMainMenu = draft.addressMapEnabled = draft.rosterEnabled = false
   draft.groupNames = []
@@ -98,6 +102,7 @@ const createMinistry = async () => {
       name: draft.name.trim(),
       description: draft.description.trim() || null,
       ministryType: draft.ministryType,
+      icon: draft.icon,
       ...(draft.ministryType === 'custom' ? { customTypeLabel: draft.customTypeLabel.trim() } : {}),
       ...(accessIdentity?.value?.superadmin && draft.showInMainMenu ? { showInMainMenu: true } : {}),
       addressMapEnabled: draft.addressMapEnabled,
@@ -150,8 +155,13 @@ const createMinistry = async () => {
             <tbody>
               <tr v-for="ministry in ministries" :key="ministry.id">
                 <td>
-                  <router-link class="font-medium no-underline" :to="{ name: 'ministry', params: { id: ministry.id } }">{{ ministry.name }}</router-link>
-                  <p v-if="ministry.ministryTypeLabel" class="mt-0.5 text-xs text-slate-600">{{ ministry.ministryTypeLabel }}</p>
+                  <div class="flex items-center gap-2.5">
+                    <MinistryIcon :icon="ministry.icon" class="size-5 shrink-0 text-sky-800" />
+                    <div>
+                      <router-link class="font-medium no-underline" :to="{ name: 'ministry', params: { id: ministry.id } }">{{ ministry.name }}</router-link>
+                      <p v-if="ministry.ministryTypeLabel" class="mt-0.5 text-xs text-slate-600">{{ ministry.ministryTypeLabel }}</p>
+                    </div>
+                  </div>
                 </td>
                 <td class="text-gray-600">
                   <div v-if="ministry.leaders?.length" class="flex flex-col gap-1.5">
@@ -183,6 +193,7 @@ const createMinistry = async () => {
         <span class="app-label">Description</span>
         <textarea v-model="draft.description" class="app-field" rows="2"></textarea>
       </label>
+      <MinistryIconPicker v-if="creating" v-model="draft.icon" />
       <MinistrySettingsFields v-if="creating" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" :can-pin="accessIdentity?.superadmin" />
