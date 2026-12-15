@@ -55,7 +55,10 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
           :aria-expanded="item.subMenu ? isSubmenuOpen(item) : undefined"
           @click="onPrimaryItemClick(item)"
         )
-          svg.h-6.w-6(
+          MinistryIcon.h-6.w-6.shrink-0(v-if="item.ministryIcon" :icon="item.ministryIcon")
+          svg.h-6.w-6.shrink-0(
+            v-else
+            aria-hidden="true"
             viewBox="0 0 24 24"
           )
             path(
@@ -87,6 +90,8 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
 <script setup>
 import { computed, ref, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 import { axios } from '@/axios'
+import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
+import { defaultMinistryPath, ministryIcon } from '@/utils/ministryIcons'
 import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { useRoute } from 'vue-router'
 import { getFullImageUrl } from '@/imageUtils'
@@ -172,7 +177,7 @@ const menu = [
     to: {
       name: 'ministries'
     },
-    svgIcon: "M12.1,18.55L12,18.65L11.89,18.55C7.14,14.24 4,11.39 4,8.5C4,6.5 5.5,5 7.5,5C9.04,5 10.54,6 11.07,7.36H12.93C13.46,6 14.96,5 16.5,5C18.5,5 20,6.5 20,8.5C20,11.39 16.86,14.24 12.1,18.55M16.5,3C14.76,3 13.09,3.81 12,5.08C10.91,3.81 9.24,3 7.5,3C4.42,3 2,5.41 2,8.5C2,12.27 5.4,15.36 10.55,20.03L12,21.35L13.45,20.03C18.6,15.36 22,12.27 22,8.5C22,5.41 19.58,3 16.5,3Z",
+    svgIcon: defaultMinistryPath,
     subMenu: [
       {
         name: "Rosters",
@@ -275,7 +280,7 @@ onUnmounted(() => window.removeEventListener('flocki-pinned-ministries-changed',
 
 function pinnedItem(pin) {
   const key = 'ministry-' + pin.id
-  const base = { name: pin.name, key, svgIcon: menu.find(item => item.name === 'Ministries').svgIcon }
+  const base = { name: pin.name, key, svgIcon: defaultMinistryPath, ministryIcon: ministryIcon(pin.icon)?.id }
   const subMenu = []
   const ministryId = pin.id
   if (pin.overview || pin.groups.length) {
@@ -299,7 +304,8 @@ const visibleMenu = computed(() => menu.flatMap(original => {
     const teams = pins.value.filter(pin => pin.worship).flatMap(pin => {
       return pinnedItem(pin).subMenu
     })
-    item = { ...item, subMenu: [...item.subMenu, ...teams] }
+    const icon = ministryIcon(pins.value.find(pin => pin.worship)?.icon)?.id
+    item = { ...item, ministryIcon: icon, subMenu: [...item.subMenu, ...teams] }
   }
   const subMenu = item.subMenu?.filter(link => canOpenRoute(link.to.name))
   const links = canOpenRoute(item.to.name) || subMenu?.length

@@ -9,6 +9,8 @@ import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import PersonSearch, { type PersonHit } from '@/components/people/PersonSearch.vue'
 import UserProfilePopup from '@/components/people/UserProfilePopup.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
+import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
+import MinistryIconPicker from '@/components/ministries/MinistryIconPicker.vue'
 import MinistrySettingsFields from './MinistrySettingsFields.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
 
@@ -27,7 +29,7 @@ const roleName = ref('')
 const renaming = ref(false)
 const editing = ref(false)
 const saving = ref(false)
-const draft = ref({ name: '', description: '', showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, ministryType: '', customTypeLabel: '' })
+const draft = ref({ name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, ministryType: '', customTypeLabel: '' })
 const addingGroup = ref(false)
 const groupMode = ref<'new' | 'existing'>('new')
 const groupDraft = ref({ name: '', description: '' })
@@ -120,6 +122,7 @@ const openEdit = () => {
   draft.value = {
     name: ministry.value.name || '',
     description: ministry.value.description || '',
+    icon: ministry.value.icon ?? null,
     showInMainMenu: !!ministry.value.showInMainMenu,
     addressMapEnabled: !!ministry.value.addressMapEnabled,
     rosterEnabled: !!ministry.value.rosterEnabled,
@@ -138,6 +141,7 @@ const saveMinistry = async () => {
     const response = await axios.put(`/departments/${ministry.value.id}`, {
       name: draft.value.name.trim(),
       description: draft.value.description.trim() || null,
+      icon: draft.value.icon,
       ...(accessIdentity.value?.superadmin ? { showInMainMenu: draft.value.showInMainMenu } : {}),
       addressMapEnabled: draft.value.addressMapEnabled,
       rosterEnabled: draft.value.rosterEnabled,
@@ -231,7 +235,7 @@ const unassignGroup = async (groupId: number, name: string) => {
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z"></path></svg>
       </router-link>
       <div class="grow min-w-0">
-        <h1>{{ ministry?.name }}</h1>
+        <h1 class="flex min-w-0 items-center gap-2"><MinistryIcon :icon="ministry?.icon" class="size-6 shrink-0 text-sky-800" /><span class="min-w-0 break-words">{{ ministry?.name }}</span></h1>
         <p v-if="ministry?.ministryTypeLabel" class="mt-1 text-sm text-slate-600">{{ ministry.ministryTypeLabel }}</p>
       </div>
       <RouterLink v-if="ministry?.rosterEnabled" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
@@ -326,6 +330,7 @@ const unassignGroup = async (groupId: number, name: string) => {
     <div class="space-y-3">
       <label class="block text-sm"><span class="app-label">Name</span><input v-model="draft.name" class="app-field" /></label>
       <label class="block text-sm"><span class="app-label">Description</span><textarea v-model="draft.description" class="app-field" rows="3"></textarea></label>
+      <MinistryIconPicker v-if="editing" v-model="draft.icon" />
       <MinistrySettingsFields v-if="editing" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" :can-pin="accessIdentity?.superadmin"
