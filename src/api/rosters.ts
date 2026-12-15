@@ -21,6 +21,7 @@ export interface Duty extends DutyInput {
   assigneeName: string
 }
 export interface DutyOption { id: number; name: string }
+export interface RosterOption extends DutyOption { ministryType: string }
 export interface RosterService {
   seriesId: number
   originalDate: string
@@ -31,6 +32,7 @@ export interface RosterService {
 }
 export interface Roster {
   ministryName: string
+  ministryType: string
   canEdit: boolean
   people: DutyOption[]
   teams: DutyOption[]
@@ -56,7 +58,7 @@ export const rostersApi = {
   replaceReader: (series: string, date: string, item: number, slot: number, revision: number, personId: number) =>
     axios.put<Plan>(readingPath(series, date, item, slot) + '/reader', { revision, personId }).then(r => r.data),
 
-  list: () => axios.get<DutyOption[]>('/ministry-rosters').then(r => r.data),
+  list: () => axios.get<RosterOption[]>('/ministry-rosters').then(r => r.data),
   calendar: (start: string, end: string) =>
     axios.get<(Duty & { ministry: string })[]>('/ministry-rosters/calendar/duties', { params: { start, end } }).then(r => r.data),
   load: (id: string | number, start: string, end: string) =>
