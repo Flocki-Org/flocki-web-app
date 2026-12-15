@@ -1,0 +1,204 @@
+import { defaultMinistryPath } from '@/utils/ministryIcons'
+
+export type MenuLink = {
+  name: string
+  key?: string
+  to: { name: string; params?: Record<string, number> }
+  openForPath?: string
+}
+export type MenuSection = Omit<MenuLink, 'to'> & {
+  to?: MenuLink['to']
+  svgIcon: string
+  ministryIcon?: string
+  subMenu?: MenuLink[]
+}
+
+export const defaultMenu: MenuSection[] = [
+  {
+    name: "Dashboard",
+    to: {
+      name: 'dashboard'
+    },
+    svgIcon: "M9 17H7V10H9V17M13 17H11V7H13V17M17 17H15V13H17V17M19 19H5V5H19V19.1M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3Z"
+  },
+  {
+    name: "People",
+    to: {
+      name: 'people'
+    },
+    svgIcon: "M13.07 10.41A5 5 0 0 0 13.07 4.59A3.39 3.39 0 0 1 15 4A3.5 3.5 0 0 1 15 11A3.39 3.39 0 0 1 13.07 10.41M5.5 7.5A3.5 3.5 0 1 1 9 11A3.5 3.5 0 0 1 5.5 7.5M7.5 7.5A1.5 1.5 0 1 0 9 6A1.5 1.5 0 0 0 7.5 7.5M16 17V19H2V17S2 13 9 13 16 17 16 17M14 17C13.86 16.22 12.67 15 9 15S4.07 16.31 4 17M15.95 13A5.32 5.32 0 0 1 18 17V19H22V17S22 13.37 15.94 13Z",
+    subMenu: [
+      {
+        name: "All people",
+        to: {
+          name: 'people'
+        },
+        openForPath: '/people',
+      },
+      { name: "Address map", to: { name: 'people-address-map' } },
+      {
+        name: "Households",
+        to: {
+          name: 'households'
+        },
+        openForPath: '/households',
+      },
+      {
+        name: "Settings",
+        to: {
+          name: 'people-settings'
+        }
+      },
+    ]
+  },
+  {
+    name: "Worship",
+    to: {
+      name: 'songs'
+    },
+    svgIcon: "M12,3V12.26C11.5,12.09 11,12 10.5,12C8,12 6,14 6,16.5C6,19 8,21 10.5,21C13,21 15,19 15,16.5V6H19V3H12Z",
+    subMenu: [
+      {
+        name: "Song library",
+        to: { name: 'songs' },
+        openForPath: '/worship',
+      },
+      {
+        name: "Booklet builder",
+        to: { name: 'song-booklet-builder' },
+      },
+      {
+        name: "CCLI report",
+        to: { name: 'ccli-report' },
+      },
+    ]
+  },
+  {
+    name: "Ministries",
+    to: {
+      name: 'ministries'
+    },
+    svgIcon: defaultMinistryPath,
+    subMenu: [
+      {
+        name: "Rosters",
+        to: { name: 'ministry-rosters' },
+        openForPath: '/ministry-rosters',
+      },
+      {
+        name: "All ministries",
+        to: { name: 'ministries' },
+        openForPath: '/ministries',
+      },
+      {
+        name: "Groups",
+        to: { name: 'groups' },
+        openForPath: '/groups',
+      },
+    ]
+  },
+  {
+    name: "Events",
+    to: {
+      name: 'events'
+    },
+    svgIcon: "M19,19H5V8H19M16,1V3H8V1H6V3H5C3.89,3 3,3.89 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3H18V1M17,12H12V17H17V12Z",
+    subMenu: [
+      {
+        name: "Calendar",
+        to: { name: 'events' },
+        openForPath: '/events',
+      },
+      {
+        name: "Event types",
+        to: { name: 'event-types' },
+      },
+    ]
+  },
+  {
+    name: "Services",
+    to: { name: 'services' },
+    svgIcon: "M4,3H20V5H4V3M4,8H20V10H4V8M4,13H20V15H4V13M4,18H15V20H4V18Z",
+    subMenu: [
+      { name: "All Services", to: { name: 'services' }, openForPath: '/services' },
+      { name: "Sermons", to: { name: 'sermons' }, openForPath: '/sermons' },
+      { name: "All Service Templates", to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
+      { name: "Service Leaders", to: { name: 'service-leaders' } },
+      { name: "Bible Reading", to: { name: 'bible-reading' }, openForPath: '/services/bible-reading' },
+    ],
+  },
+  {
+    name: "Settings",
+    key: "settings",
+    to: { name: 'menu-order' },
+    svgIcon: "M12 3L3.5 7V12C3.5 16.7 7.1 20.4 12 22C16.9 20.4 20.5 16.7 20.5 12V7L12 3ZM8 12L10.8 14.8L16 9.6L17.1 10.7L10.8 17L6.9 13.1L8 12Z",
+    subMenu: [
+      { name: "Menu order", to: { name: 'menu-order' }, openForPath: '/settings/menu' },
+      { name: "Users & Access", to: { name: 'users-and-access' }, openForPath: '/settings/access' },
+    ]
+  },
+  {
+    name: "Giving",
+    to: {
+      name: 'giving'
+    },
+    svgIcon: "M20,8H4V6H20M20,18H4V12H20M20,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V6C22,4.89 21.1,4 20,4Z"
+  },
+  {
+    name: "Website",
+    to: {
+      name: 'website'
+    },
+    svgIcon: "M22,17H18V10H22M23,8H17A1,1 0 0,0 16,9V19A1,1 0 0,0 17,20H23A1,1 0 0,0 24,19V9A1,1 0 0,0 23,8M4,6H22V4H4A2,2 0 0,0 2,6V17H0V20H14V17H4V6Z"
+  }
+]
+
+export const sectionKey = (section: MenuSection) => section.key ?? section.to!.name
+export const linkKey = (link: MenuLink) => link.key ?? link.to.name
+export type SectionOrder = { key: string; links: string[] }
+
+export function orderByKeys<T>(items: T[], keys: string[], keyOf: (item: T) => string): T[] {
+  const remaining = new Map(items.map(item => [keyOf(item), item]))
+  const sorted: T[] = []
+  for (const key of keys) {
+    const item = remaining.get(key)
+    if (item !== undefined) {
+      sorted.push(item)
+      remaining.delete(key)
+    }
+  }
+  return [...sorted, ...remaining.values()]
+}
+
+export function arrangeMenu(menu: MenuSection[], order: SectionOrder[]) {
+  const bySection = new Map(order.map(({ key, links }) => [key, links]))
+  return orderByKeys(menu, [...bySection.keys()], sectionKey).map(section => ({
+    ...section,
+    subMenu: section.subMenu && orderByKeys(section.subMenu, bySection.get(sectionKey(section)) ?? [], linkKey),
+  }))
+}
+
+export function moveMenuItem<T>(items: T[], index: number, step: -1 | 1) {
+  const next = index + step
+  if (index < 0 || index >= items.length || next < 0 || next >= items.length) return items
+  const updated = [...items]
+  ;[updated[index], updated[next]] = [updated[next]!, updated[index]!]
+  return updated
+}
+
+// Keep saved positions for links unavailable right now (e.g. an unpinned
+// ministry or a temporary permission change). These keys never grant access.
+function retainHidden(saved: string[], visible: string[]) {
+  const known = new Set(visible)
+  let index = 0
+  return [...saved.map(key => known.has(key) ? visible[index++]! : key), ...visible.slice(index)]
+}
+
+export function mergeMenuOrder(saved: SectionOrder[], visible: MenuSection[]): SectionOrder[] {
+  const old = new Map(saved.map(section => [section.key, section]))
+  const current = new Map(visible.map(section => [sectionKey(section), section]))
+  return retainHidden([...old.keys()], [...current.keys()]).map(key => ({
+    key,
+    links: retainHidden(old.get(key)?.links ?? [], (current.get(key)?.subMenu ?? []).map(linkKey)),
+  }))
+}
