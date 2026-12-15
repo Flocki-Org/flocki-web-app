@@ -22,6 +22,15 @@ const loadingSeries = ref(true)
 const seriesFailed = ref(false)
 let seriesSequence = 0
 const tab = ref<'members' | 'events'>('members')
+const memberQuery = ref('')
+const filteredMembers = computed(() => {
+  const words = memberQuery.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  return (group.value?.members ?? []).filter((member: { person: { firstName?: string; preferredName?: string; lastName?: string } }) => {
+    const person = member.person
+    const name = [person.firstName, person.preferredName, person.lastName].filter(Boolean).join(' ').toLocaleLowerCase()
+    return words.every(word => name.includes(word))
+  })
+})
 const isLoading = ref(true)
 const showError = ref(false)
 const notice = ref('')
@@ -301,21 +310,40 @@ const addEvent = () => {
               <PersonSearch :assignment-lookup="!hasPermission('people.view')" :exclude-ids="memberIds()" @select="addMember" />
               <p class="text-xs text-gray-400">{{ adding ? 'Adding…' : 'Click a name to add them.' }}</p>
             </div>
-            <div v-if="!group.members?.length" class="app-panel-pad pb-6 text-sm text-gray-400">No members yet.</div>
-            <ul v-else class="divide-y divide-gray-100">
-              <li v-for="member in group.members" :key="member.person.id" class="flex items-center gap-3 px-4 py-3 sm:px-6">
-                <UserProfilePopup class="min-w-0 grow" :person="member.person">
-                  <span class="inline-flex min-w-0 items-center gap-2.5">
+            <div v-if="group.members?.length" class="app-panel-pad flex flex-wrap items-end justify-between gap-2 border-b border-slate-100 py-3">
+              <label class="block min-w-0 max-w-sm grow text-sm font-medium text-slate-700">Find a group member
+                <input v-model="memberQuery" type="search" class="app-field mt-1" placeholder="Search by name" />
+              </label>
+              <p class="pb-1 text-xs text-slate-600" role="status">
+                {{ memberQuery.trim() ? filteredMembers.length + ' of ' : '' }}{{ group.members.length }} members
+              </p>
+            </div>
+            <p v-if="!group.members?.length" class="app-panel-pad py-4 text-sm text-slate-600">No members yet.</p>
+            <p v-else-if="!filteredMembers.length" class="app-panel-pad py-4 text-sm text-slate-600">No group members match that name.</p>
+            <ul v-else class="divide-y divide-slate-100">
+              <li v-for="member in filteredMembers" :key="member.person.id" class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+                <component :is="hasPermission('people.view') ? UserProfilePopup : 'div'" v-bind="hasPermission('people.view') ? { person: member.person } : {}" class="min-w-0">
+                  <span class="flex min-w-0 items-center gap-2.5">
                     <PersonAvatar :person="member.person" size="md" />
-                    <span class="truncate font-medium text-gray-900">{{ member.person.firstName }} {{ member.person.lastName }}</span>
+                    <span class="min-w-0">
+                      <span class="block break-words text-sm font-semibold text-slate-900">{{ member.person.preferredName || member.person.firstName }} {{ member.person.lastName }}</span>
+                      <span v-if="member.role?.name" class="block text-xs text-slate-600">{{ member.role.name }}</span>
+                    </span>
                   </span>
-                </UserProfilePopup>
-                <button v-if="ledStudy || hasPermission('addresses.view')" type="button" class="app-link-btn" @click="addressMember = member.person">Address</button>
-                <span v-if="!canAssign && (!hasPermission('groups.edit') || member.role?.isLeader)">{{ member.role?.name }}</span>
-                <select v-else class="app-field max-w-44" :value="member.role?.name" aria-label="Member role" @change="changeRole(member.person.id, ($event.target as HTMLSelectElement).value)">
-                  <option v-for="role in (member.role?.isLeader && canAssign ? roles : selectableRoles)" :key="role.id" :value="role.name">{{ role.name }}</option>
-                </select>
-                <button type="button" class="text-sm text-gray-400 hover:text-red-600" v-if="member.role?.isLeader ? canAssign : hasPermission('groups.edit')" @click="removeMember(member.person.id, `${member.person.firstName} ${member.person.lastName}`)">Remove</button>
+                </component>
+                <div class="flex min-w-0 flex-wrap items-center gap-2 pl-11 sm:justify-end sm:pl-0">
+                  <button v-if="ledStudy || hasPermission('addresses.view')" type="button" class="app-link-btn" @click="addressMember = member.person">Address</button>
+                  <select v-if="canAssign || (hasPermission('groups.edit') && !member.role?.isLeader)"
+                    class="app-field w-auto max-w-full text-xs" :value="member.role?.name"
+                    :aria-label="'Role for ' + member.person.firstName + ' ' + member.person.lastName"
+                    @change="changeRole(member.person.id, ($event.target as HTMLSelectElement).value)">
+                    <option v-for="role in (member.role?.isLeader && canAssign ? roles : selectableRoles)" :key="role.id" :value="role.name">{{ role.name }}</option>
+                  </select>
+                  <button type="button" class="px-1 py-2 text-xs text-slate-500 hover:text-red-700"
+                    v-if="member.role?.isLeader ? canAssign : hasPermission('groups.edit')"
+                    :aria-label="'Remove ' + member.person.firstName + ' ' + member.person.lastName"
+                    @click="removeMember(member.person.id, `${member.person.firstName} ${member.person.lastName}`)">Remove</button>
+                </div>
               </li>
             </ul>
           </template>

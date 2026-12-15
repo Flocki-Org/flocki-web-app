@@ -2,8 +2,9 @@
 import { accessIdentity, hasPermission } from '@/accessSession'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
-import { inject, ref } from 'vue'
+import { computed, inject, ref } from 'vue'
 import { useRoute } from 'vue-router'
+import MinistryMemberList, { type MinistryMember } from '@/components/ministries/MinistryMemberList.vue'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import PersonSearch, { type PersonHit } from '@/components/people/PersonSearch.vue'
@@ -16,6 +17,15 @@ const axios = inject<AxiosInstance>('axios')!
 const route = useRoute()
 
 const ministry = ref<Record<string, any> | null>(null)
+const memberView = ref<'groups' | 'members'>('groups')
+const memberQuery = ref('')
+const visibleMembers = computed(() => {
+  const words = memberQuery.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
+  return ((ministry.value?.members ?? []) as MinistryMember[]).filter(person => {
+    const name = [person.firstName, person.lastName].filter(Boolean).join(' ').toLocaleLowerCase()
+    return words.every(word => name.includes(word))
+  })
+})
 const unassigned = ref<Record<string, any>[]>([])
 const isLoading = ref(true)
 const showError = ref(false)
@@ -241,52 +251,69 @@ const unassignGroup = async (groupId: number, name: string) => {
 
     <div class="app-detail-grid" v-if="ministry">
       <div class="app-detail-primary space-y-4">
-        <div class="app-panel">
-          <div class="app-panel-pad flex items-start justify-between gap-3 py-5">
-            <div>
-              <h2>Groups</h2>
-
+        <section class="app-panel">
+          <header class="app-panel-pad flex flex-wrap items-start justify-between gap-3 py-5">
+            <div class="min-w-0">
+              <h2>Membership</h2>
+              <p class="mt-1 text-sm text-slate-600">Browse by group or find someone by name.</p>
             </div>
-            <Button @click="openAddGroup">Add group</Button>
+            <Button v-if="hasPermission('departments.edit')" @click="openAddGroup">Add group</Button>
+          </header>
+          <div class="app-panel-pad flex flex-wrap gap-2 border-b border-slate-200 pb-3" role="group" aria-label="Membership view">
+            <button type="button" :aria-pressed="memberView === 'groups'"
+              class="rounded-lg px-3 py-2 text-sm font-semibold"
+              :class="memberView === 'groups' ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-50'"
+              @click="memberView = 'groups'">Groups <span class="ml-1 text-xs">{{ ministry.groups?.length || 0 }}</span></button>
+            <button type="button" :aria-pressed="memberView === 'members'"
+              class="rounded-lg px-3 py-2 text-sm font-semibold"
+              :class="memberView === 'members' ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-50'"
+              @click="memberView = 'members'">All members <span class="ml-1 text-xs">{{ ministry.members?.length || 0 }}</span></button>
           </div>
-          <div v-if="!ministry.groups?.length" class="app-panel-pad pb-6 text-sm text-gray-400">No groups yet.</div>
-          <ul v-else class="divide-y divide-gray-100 border-t border-gray-100">
-            <li v-for="group in ministry.groups" :key="group.id" class="px-4 py-4 sm:px-6">
-              <div class="flex items-start justify-between gap-3">
-                <div class="min-w-0">
-                  <router-link v-if="canViewGroup(group.id)" class="font-medium no-underline" :to="{ name: 'group', params: { id: group.id } }">{{ group.name }}</router-link>
-                  <span v-else class="font-medium">{{ group.name }}</span>
-                  <p class="text-xs text-gray-500">{{ group.members?.length || 0 }} {{ group.members?.length === 1 ? 'person' : 'people' }}</p>
-                </div>
-                <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
-                  <RouterLink v-if="canViewGroup(group.id)" class="app-link-btn" :to="{ name: 'group', params: { id: group.id } }">
-                    {{ canManageMembers(group.id) ? 'Manage members' : 'View members' }}<span class="sr-only"> of {{ group.name }}</span>
-                  </RouterLink>
-                  <button type="button" class="text-sm text-gray-400 hover:text-red-600" @click="unassignGroup(group.id, group.name)">Remove</button>
-                </div>
-              </div>
-              <ul v-if="group.members?.length" class="mt-3 space-y-1.5">
-                <li v-for="person in group.members" :key="person.personId" class="flex items-center gap-2">
-                  <UserProfilePopup class="min-w-0 grow" :person="{ ...person, id: person.personId }">
-                    <span class="inline-flex min-w-0 items-center gap-2">
-                      <PersonAvatar :person="person" />
-                      <span class="truncate text-sm font-medium text-gray-800">{{ person.firstName }} {{ person.lastName }}</span>
+
+          <div v-if="memberView === 'groups'" class="app-panel-pad py-4">
+            <p v-if="!ministry.groups?.length" class="text-sm text-slate-600">No groups yet.</p>
+            <ul v-else class="space-y-3">
+              <li v-for="group in ministry.groups" :key="group.id" class="rounded-xl border border-slate-200 bg-white">
+                <details class="group">
+                  <summary class="flex cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-3.5 hover:bg-slate-50 [&::-webkit-details-marker]:hidden sm:px-4">
+                    <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-800" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                        <circle cx="10" cy="8" r="3" /><path d="M4 19v-1a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v1m0-14a3 3 0 0 1 0 6m2 3a4 4 0 0 1 3 4v1" />
+                      </svg>
                     </span>
-                  </UserProfilePopup>
-                  <span v-if="person.role" class="shrink-0 text-xs text-gray-400">{{ person.role }}</span>
-                </li>
-              </ul>
-              <p v-else class="mt-2 text-sm text-gray-400">No people in this group yet.</p>
-            </li>
-          </ul>
-        </div>
-        <section class="app-panel app-panel-pad py-5">
-          <h2>All members ({{ ministry.members?.length || 0 }})</h2>
-          <ul class="mt-3 space-y-2">
-            <li v-for="member in ministry.members" :key="member.personId">
-              <UserProfilePopup :person="{ ...member, id: member.personId }">{{ member.firstName }} {{ member.lastName }}</UserProfilePopup>
-            </li>
-          </ul>
+                    <span class="min-w-0 flex-1">
+                      <span class="block break-words text-sm font-semibold text-slate-900">{{ group.name }}</span>
+                      <span class="block text-xs text-slate-600">{{ group.memberCount ?? group.members?.length ?? 0 }} {{ (group.memberCount ?? group.members?.length) === 1 ? 'member' : 'members' }}</span>
+                    </span>
+                    <span class="hidden shrink-0 gap-1 sm:flex" aria-hidden="true">
+                      <PersonAvatar v-for="person in (group.members || []).filter((person: MinistryMember) => person.profileImage?.id || person.externalImageUrl).slice(0, 3)"
+                        :key="person.personId" :person="person" />
+                    </span>
+                    <svg viewBox="0 0 24 24" class="size-5 shrink-0 text-slate-500 group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                  </summary>
+                  <div class="border-t border-slate-100 px-3 pb-3 sm:px-4">
+                    <MinistryMemberList v-if="group.members?.length" :members="group.members" :profile-links="hasPermission('people.view')" />
+                    <p v-else class="py-3 text-sm text-slate-600">No members in this group yet.</p>
+                    <div v-if="canViewGroup(group.id) || hasPermission('departments.edit')" class="flex flex-wrap items-center gap-2 pt-2">
+                      <RouterLink v-if="canViewGroup(group.id)" class="app-link-btn" :to="{ name: 'group', params: { id: group.id } }">
+                        {{ canManageMembers(group.id) ? 'Manage members' : 'View members' }}<span class="sr-only"> of {{ group.name }}</span>
+                      </RouterLink>
+                      <button v-if="hasPermission('departments.edit')" type="button" class="ml-auto text-xs text-slate-500 hover:text-red-700"
+                        :aria-label="'Remove ' + group.name + ' from ministry'" @click="unassignGroup(group.id, group.name)">Remove group from ministry</button>
+                    </div>
+                  </div>
+                </details>
+              </li>
+            </ul>
+          </div>
+          <div v-else class="app-panel-pad space-y-3 py-4">
+            <label class="block max-w-md text-sm font-medium text-slate-700">Find a member
+              <input v-model="memberQuery" type="search" class="app-field mt-1" placeholder="Search by name" />
+            </label>
+            <p v-if="memberQuery.trim()" class="text-xs text-slate-600" role="status">{{ visibleMembers.length }} {{ visibleMembers.length === 1 ? 'match' : 'matches' }}</p>
+            <MinistryMemberList v-if="visibleMembers.length" :members="visibleMembers" :profile-links="hasPermission('people.view')" />
+            <p v-else class="text-sm text-slate-600">{{ memberQuery.trim() ? 'No members match that name.' : 'No ministry members yet.' }}</p>
+          </div>
         </section>
       </div>
       <div class="app-detail-aside space-y-4">
