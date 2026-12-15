@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { hasPermission } from '@/accessSession'
-import { rostersApi, type DutyOption } from '@/api/rosters'
+import { rostersApi, type RosterOption } from '@/api/rosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import MinistryScheduleView from './MinistryScheduleView.vue'
 
-const ministries = ref<DutyOption[]>([])
+const ministries = ref<RosterOption[]>([])
 const chosen = ref<number | null>(null)
 const loading = ref(true)
 const failed = ref(false)
@@ -13,7 +13,7 @@ async function load() {
   loading.value = true
   failed.value = false
   try {
-    ministries.value = (await rostersApi.list()).filter(ministry => /\b(?:bible|scripture)\s+read(?:ers?|ing)\b/i.test(ministry.name))
+    ministries.value = (await rostersApi.list()).filter(ministry => ministry.ministryType === 'corporate-bible-reading')
     chosen.value = ministries.value[0]?.id ?? null
   } catch { failed.value = true }
   finally { loading.value = false }
@@ -42,7 +42,7 @@ onMounted(load)
       </p>
       <div v-else class="rounded-xl border border-slate-200 bg-white p-5 text-sm text-slate-700">
         <p>No Bible Readers ministry is available to you yet.</p>
-        <p v-if="hasPermission('departments.create')" class="mt-2">Create a ministry called Bible Readers and appoint its leader. Its roster will appear here.</p>
+        <p v-if="hasPermission('departments.create')" class="mt-2">In Ministries, choose the Corporate Bible Reading type and enable its roster.</p>
         <RouterLink v-if="hasPermission('departments.view')" class="app-link-btn mt-3" :to="{ name: 'ministries' }">Open Ministries</RouterLink>
       </div>
     </section>

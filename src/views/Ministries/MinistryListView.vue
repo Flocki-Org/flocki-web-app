@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { accessIdentity, hasPermission } from '@/accessSession'
+import MinistrySettingsFields from './MinistrySettingsFields.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { inject, reactive, ref } from 'vue'
@@ -25,6 +27,7 @@ const leader = ref<PersonHit | null>(null)
 const draft = reactive({
   name: '',
   description: '',
+  ministryType: '', customTypeLabel: '', showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false,
   groupNames: [''],
 })
 
@@ -58,6 +61,8 @@ loadMinistries()
 const resetDraft = () => {
   draft.name = ''
   draft.description = ''
+  draft.ministryType = draft.customTypeLabel = ''
+  draft.showInMainMenu = draft.addressMapEnabled = draft.rosterEnabled = false
   draft.groupNames = []
   leader.value = null
 }
@@ -82,8 +87,8 @@ const removeGroupRow = (index: number) => {
 
 const createMinistry = async () => {
   if (isSaving.value) return
-  if (!draft.name.trim() || !leader.value) {
-    errorMessage.value = 'A ministry needs a name and a leader.'
+  if (!draft.name.trim() || !draft.ministryType || !leader.value) {
+    errorMessage.value = 'A ministry needs a name, a type and a leader.'
     showError.value = true
     return
   }
@@ -92,9 +97,15 @@ const createMinistry = async () => {
     const response = await axios.post('/departments', {
       name: draft.name.trim(),
       description: draft.description.trim() || null,
+      ministryType: draft.ministryType,
+      ...(draft.ministryType === 'custom' ? { customTypeLabel: draft.customTypeLabel.trim() } : {}),
+      ...(accessIdentity?.value?.superadmin && draft.showInMainMenu ? { showInMainMenu: true } : {}),
+      addressMapEnabled: draft.addressMapEnabled,
+      rosterEnabled: draft.rosterEnabled,
       leaderPersonId: leader.value.id,
       groupNames: draft.groupNames.map((name) => name.trim()).filter(Boolean),
     })
+    window.dispatchEvent(new Event('flocki-pinned-ministries-changed'))
     router.push({ name: 'ministry', params: { id: response.data.id } })
   } catch (err) {
     errorMessage.value = messageOf(err, "Couldn't create this ministry.")
@@ -109,7 +120,7 @@ const createMinistry = async () => {
   <div class="app-page">
     <div class="app-page-header">
       <h1 class="grow min-w-0">Ministries</h1>
-      <Button @click="openCreate">Add ministry</Button>
+      <Button v-if="hasPermission('departments.create')" @click="openCreate">Add ministry</Button>
     </div>
 
     <LoadingIndicator v-if="isLoading" label="Loading ministries…" />
@@ -140,7 +151,7 @@ const createMinistry = async () => {
               <tr v-for="ministry in ministries" :key="ministry.id">
                 <td>
                   <router-link class="font-medium no-underline" :to="{ name: 'ministry', params: { id: ministry.id } }">{{ ministry.name }}</router-link>
-                  <p v-if="ministry.leaderRole?.name" class="mt-0.5 text-xs text-gray-400">{{ ministry.leaderRole.name }}</p>
+                  <p v-if="ministry.ministryTypeLabel" class="mt-0.5 text-xs text-slate-600">{{ ministry.ministryTypeLabel }}</p>
                 </td>
                 <td class="text-gray-600">
                   <div v-if="ministry.leaders?.length" class="flex flex-col gap-1.5">
@@ -172,6 +183,9 @@ const createMinistry = async () => {
         <span class="app-label">Description</span>
         <textarea v-model="draft.description" class="app-field" rows="2"></textarea>
       </label>
+      <MinistrySettingsFields v-if="creating" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
+        v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
+        v-model:roster-enabled="draft.rosterEnabled" :can-pin="accessIdentity?.superadmin" />
       <div class="text-sm">
         <span class="app-label">Leader</span>
         <div v-if="leader" class="flex items-center gap-3 rounded-md border border-gray-200 px-3 py-2">

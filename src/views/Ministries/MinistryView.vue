@@ -9,6 +9,7 @@ import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import PersonSearch, { type PersonHit } from '@/components/people/PersonSearch.vue'
 import UserProfilePopup from '@/components/people/UserProfilePopup.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
+import MinistrySettingsFields from './MinistrySettingsFields.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
 
 const axios = inject<AxiosInstance>('axios')!
@@ -26,7 +27,7 @@ const roleName = ref('')
 const renaming = ref(false)
 const editing = ref(false)
 const saving = ref(false)
-const draft = ref({ name: '', description: '', showInMainMenu: false })
+const draft = ref({ name: '', description: '', showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, ministryType: '', customTypeLabel: '' })
 const addingGroup = ref(false)
 const groupMode = ref<'new' | 'existing'>('new')
 const groupDraft = ref({ name: '', description: '' })
@@ -120,6 +121,9 @@ const openEdit = () => {
     name: ministry.value.name || '',
     description: ministry.value.description || '',
     showInMainMenu: !!ministry.value.showInMainMenu,
+    addressMapEnabled: !!ministry.value.addressMapEnabled,
+    rosterEnabled: !!ministry.value.rosterEnabled,
+    ministryType: '', customTypeLabel: '',
   }
   editing.value = true
 }
@@ -135,6 +139,10 @@ const saveMinistry = async () => {
       name: draft.value.name.trim(),
       description: draft.value.description.trim() || null,
       ...(accessIdentity.value?.superadmin ? { showInMainMenu: draft.value.showInMainMenu } : {}),
+      addressMapEnabled: draft.value.addressMapEnabled,
+      rosterEnabled: draft.value.rosterEnabled,
+      ...(draft.value.ministryType ? { ministryType: draft.value.ministryType } : {}),
+      ...(draft.value.ministryType === 'custom' ? { customTypeLabel: draft.value.customTypeLabel.trim() } : {}),
     })
     ministry.value = response.data
     window.dispatchEvent(new Event('flocki-pinned-ministries-changed'))
@@ -222,11 +230,12 @@ const unassignGroup = async (groupId: number, name: string) => {
       <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="{ name: 'ministries' }" aria-label="Back to ministries">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z"></path></svg>
       </router-link>
-      <h1 class="grow min-w-0">
-        {{ ministry?.name }}
-      </h1>
-      <RouterLink v-if="ministry" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
-      <RouterLink v-if="ministry && hasPermission('addresses.view')" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
+      <div class="grow min-w-0">
+        <h1>{{ ministry?.name }}</h1>
+        <p v-if="ministry?.ministryTypeLabel" class="mt-1 text-sm text-slate-600">{{ ministry.ministryTypeLabel }}</p>
+      </div>
+      <RouterLink v-if="ministry?.rosterEnabled" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
+      <RouterLink v-if="ministry?.addressMapEnabled && hasPermission('addresses.view')" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
       <Button v-if="ministry && hasPermission('departments.edit')" stealth @click="openEdit">Edit ministry</Button>
     </div>
 
@@ -317,7 +326,10 @@ const unassignGroup = async (groupId: number, name: string) => {
     <div class="space-y-3">
       <label class="block text-sm"><span class="app-label">Name</span><input v-model="draft.name" class="app-field" /></label>
       <label class="block text-sm"><span class="app-label">Description</span><textarea v-model="draft.description" class="app-field" rows="3"></textarea></label>
-      <label v-if="accessIdentity?.superadmin" class="flex items-center gap-2 text-sm"><input v-model="draft.showInMainMenu" type="checkbox" />Show in main menu</label>
+      <MinistrySettingsFields v-if="editing" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
+        v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
+        v-model:roster-enabled="draft.rosterEnabled" :can-pin="accessIdentity?.superadmin"
+        :current-label="ministry?.ministryTypeLabel || 'Unclassified'" />
       <p class="text-xs text-gray-500">Renaming the ministry leaves the leader role name as it is. Rename the role on the ministry page.</p>
     </div>
     <template #controls>

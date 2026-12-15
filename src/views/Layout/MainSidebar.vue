@@ -87,7 +87,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
 <script setup>
 import { computed, ref, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 import { axios } from '@/axios'
-import { accessIdentity, canOpenRoute, hasPermission } from '@/accessSession'
+import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { useRoute } from 'vue-router'
 import { getFullImageUrl } from '@/imageUtils'
 import { useSidebar } from '@/composables/useSidebar'
@@ -158,7 +158,7 @@ const menu = [
         to: { name: 'song-booklet-builder' },
       },
       {
-        name: "Worship roster",
+        name: "Worship group",
         to: { name: 'worship-group' },
       },
       {
@@ -287,8 +287,7 @@ function pinnedItem(pin) {
   if (pin.ministryMap || pin.hasStudyMaps) {
     subMenu.push({ name: 'Address map', key: key + '-map', to: { name: 'ministry-address-map', params: { ministryId } } })
   }
-  if (!pin.worship && (hasPermission('departments.view') || hasPermission('departments.edit') ||
-      accessIdentity.value?.ledMinistryIds?.some(id => String(id) === String(ministryId)))) {
+  if (pin.roster) {
     subMenu.push({ name: 'Roster', key: key + '-roster', to: { name: 'ministry-schedule', params: { id: ministryId } } })
   }
   return { ...base, subMenu }

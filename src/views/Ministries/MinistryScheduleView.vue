@@ -38,7 +38,7 @@ watch([id, start], async () => {
 
 const slots = computed(() => services.value?.slots.filter(s => s.state !== 'cancelled') ?? [])
 const drafts = computed(() => slots.value.filter(s => s.state === 'draft'))
-const readingMinistry = computed(() => /bible read|scripture read/i.test(services.value?.ministryName || '') || slots.value.some(s => s.planItemKind === 'reading'))
+const readingMinistry = computed(() => services.value?.ministryType === 'corporate-bible-reading')
 const forService = (service: RosterService) => slots.value.filter(s => s.serviceSeriesId === service.seriesId && s.serviceOriginalDate === service.originalDate)
 const standalone = computed(() => slots.value.filter(s => s.dutyDate).sort((a, b) => a.dutyDate!.localeCompare(b.dutyDate!)))
 const open = (service?: RosterService, slot?: Duty) => {
@@ -154,7 +154,7 @@ async function cancel(slot: Duty) {
         </select></label>
         <label v-if="!draft.serviceSeriesId" class="text-sm">Date<input v-model="draft.dutyDate" class="app-field mt-1" type="date" required></label>
         <label v-if="!draft.serviceSeriesId" class="text-sm">Time (optional)<input v-model="draft.startTime" class="app-field mt-1" type="time"></label>
-        <label v-if="draft.serviceSeriesId && !chosen.startsWith('team:')" class="flex items-center gap-2 text-sm">
+        <label v-if="draft.serviceSeriesId && (readingMinistry || draft.planItemKind) && !chosen.startsWith('team:')" class="flex items-center gap-2 text-sm">
           <input type="checkbox" :checked="draft.planItemKind === 'reading'" @change="draft.planItemKind = ($event.target as HTMLInputElement).checked ? 'reading' : null">
           Link to a Scripture reading in the service plan
         </label>

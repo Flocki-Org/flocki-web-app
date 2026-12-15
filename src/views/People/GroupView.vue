@@ -258,7 +258,7 @@ const addEvent = () => {
         {{ group?.name }}
       </h1>
       <span v-if="group?.status" class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium capitalize text-sky-800">{{ group.status }}</span>
-      <RouterLink v-if="group?.status === 'active' && (ledStudy || hasPermission('addresses.view'))" class="app-link-btn" :to="group.ministry ? { name: 'ministry-address-map', params: { ministryId: group.ministry.id, groupId: group.id } } : { name: 'member-maps', params: { kind: 'groups', id: group.id } }">Address map</RouterLink>
+      <RouterLink v-if="group?.status === 'active' && (ledStudy || hasPermission('addresses.view'))" class="app-link-btn" :to="{ name: 'member-maps', params: { kind: 'groups', id: group.id } }">Address map</RouterLink>
       <Button v-if="group && hasPermission('groups.edit')" stealth @click="openEdit">Edit group</Button>
     </div>
     <div class="app-detail-grid" v-if="group">
