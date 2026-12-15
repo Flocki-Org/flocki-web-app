@@ -69,8 +69,16 @@ describe('Flocki date picker', () => {
   it('supports month/year jumps for historical dates and manual editing while disabled fields cannot open', async () => {
     const view = await show({ props: { modelValue: '2026-01-31' } })
     try {
-      await view.findAll('select')[1].setValue('1978')
-      await view.findAll('select')[0].setValue('1')
+      const heading = view.get('button[aria-expanded="false"]:not([aria-haspopup])')
+      expect(heading.text()).toBe('January 2026')
+      await heading.trigger('click')
+      await flushPromises()
+      const year = view.get('input[inputmode=numeric]')
+      expect(document.activeElement).toBe(year.element)
+      await year.setValue('1978')
+      await view.get('button[aria-label="February"]').trigger('click')
+      await flushPromises()
+      expect(view.emitted('update:modelValue')).toBeUndefined()
       expect(view.get('[role="grid"]').attributes('aria-label')).toBe('February 1978')
       expect(view.get('[data-current-day]').text()).toBe('28')
       await view.get('[aria-label="Close calendar"]').trigger('click')
@@ -81,6 +89,47 @@ describe('Flocki date picker', () => {
       await view.get('[aria-label="Open calendar"]').trigger('click')
       expect(view.find('[role="dialog"]').exists()).toBe(false)
       expect(view.get('input').attributes('disabled')).toBeDefined()
+    } finally { view.unmount() }
+  })
+
+  it('blocks months outside the allowed years and dates, and a jump never saves a day', async () => {
+    const view = await show({ props: { modelValue: '2026-12-17', min: '2026-04-14', max: '2027-08-20' } })
+    try {
+      const heading = () => view.get('button[aria-expanded]:not([aria-haspopup])')
+      await heading().trigger('click')
+      const yearField = view.get('input[inputmode=numeric]')
+      await yearField.setValue('2025')
+      expect(yearField.attributes('aria-invalid')).toBe('true')
+      expect(view.get('[aria-label="Months"]').findAll('button').every(b => b.attributes('disabled') !== undefined)).toBe(true)
+      await yearField.setValue('2027')
+      expect(view.get('button[aria-label="September"]').attributes('disabled')).toBeDefined()
+      expect(view.get('button[aria-label="August"]').attributes('disabled')).toBeUndefined()
+      await view.get('button[aria-label="August"]').trigger('click')
+      await flushPromises()
+      expect(view.get('[role=grid]').attributes('aria-label')).toBe('August 2027')
+      expect(document.activeElement).toBe(view.get('[data-current-day]').element)
+      expect(view.emitted('update:modelValue')).toBeUndefined()
+      expect(view.get<HTMLInputElement>('input[type=date]').element.value).toBe('2026-12-17')
+    } finally { view.unmount() }
+  })
+
+  it('Escape leaves the jump view first, restores focus, and does not apply an unfinished year', async () => {
+    const view = await show({ props: { modelValue: '2028-03-15' } })
+    try {
+      const heading = () => view.get('button[aria-expanded]:not([aria-haspopup])')
+      await heading().trigger('click')
+      const yearField = view.get('input[inputmode=numeric]')
+      await yearField.setValue('196')
+      expect(view.get('button[aria-label="March"]').attributes('disabled')).toBeDefined()
+      await yearField.trigger('keydown', { key: 'Escape' })
+      await flushPromises()
+      expect(view.get('[role=grid]').attributes('aria-label')).toBe('March 2028')
+      expect(document.activeElement).toBe(heading().element)
+      await heading().trigger('keydown', { key: 'Escape' })
+      await flushPromises()
+      expect(view.find('[role=dialog]').exists()).toBe(false)
+      expect(document.activeElement).toBe(view.get('button[aria-haspopup=dialog]').element)
+      expect(view.emitted('update:modelValue')).toBeUndefined()
     } finally { view.unmount() }
   })
 

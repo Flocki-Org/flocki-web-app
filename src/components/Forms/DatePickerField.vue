@@ -7,6 +7,10 @@ const model = defineModel<string | null>()
 const props = defineProps<{ disabled?: boolean; readonly?: boolean; min?: string; max?: string; wrapperClass?: string }>()
 const trigger = ref<HTMLButtonElement>()
 const panel = ref<HTMLElement>()
+const monthHeading = ref<HTMLButtonElement>()
+const yearField = ref<HTMLInputElement>()
+const jumping = ref(false)
+const jumpYear = ref('')
 const open = ref(false)
 const active = ref(new Date())
 const position = ref<Record<string, string>>({})
@@ -29,12 +33,12 @@ const rows = computed(() => {
   return Array.from({ length: 6 }, (_, index) => flat.slice(index * 7, index * 7 + 7))
 })
 
-const years = computed(() => {
-  const now = new Date().getFullYear()
-  const low = Math.max(eraMin.value.getFullYear(), Math.min(now - 130, year.value - 10, eraMax.value.getFullYear() - 10))
-  const high = Math.min(eraMax.value.getFullYear(), Math.max(now + 20, year.value + 10, eraMin.value.getFullYear() + 10))
-  return Array.from({ length: Math.max(0, high - low + 1) }, (_, index) => low + index)
-})
+const typedYear = computed(() => /^\d{4}$/.test(jumpYear.value) ? Number(jumpYear.value) : null)
+const validJumpYear = computed(() => typedYear.value !== null &&
+  typedYear.value >= eraMin.value.getFullYear() && typedYear.value <= eraMax.value.getFullYear())
+const yearHint = computed(() => jumpYear.value.length === 4 && !validJumpYear.value
+  ? 'Use a year from ' + eraMin.value.getFullYear() + ' to ' + eraMax.value.getFullYear() + '.'
+  : 'Type a four-digit year, then choose a month.')
 const allowed = (date: Date) => validRange.value && date >= eraMin.value && date <= eraMax.value
 const monthAllowed = (y: number, m: number) => calendarDate(y, m + 1, 0) >= eraMin.value && calendarDate(y, m, 1) <= eraMax.value
 const clamp = (date: Date) => date < eraMin.value ? eraMin.value : date > eraMax.value ? eraMax.value : date
@@ -64,6 +68,7 @@ function close(returnFocus = false) {
   if (!open.value) return
   if (typeof panel.value?.hidePopover === 'function') panel.value.hidePopover()
   open.value = false
+  jumping.value = false
   unlisten()
   if (returnFocus) void nextTick(() => trigger.value?.focus({ preventScroll: true }))
 }
@@ -127,6 +132,51 @@ function changeMonth(y: number, m: number, focus = false) {
   if (focus) focusDay()
 }
 
+async function toggleJump(event?: MouseEvent) {
+  if (jumping.value) { leaveJump(); return }
+  jumpYear.value = String(year.value).padStart(4, '0')
+  jumping.value = true
+  await nextTick()
+  placePanel()
+  const isTouch = (event as PointerEvent | undefined)?.pointerType === 'touch' ||
+    (Boolean(event?.detail) && window.matchMedia('(pointer: coarse)').matches)
+  if (isTouch) {
+    // Don’t cover the months with the software keyboard until someone taps Year.
+    panel.value?.querySelector<HTMLElement>('[data-jump-current]')?.focus({ preventScroll: true })
+  } else {
+    yearField.value?.focus({ preventScroll: true })
+    yearField.value?.select()
+  }
+}
+
+async function leaveJump(focus = true) {
+  jumping.value = false
+  await nextTick()
+  placePanel()
+  if (focus) monthHeading.value?.focus({ preventScroll: true })
+}
+
+function updateJumpYear(event: Event) {
+  const target = event.target as HTMLInputElement
+  const value = target.value.replace(/\D/g, '').slice(0, 4)
+  jumpYear.value = value
+  target.value = value
+}
+
+function jumpToMonth(index: number) {
+  const destination = typedYear.value
+  if (destination === null || !validJumpYear.value || !monthAllowed(destination, index)) return
+  jumping.value = false
+  changeMonth(destination, index)
+  void nextTick(placePanel)
+  focusDay()
+}
+
+function onEscape() {
+  if (jumping.value) void leaveJump()
+  else close(true)
+}
+
 function choose(date: Date) {
   if (!allowed(date)) return
   model.value = calendarIso(date)
@@ -177,7 +227,7 @@ onBeforeUnmount(unlisten)
     <section
       v-if="open" :id="id" ref="panel" :popover="nativePopover ? 'manual' : undefined" role="dialog" :aria-labelledby="id + '-heading'"
       class="fixed z-[90] m-0 overflow-auto overscroll-contain rounded-2xl border border-sky-100 bg-white p-0 text-slate-900 shadow-2xl outline-none"
-      :style="{ inset: 'auto', ...position }" @keydown.esc.stop.prevent="close(true)"
+      :style="{ inset: 'auto', ...position }" @keydown.esc.stop.prevent="onEscape"
     >
       <div class="border-b border-sky-100 bg-linear-to-br from-sky-50 to-white px-4 py-3">
         <div class="flex items-center justify-between">
@@ -187,23 +237,37 @@ onBeforeUnmount(unlisten)
           </button>
         </div>
         <div class="mt-1 flex items-center gap-1.5">
-          <button type="button" class="grid size-8 shrink-0 place-items-center rounded-lg text-lg text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-300" aria-label="Previous month" :disabled="!monthAllowed(year, month - 1)" @click="changeMonth(year, month - 1)">‹</button>
-          <label class="min-w-0 grow">
-            <span class="sr-only">Month</span>
-            <select :value="month" class="w-full rounded-lg border border-sky-100 bg-white px-1.5 py-2 text-base font-semibold focus-visible:outline-2 focus-visible:outline-sky-700 sm:text-sm" @change="changeMonth(year, Number(($event.target as HTMLSelectElement).value))">
-              <option v-for="(name, index) in months" :key="name" :value="index" :disabled="!monthAllowed(year, index)">{{ name }}</option>
-            </select>
-          </label>
-          <label class="w-[4.5rem] shrink-0">
-            <span class="sr-only">Year</span>
-            <select :value="year" class="w-full rounded-lg border border-sky-100 bg-white px-1.5 py-2 text-base font-semibold focus-visible:outline-2 focus-visible:outline-sky-700 sm:text-sm" @change="changeMonth(Number(($event.target as HTMLSelectElement).value), month)">
-              <option v-for="y in years" :key="y" :value="y">{{ y }}</option>
-            </select>
-          </label>
-          <button type="button" class="grid size-8 shrink-0 place-items-center rounded-lg text-lg text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-300" aria-label="Next month" :disabled="!monthAllowed(year, month + 1)" @click="changeMonth(year, month + 1)">›</button>
+          <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg text-xl text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-300" aria-label="Previous month" :disabled="jumping || !monthAllowed(year, month - 1)" @click="changeMonth(year, month - 1)">‹</button>
+          <button ref="monthHeading" type="button" class="min-h-10 min-w-0 grow rounded-lg border border-sky-100 bg-white px-2 py-1 text-center text-base font-semibold text-slate-900 hover:border-sky-300 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700" :aria-expanded="jumping" :aria-controls="jumping ? id + '-jump' : undefined" @click="toggleJump">
+            {{ monthLabel.format(active) }}
+            <svg class="ml-0.5 inline size-3.5 text-sky-700 transition-transform" :class="{ 'rotate-180': jumping }" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg text-xl text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-300" aria-label="Next month" :disabled="jumping || !monthAllowed(year, month + 1)" @click="changeMonth(year, month + 1)">›</button>
         </div>
       </div>
-      <table class="w-full table-fixed border-separate border-spacing-0 px-3 pt-2 text-center" role="grid" :aria-label="monthLabel.format(active)">
+      <div v-if="jumping" :id="id + '-jump'" class="space-y-3 px-4 py-3" aria-label="Jump to month and year">
+        <div class="flex items-center gap-3">
+          <label :for="id + '-year'" class="text-sm font-semibold text-slate-700">Year</label>
+          <input :id="id + '-year'" ref="yearField" type="text" inputmode="numeric" autocomplete="off" maxlength="4"
+            :value="jumpYear" :aria-describedby="id + '-year-help'" :aria-invalid="jumpYear.length === 4 && !validJumpYear"
+            class="w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-center text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-sky-700"
+            @input="updateJumpYear" @keydown.enter.prevent />
+        </div>
+        <p :id="id + '-year-help'" class="text-xs" :class="jumpYear.length === 4 && !validJumpYear ? 'text-rose-700' : 'text-slate-600'">{{ yearHint }}</p>
+        <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Months">
+          <button v-for="(name, index) in months" :key="name" type="button" :aria-label="name"
+            :aria-pressed="typedYear === year && index === month"
+            :data-jump-current="index === month ? '' : undefined"
+            :disabled="!validJumpYear || !monthAllowed(typedYear ?? year, index)"
+            class="min-h-11 min-w-0 rounded-lg border px-1 text-sm font-semibold transition-colors hover:border-sky-300 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:border-slate-100 disabled:bg-slate-50 disabled:text-slate-400"
+            :class="typedYear === year && index === month ? 'border-sky-200 bg-sky-100 text-sky-900' : 'border-slate-100 text-slate-700'"
+            @click="jumpToMonth(index)">{{ name.slice(0, 3) }}</button>
+        </div>
+        <div class="flex justify-end border-t border-slate-100 pt-1">
+          <button type="button" class="rounded-lg px-2 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700" @click="leaveJump()">Back to days</button>
+        </div>
+      </div>
+      <table v-if="!jumping" class="w-full table-fixed border-separate border-spacing-0 px-3 pt-2 text-center" role="grid" :aria-label="monthLabel.format(active)">
         <thead>
           <tr><th v-for="day in days" :key="day" scope="col" class="pb-1 text-[11px] font-semibold text-slate-500">{{ day }}</th></tr>
         </thead>
@@ -222,7 +286,7 @@ onBeforeUnmount(unlisten)
           </tr>
         </tbody>
       </table>
-      <div class="mt-2 flex items-center justify-between border-t border-slate-100 px-4 py-2 text-sm">
+      <div v-if="!jumping" class="mt-2 flex items-center justify-between border-t border-slate-100 px-4 py-2 text-sm">
         <button v-if="model" type="button" class="rounded-lg px-2 py-1.5 font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-700" @click="model = ''; close(true)">Clear</button>
         <button type="button" class="ml-auto rounded-lg px-2 py-1.5 font-semibold text-sky-800 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-400" :disabled="!allowed(parseCalendarDate(today)!)" @click="choose(parseCalendarDate(today)!)">Today</button>
       </div>
