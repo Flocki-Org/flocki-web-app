@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import QuickReadingEntry from './QuickReadingEntry.vue'
+import QuickRosterEntry from './QuickRosterEntry.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import { rostersApi, type Duty, type DutyInput, type Roster, type RosterService } from '@/api/rosters'
 
@@ -74,15 +74,20 @@ async function save() {
   } catch (e) { error.value = detail(e, 'Could not save the assignment.') }
   finally { saving.value = false }
 }
-async function saveQuick(readings: { serviceSeriesId: number; serviceOriginalDate: string; personId: number }[]) {
+async function saveQuick(rows: DutyInput[]) {
+  if (saving.value || !services.value?.canEdit) return
+  const activeRequest = sequence
   saving.value = true
   error.value = ''
   try {
-    const assignments = await rostersApi.quickReadings(id.value, readings)
+    const assignments = await rostersApi.quickAssignments(id.value, rows)
+    if (sequence !== activeRequest) return
     assignments.forEach(update)
-    notice.value = assignments.length + (assignments.length === 1 ? ' reading draft saved.' : ' reading drafts saved.')
+    notice.value = assignments.length + (assignments.length === 1 ? ' draft assignment saved.' : ' draft assignments saved.')
     quick.value = false
-  } catch (e) { error.value = detail(e, 'Could not save the readings. Your choices are still here.') }
+  } catch (e) {
+    if (sequence === activeRequest) error.value = detail(e, 'Could not save the assignments. Your choices are still here.')
+  }
   finally { saving.value = false }
 }
 async function publish() {
@@ -117,8 +122,8 @@ async function cancel(slot: Duty) {
           <p class="mt-1 text-sm text-slate-600">Assign people or teams, then publish when the roster is ready.</p>
         </div>
         <div v-if="services?.canEdit && !quick" class="flex flex-wrap gap-2">
-        <button v-if="readingMinistry" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" :disabled="busy || saving"
-          @click="quick = true; draft = null; error = ''">Quick entry readings</button>
+        <button class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" :disabled="busy || saving || !start"
+          @click="quick = true; draft = null; error = ''">{{ readingMinistry ? 'Quick entry readings' : 'Quick entry' }}</button>
         <button class="app-link-btn inline-flex gap-2" type="button" :disabled="busy || saving" @click="open()">
           <span aria-hidden="true">+</span> Standalone duty
         </button>
@@ -139,7 +144,7 @@ async function cancel(slot: Duty) {
     <p v-if="notice" class="text-sm text-emerald-700" role="status">{{ notice }}</p>
     <p v-if="error && !quick" class="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
 
-    <QuickReadingEntry v-if="quick && services" :services="services.services" :slots="slots" :people="services.people" :saving="saving" :error="error"
+    <QuickRosterEntry v-if="quick && services" :services="services.services" :slots="slots" :people="services.people" :teams="services.teams" :ministry-name="services.ministryName" :ministry-type="services.ministryType" :start="start" :saving="saving" :error="error"
       @save="saveQuick" @close="quick = false; error = ''" />
 
     <form v-if="draft && !quick" ref="dutyEditor" class="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4" @submit.prevent="save">
