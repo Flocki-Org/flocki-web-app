@@ -1,0 +1,51 @@
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { expect, it, vi } from 'vitest'
+import { type Duty, type Roster } from '@/api/rosters'
+import MinistryScheduleView from './MinistryScheduleView.vue'
+
+const { load, edit } = vi.hoisted(() => ({ load: vi.fn(), edit: vi.fn() }))
+vi.mock('@/api/rosters', () => ({ rostersApi: { load, edit } }))
+vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: '4' } }) }))
+
+const slot: Duty = {
+  id: 19, departmentId: 4, revision: 2, state: 'published', assigneeName: 'Team B',
+  label: 'Lead singing', serviceSeriesId: 8, serviceOriginalDate: '2026-12-20',
+  dutyDate: null, startTime: null, personId: null, groupId: 2, planItemKind: null,
+}
+const roster: Roster = {
+  ministryName: 'Worship', ministryType: 'worship', canEdit: true, people: [],
+  teams: [{ id: 2, name: 'Team B' }, { id: 3, name: 'Team C' }],
+  services: [{ seriesId: 8, date: '2026-12-20', originalDate: '2026-12-20', time: null, title: 'Sunday service', status: 'scheduled' }],
+  slots: [slot, { ...slot, id: 20, assigneeName: 'Team C', groupId: 3, label: 'Sound check' }],
+}
+const editButton = 'button[aria-label^="Edit Lead singing for Team B"]'
+
+it('gives each assignment a visible Edit button which opens and saves that specific duty', async () => {
+  load.mockResolvedValue(structuredClone(roster))
+  edit.mockResolvedValue({ ...slot, state: 'draft', assigneeName: 'Team C', groupId: 3 })
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  expect(view.get(editButton).text()).toBe('Edit')
+  expect(view.find('button[aria-label^="Edit Sound check for Team C"]').exists()).toBe(true)
+  await view.get(editButton).trigger('click')
+  const form = view.get('form')
+  expect(form.text()).toContain('Edit assignment')
+  expect(form.text()).toContain('Publish it again')
+  expect(form.get('select').element.value).toBe('team:2')
+  await form.get('select').setValue('team:3')
+  await form.trigger('submit')
+  await flushPromises()
+  expect(edit).toHaveBeenCalledWith('4', expect.objectContaining({ id: 19, revision: 2 }), expect.objectContaining({ groupId: 3, label: 'Lead singing' }))
+  expect(view.text()).toContain('Team C · Lead singing · Draft')
+  view.unmount()
+})
+
+it('does not present Edit for a read-only roster, but still shows who is assigned', async () => {
+  load.mockResolvedValue({ ...roster, canEdit: false })
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  expect(view.text()).toContain('Team B · Lead singing · Published')
+  expect(view.find(editButton).exists()).toBe(false)
+  expect(view.find('form').exists()).toBe(false)
+  view.unmount()
+})

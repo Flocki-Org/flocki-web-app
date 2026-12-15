@@ -236,7 +236,6 @@ const createSong = async () => {
   <div class="app-page">
     <div class="app-page-header">
       <h1 class="w-full grow sm:w-auto">Song library</h1>
-      <router-link v-if="hasPermission('groups.view')" class="app-link-btn" :to="{ name: 'worship-group' }">Worship Group</router-link>
       <router-link v-if="hasPermission('song_usage.export')" class="app-link-btn" :to="{ name: 'ccli-report' }">CCLI report</router-link>
       <router-link v-if="hasPermission('song_sheets.view')" class="app-link-btn" :to="{ name: 'song-booklet-builder' }">Build song booklet</router-link>
       <Button v-if="hasPermission('songs.create')" @click="showAdd = true">Add song</Button>

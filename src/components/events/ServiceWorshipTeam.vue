@@ -4,18 +4,18 @@ import { serviceWorshipTeam, type WorshipTeamPlan } from '@/utils/serviceWorship
 
 const props = defineProps<{ plan: WorshipTeamPlan; modelValue: number | null; canEdit: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [id: number | null] }>()
-const selection = computed({
-  get: () => props.modelValue,
-  set: (id: number | null) => emit('update:modelValue', id),
-})
 const team = computed(() => serviceWorshipTeam(props.plan, props.modelValue))
 const rostered = computed(() => props.plan.rosteredWorshipTeam)
 const options = computed(() => props.plan.worshipTeamOptions ?? [])
 const outsideMinistry = computed(() => props.modelValue != null && !options.value.some(option => option.id === props.modelValue))
 const mismatch = computed(() => !!rostered.value && props.modelValue != null && props.modelValue !== rostered.value.id)
 const automatic = computed(() => !!rostered.value && (props.plan.status !== 'final' || props.plan.worshipTeamGroupId != null))
+const selection = computed({
+  get: () => team.value?.id ?? null,
+  set: (id: number | null) => emit('update:modelValue', props.plan.status === 'draft' && id === rostered.value?.id ? null : id),
+})
 function useRostered() {
-  if (rostered.value && props.canEdit) selection.value = props.plan.status === 'final' ? rostered.value.id : null
+  if (rostered.value && props.canEdit) selection.value = rostered.value.id
 }
 </script>
 
@@ -27,10 +27,10 @@ function useRostered() {
         <h2 v-else class="text-sm font-semibold text-slate-800">Worship team</h2>
         <p id="service-worship-team-help" class="mt-1 text-sm text-slate-600">The default for songs on this plan. Individual songs can have a different team.</p>
       </div>
-      <select v-if="canEdit" id="service-worship-team" v-model="selection" class="app-field w-full sm:w-64"
+      <select v-if="canEdit" id="service-worship-team" v-model="selection" class="app-field min-w-0 max-w-full truncate sm:w-64"
         aria-describedby="service-worship-team-help">
-        <option :value="null">{{ automatic ? 'Follow roster: ' + rostered?.name : 'No team selected' }}</option>
-        <option v-if="outsideMinistry" :value="modelValue" disabled>{{ team?.name }} (existing selection)</option>
+        <option v-if="!automatic" :value="null">No team selected</option>
+        <option v-if="outsideMinistry" :value="modelValue" disabled>{{ team?.name }}</option>
         <option v-for="group in options" :key="group.id" :value="group.id">{{ group.name }}</option>
       </select>
       <p v-else class="text-sm font-medium text-slate-800">{{ team?.name || 'No team selected' }}</p>

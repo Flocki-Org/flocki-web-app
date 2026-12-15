@@ -180,10 +180,19 @@ async function cancel(slot: Duty) {
             <div><p class="font-semibold text-slate-900">{{ dateLabel(service.date) }}</p><p class="text-xs text-slate-600">{{ service.time?.slice(0, 5) }} {{ service.status === 'cancelled' ? 'Cancelled' : '' }}</p></div>
             <div class="min-w-0"><p class="text-sm font-medium text-slate-700">{{ service.title }}</p>
               <div v-if="forService(service).length" class="mt-2 flex flex-wrap gap-2">
-                <component :is="services.canEdit ? 'button' : 'span'" v-for="slot in forService(service)" :key="slot.id" type="button"
-                  class="rounded-md px-2 py-1 text-left text-xs font-medium"
-                  :class="slot.state === 'draft' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'"
-                  @click="services.canEdit && open(service, slot)">{{ slot.assigneeName }} · {{ slot.label }} · {{ slot.state === 'draft' ? 'Draft' : 'Published' }}</component>
+                <div v-for="slot in forService(service)" :key="slot.id" class="flex min-w-0 max-w-full items-center gap-1 rounded-md pl-2 text-xs"
+                  :class="slot.state === 'draft' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'">
+                  <span class="min-w-0 break-words py-1.5 pr-2 font-medium">{{ slot.assigneeName }} · {{ slot.label }} · {{ slot.state === 'draft' ? 'Draft' : 'Published' }}</span>
+                  <button v-if="services.canEdit" type="button"
+                    class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-r-md px-2 font-semibold text-slate-700 underline underline-offset-2 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-sky-600"
+                    :aria-label="'Edit ' + slot.label + ' for ' + slot.assigneeName + ', ' + dateLabel(service.date)"
+                    @click="open(service, slot)">
+                    <svg class="size-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L9 17l-4 1 1-4Z" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                    Edit
+                  </button>
+                </div>
               </div>
               <p v-else class="mt-1 text-xs text-slate-500">No one rostered</p>
             </div>
@@ -197,7 +206,7 @@ async function cancel(slot: Duty) {
         <ul class="space-y-2"><li v-for="slot in standalone" :key="slot.id" class="flex flex-wrap items-center gap-2 text-sm">
           <span class="font-medium">{{ dateLabel(slot.dutyDate!) }} {{ slot.startTime?.slice(0, 5) }}</span>
           <span>{{ slot.label }} · {{ slot.assigneeName }} · {{ slot.state }}</span>
-          <button v-if="services.canEdit" class="app-link-btn ml-auto" type="button" @click="open(undefined, slot)">Edit</button>
+          <button v-if="services.canEdit" class="app-link-btn ml-auto" type="button" :aria-label="'Edit ' + slot.label + ' for ' + slot.assigneeName + ', ' + dateLabel(slot.dutyDate!)" @click="open(undefined, slot)">Edit</button>
         </li></ul>
       </section>
     </template>
