@@ -50,4 +50,20 @@ describe('printed service plan', () => {
     expect(preview.text()).toContain('Venue closed')
     expect(preview.text()).toContain('No items have been added')
   })
+  it('prints one distinct heading per section, including sections with only one item', () => {
+    const printout = mount(ServicePlanPrint, { props: { title: 'Service', occurrence, status: 'final',
+      starts: ['9:30am', '9:32am', '9:35am', '9:40am'],
+      items: [
+        { itemType: 'custom', title: 'Welcome', sectionId: 'opening', sectionTitle: 'Opening' },
+        { itemType: 'prayer', title: 'Opening prayer', sectionId: 'opening', sectionTitle: 'Opening' },
+        { itemType: 'offering', title: 'Offering' },
+        { itemType: 'prayer', title: 'Corporate prayer', sectionId: 'church', sectionTitle: 'Life of the Church' },
+      ],
+    } })
+    const rows = printout.findAll('tbody tr')
+    expect(rows.map(row => row.find('th').exists() ? row.get('th').text() : row.get('.item-title').text())).toEqual([
+      'Opening', 'Welcome', 'Opening prayer', 'Offering', 'Life of the Church', 'Corporate prayer',
+    ])
+    expect(printout.findAll('th[colspan="4"] .run-section-band').map(cell => cell.text())).toEqual(['Opening', 'Life of the Church'])
+  })
 })

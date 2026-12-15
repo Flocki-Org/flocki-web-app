@@ -80,7 +80,7 @@ function itemTitle(item: PlanItem) {
       </tr></thead>
       <tbody>
         <template v-for="(item, index) in items" :key="index">
-        <tr v-if="sectionStarts(items, index)" class="run-section"><th colspan="4">{{ item.sectionTitle }}</th></tr>
+        <tr v-if="sectionStarts(items, index)" class="run-section"><th colspan="4"><span class="run-section-band">{{ item.sectionTitle }}</span></th></tr>
         <tr>
           <td>{{ item.duringItemKey ? '↳' : (scheduled ? starts[index] : String(index + 1)) || '—' }}</td>
           <td>
@@ -114,7 +114,6 @@ function itemTitle(item: PlanItem) {
   @page { margin: 13mm 14mm 14mm; }
   .service-print { display: block; color: #111827; font-size: 10.5pt; line-height: 1.37; overflow-wrap: anywhere; }
   .run-section { break-after: avoid; }
-  .run-section th { background-color: #f1f5f9; font-weight: 750; }
   .run-header { padding-bottom: 3mm; }
   .run-header h1 { margin: 1mm 0; font-size: 23pt; line-height: 1.13; }
   .run-kicker { font-size: 8.5pt; font-weight: 750; text-transform: uppercase; letter-spacing: .075em; }
@@ -126,17 +125,23 @@ function itemTitle(item: PlanItem) {
   .run-facts dt, .run-facts dd { display: inline; }
   .run-facts dt { font-weight: 700; }
   .run-facts dt::after { content: ': '; white-space: pre; }
-  .sermon-summary { border: 1px solid #9ca3af; border-left: 2pt solid #25324a; padding: 2.5mm 3mm; margin-bottom: 3.5mm; break-inside: avoid; }
+  .sermon-summary { border: 1px solid #cbd5e1; border-left: 2.5pt solid #445973; padding: 3mm 3.6mm; margin-bottom: 5mm; break-inside: avoid; }
   .sermon-summary h2 { margin: .5mm 0; font-size: 15pt; line-height: 1.22; }
   .sermon-summary .sermon-passage { font-weight: 650; margin-top: .5mm; }
   .sermon-summary .run-meta { margin-top: .5mm; }
   .run-order { width: 100%; table-layout: fixed; border-collapse: collapse; }
-  .run-order caption { text-align: left; font-size: 13pt; font-weight: 750; margin: 1mm 0; break-after: avoid; }
+  .run-order caption { text-align: left; font-size: 13pt; font-weight: 750; margin: 1mm 0 2mm; break-after: avoid; }
   .run-order thead { display: table-header-group; }
   .run-order tr { break-inside: avoid; }
   .run-order th { text-align: left; font-size: 8.5pt; border-block: 1px solid #9ca3af; }
   .run-order td { vertical-align: top; border-bottom: 1px solid #d1d5db; }
-  .run-order td, .run-order th { padding: 1.3mm 1.6mm; }
+  .run-order td, .run-order th { padding: 1.55mm 1.6mm; }
+  .run-order .run-section th { border: 0; padding: 2.2mm 0 .8mm; break-after: avoid; }
+  .run-section-band {
+    display: block; background-color: #eef2f6; border-left: 2.5pt solid #445973;
+    padding: 1.6mm 2.6mm; font-size: 10pt; font-weight: 750; line-height: 1.25;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
   .run-start { width: 13%; }
   .run-person { width: 20%; }
   .run-duration { width: 12%; }

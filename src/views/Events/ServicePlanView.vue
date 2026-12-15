@@ -14,6 +14,7 @@ import { serviceWorshipTeam } from '@/utils/serviceWorshipTeam'
 import ServiceSundayView from '@/components/events/ServiceSundayView.vue'
 import ServiceItemIcon from '@/components/events/ServiceItemIcon.vue'
 import ServicePlanPrint from './ServicePlanPrint.vue'
+import RemoveServiceItemDialog from '@/components/events/RemoveServiceItemDialog.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
 import { type RosterPerson } from '@/api/ministryRosters'
@@ -29,7 +30,7 @@ import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
 import { PLAN_ITEM_TYPES, formatTime, planItemLabel, timeRange } from '@/utils/events'
 
-import { blockEnd, durationBefore, movePlanBlock, scheduledMinutes, sectionStarts, timingLabel } from '@/utils/servicePlanLayout'
+import { blockEnd, durationBefore, movePlanBlock, removePlanRow, scheduledMinutes, sectionRangeEnd, sectionStarts, timingLabel } from '@/utils/servicePlanLayout'
 
 import { missingSongNumbers, songNeedsTitle } from './planSongValidation'
 
@@ -174,7 +175,14 @@ const sectionRange = ref<number[]>([])
 const sectionTarget = ref<string | null>(null)
 const sectionTitle = ref('')
 const sectionDialog = ref<HTMLDialogElement | null>(null)
+const removeDialog = ref<InstanceType<typeof RemoveServiceItemDialog> | null>(null)
+const removeTargetId = ref<number | null>(null)
 const items = ref<EditorItem[]>([])
+const removeTarget = computed(() => items.value.find(item => item.editorId === removeTargetId.value))
+const concurrentSongs = computed(() => {
+  const key = removeTarget.value?.timingKey
+  return key ? items.value.filter(item => item.duringItemKey === key).length : 0
+})
 const showSongValidation = ref(false)
 const incompleteSongs = computed(() => missingSongNumbers(items.value))
 const missingSongsMessage = computed(() => {
@@ -420,6 +428,8 @@ const load = async () => {
   items.value = []
   sectionAnchor.value = null
   sectionDialog.value?.close()
+  removeTargetId.value = null
+  removeDialog.value?.close()
   try {
     if (props.namedTemplate) {
       if (!namedTemplateId.value) return
@@ -578,25 +588,32 @@ type InsertContext = { after?: number | null; section?: EditorItem; during?: Edi
 const layoutKey = () => globalThis.crypto?.randomUUID?.() ?? ('row-' + Date.now().toString(36) + '-' + (++nextEditorId).toString(36))
 
 
+const sectionStartIndex = computed(() => items.value.findIndex(item => item.editorId === sectionAnchor.value))
+
 function startSection(item: EditorItem, close: () => void) {
   close()
   openId.value = null
   sectionAnchor.value = item.editorId
+  const index = sectionStartIndex.value
+  if (!canEndSection(blockEnd(items.value, index) + 1)) {
+    void nameSection(index)
+    return
+  }
   void nextTick(() => document.querySelector<HTMLButtonElement>('[data-section-end]:not(:disabled)')?.focus())
 }
 
 function canEndSection(index: number) {
-  const start = items.value.findIndex(item => item.editorId === sectionAnchor.value)
-  return start >= 0 && index > start && !items.value[index]?.duringItemKey &&
-    items.value.slice(start, index + 1).every(item => !item.sectionId)
+  return sectionRangeEnd(items.value, sectionStartIndex.value, index) !== null
 }
 
 async function nameSection(index: number) {
-  if (!canEndSection(index)) return
-  const start = items.value.findIndex(item => item.editorId === sectionAnchor.value)
-  sectionRange.value = items.value.slice(start, blockEnd(items.value, index) + 1).map(row => row.editorId)
+  const start = sectionStartIndex.value
+  const last = sectionRangeEnd(items.value, start, index)
+  if (last === null) return
+  sectionRange.value = items.value.slice(start, last + 1).map(row => row.editorId)
   sectionTarget.value = null
   sectionTitle.value = ''
+  sectionAnchor.value = null
   await nextTick()
   sectionDialog.value?.showModal()
 }
@@ -644,15 +661,25 @@ function detachSong(index: number, close: () => void) {
   items.value.splice(end, 0, song)
 }
 
-function removePlanItem(index: number) {
-  const row = items.value[index]
-  if (!row) return
-  if (row.timingKey) {
-    for (const item of items.value) if (item.duringItemKey === row.timingKey) item.duringItemKey = null
-  }
-  items.value.splice(index, 1)
+function canRemoveItem(item: EditorItem) {
+  return canEditRow(item) && (fullEditor.value || (!item.sectionId && !item.duringItemKey))
+}
+
+async function requestRemoveItem(item: EditorItem, close?: () => void) {
+  if (!canRemoveItem(item) || saving.value) return
+  close?.()
+  removeTargetId.value = item.editorId
+  await nextTick()
+  if (removeTargetId.value === item.editorId) removeDialog.value?.show()
+}
+
+function confirmRemoveItem() {
+  const row = removeTarget.value
+  if (!row || !canRemoveItem(row) || saving.value) return
+  items.value = removePlanRow(items.value, items.value.findIndex(item => item.editorId === row.editorId))
   if (sectionAnchor.value === row.editorId) sectionAnchor.value = null
-  openId.value = null
+  if (openId.value === row.editorId) openId.value = null
+  removeDialog.value?.close()
 }
 
 const addItem = (type: PlanItemType, context?: InsertContext, reveal = true) => {
@@ -1122,6 +1149,10 @@ const printPlan = () => window.print()
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <Toaster :message="notice" type="success" :show="Boolean(notice)" :timeout="2500" @close="notice = ''" />
 
+  <RemoveServiceItemDialog ref="removeDialog"
+    :item-name="removeTarget?.title?.trim() || removeTarget?.songName || (removeTarget ? planItemLabel(removeTarget.itemType) : '')"
+    :concurrent-songs="concurrentSongs" :busy="saving" @confirm="confirmRemoveItem" @close="removeTargetId = null" />
+
   <dialog ref="sectionDialog" aria-labelledby="plan-section-title"
     class="m-auto w-[calc(100%-1.5rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-slate-900/55">
     <form class="space-y-4" @submit.prevent="saveSection">
@@ -1375,7 +1406,7 @@ const printPlan = () => window.print()
       <p v-if="showSongValidation && incompleteSongs.length" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ missingSongsMessage }}</p>
       <p v-if="lookupError" role="alert" class="text-sm text-red-700">{{ lookupError }}</p>
       <div v-if="sectionAnchor !== null" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50 p-3 text-sm text-sky-900" role="status">
-        <span>Choose the last item in this section. The running order won’t change.</span>
+        <span>Choose this item only, or choose the last item in the section. The running order won’t change.</span>
         <button type="button" class="app-link-btn" @click="sectionAnchor = null">Cancel grouping</button>
       </div>
       <div v-if="items.length" class="rounded-xl border border-slate-200 bg-white shadow-sm">
@@ -1419,7 +1450,7 @@ const printPlan = () => window.print()
             </button>
             <div v-if="fullEditor" class="flex shrink-0 items-center gap-0.5 pl-1">
               <button v-if="sectionAnchor !== null && canEndSection(index)" type="button" data-section-end
-                class="rounded-md bg-sky-100 px-2 py-1 text-xs font-semibold text-sky-900" @click="nameSection(index)">End here</button>
+                class="rounded-md bg-sky-100 px-2 py-1 text-xs font-semibold text-sky-900" @click="nameSection(index)">{{ sectionAnchor === item.editorId ? 'This item only' : 'End here' }}</button>
               <button v-if="!item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
               <button v-if="!item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="blockEnd(items, index) === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
               <Menu v-if="sectionAnchor === null" as="div" class="relative flex shrink-0 items-center">
@@ -1441,7 +1472,7 @@ const printPlan = () => window.print()
                       :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
                       @click="openRowInsert(index, 'below', close)">Add item below</button>
                   </MenuItem>
-                  <MenuItem v-if="!item.sectionId && !item.duringItemKey && items[blockEnd(items, index) + 1] && !items[blockEnd(items, index) + 1]?.sectionId" as="template" v-slot="{ close }">
+                  <MenuItem v-if="!item.sectionId && !item.duringItemKey" as="template" v-slot="{ close }">
                     <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="startSection(item, close)">Group into a section</button>
                   </MenuItem>
                   <MenuItem v-if="item.sectionId && !item.duringItemKey" as="template" v-slot="{ close }">
@@ -1455,6 +1486,10 @@ const printPlan = () => window.print()
                   </MenuItem>
                   <MenuItem v-if="item.duringItemKey" as="template" v-slot="{ close }">
                     <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="detachSong(index, close)">Make song a separate item</button>
+                  </MenuItem>
+                  <MenuItem v-if="canRemoveItem(item)" as="template" v-slot="{ active, close }">
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm font-medium text-rose-700"
+                      :class="active ? 'bg-rose-50' : ''" :disabled="saving" @click="requestRemoveItem(item, close)">Remove item</button>
                   </MenuItem>
                 </MenuItems>
               </Menu>
@@ -1592,7 +1627,7 @@ const printPlan = () => window.print()
         <ServiceItemResponse v-if="fullEditor && !isTemplate && serviceItemAssignee(item, effectiveWorshipTeamId)"
           :item="item" :worship-team-group-id="effectiveWorshipTeamId" @update:response="item.assignmentResponse = $event" />
           <div class="flex items-center justify-between gap-3 pt-1">
-            <button v-if="fullEditor || (!item.sectionId && !item.duringItemKey)" type="button" class="app-danger-btn" @click="removePlanItem(index)">Remove item</button>
+            <button v-if="canRemoveItem(item)" type="button" class="app-danger-btn" :disabled="saving" @click="requestRemoveItem(item)">Remove item</button>
             <button type="button" class="app-link-btn" @click="openId = null">Done editing</button>
           </div>
           </div>

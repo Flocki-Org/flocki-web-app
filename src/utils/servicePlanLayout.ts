@@ -43,3 +43,18 @@ export function movePlanBlock<T extends PlanItem>(rows: T[], source: number, tar
   })))
   return next
 }
+
+export function sectionRangeEnd(rows: PlanItem[], start: number, end: number): number | null {
+  if (start < 0 || end < start || !rows[start] || !rows[end] ||
+      rows[start].duringItemKey || rows[end].duringItemKey) return null
+  const last = blockEnd(rows, end)
+  return rows.slice(start, last + 1).some(row => row.sectionId) ? null : last
+}
+
+export function removePlanRow<T extends PlanItem>(rows: T[], index: number): T[] {
+  const row = rows[index]
+  if (!row) return rows
+  return rows.filter((_, i) => i !== index).map(item =>
+    row.timingKey && item.duringItemKey === row.timingKey ? { ...item, duringItemKey: null } : item,
+  )
+}
