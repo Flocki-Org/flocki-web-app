@@ -9,6 +9,8 @@ import ServiceSuggestionReasons, { type ServiceSongMatch } from '@/components/wo
 import ServiceHandover from '@/components/events/ServiceHandover.vue'
 import ServicePlanReadiness from '@/components/events/ServicePlanReadiness.vue'
 import ServiceItemResponse from '@/components/events/ServiceItemResponse.vue'
+import ServiceWorshipTeam from '@/components/events/ServiceWorshipTeam.vue'
+import { serviceWorshipTeam } from '@/utils/serviceWorshipTeam'
 import ServiceSundayView from '@/components/events/ServiceSundayView.vue'
 import ServiceItemIcon from '@/components/events/ServiceItemIcon.vue'
 import ServicePlanPrint from './ServicePlanPrint.vue'
@@ -41,9 +43,9 @@ const serviceLeader = ref<RosterPerson | null>(null)
 const groupOptions = ref<{ id: number; name: string }[]>([])
 const groupState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
 const worshipTeamGroupId = ref<number | null>(null)
-const worshipTeamName = computed(() => groupOptions.value.find(group => group.id === worshipTeamGroupId.value)?.name
-  ?? (plan.value?.worshipTeamGroupId === worshipTeamGroupId.value ? plan.value?.worshipTeamGroupName : null)
-  ?? '')
+const effectiveWorshipTeam = computed(() => serviceWorshipTeam(plan.value, worshipTeamGroupId.value))
+const effectiveWorshipTeamId = computed(() => effectiveWorshipTeam.value?.id ?? null)
+const worshipTeamName = computed(() => effectiveWorshipTeam.value?.name ?? '')
 function effectiveGroupName(item: PlanItem) {
   return item.assignedGroupName || (!isTemplate.value && item.itemType === 'song' && !item.skipWorshipTeamDefault ? worshipTeamName.value : null)
 }
@@ -155,14 +157,14 @@ const fullEditor = computed(() => isTemplate.value
 const musicEditor = computed(() => !isTemplate.value && !fullEditor.value && plan.value?.canEditSongs === true)
 const canEditPlan = computed(() => fullEditor.value || musicEditor.value)
 const canAddSongs = computed(() => fullEditor.value || (musicEditor.value && (
-  !plan.value?.editableSongGroupIds?.length || (worshipTeamGroupId.value != null && plan.value.editableSongGroupIds.includes(worshipTeamGroupId.value))
+  !plan.value?.editableSongGroupIds?.length || (effectiveWorshipTeamId.value != null && plan.value.editableSongGroupIds.includes(effectiveWorshipTeamId.value))
 )))
 const canDownloadBooklets = computed(() => hasAnyScope('service_booklets.view'))
 function canEditRow(item: PlanItem) {
   if (fullEditor.value) return true
   if (!musicEditor.value || item.itemType !== 'song') return false
   const groups = plan.value?.editableSongGroupIds
-  const group = item.assignedGroupId ?? (!item.skipWorshipTeamDefault ? worshipTeamGroupId.value : null)
+  const group = item.assignedGroupId ?? (!item.skipWorshipTeamDefault ? effectiveWorshipTeamId.value : null)
   return !groups?.length || (group != null && groups.includes(group))
 }
 type EditorItem = PlanItem & { editorId: number }
@@ -451,10 +453,10 @@ const load = async () => {
   }
 }
 
-function planSnapshot(theme: string | null, rows: PlanItem[], worshipTeamId: number | null) {
-  return JSON.stringify({ theme: theme?.trim() || '', worshipTeamId, items: rows.map(item => planItemPayload(item, worshipTeamId)) })
+function planSnapshot(theme: string | null, rows: PlanItem[], worshipTeamId: number | null, effectiveTeamId: number | null) {
+  return JSON.stringify({ theme: theme?.trim() || '', worshipTeamId, items: rows.map(item => planItemPayload(item, effectiveTeamId)) })
 }
-const draftSnapshot = computed(() => planSnapshot(serviceTheme.value, items.value, worshipTeamGroupId.value))
+const draftSnapshot = computed(() => planSnapshot(serviceTheme.value, items.value, worshipTeamGroupId.value, effectiveWorshipTeamId.value))
 const savedDraftSnapshot = ref('')
 const hasUnsavedPlan = computed(() => !isTemplate.value && !!plan.value && draftSnapshot.value !== savedDraftSnapshot.value)
 const autosaveError = ref('')
@@ -490,7 +492,7 @@ function saveDraftInBackground(): Promise<boolean> {
   const write = async () => {
     let savedSuccessfully = false
     try {
-      const saved = await eventsApi.savePlan(series, originalDate, 'draft', editedItems, theme, teamId)
+      const saved = await eventsApi.savePlan(series, originalDate, 'draft', editedItems, theme, teamId, undefined, effectiveWorshipTeamId.value)
       if (context === loadSequence) {
         plan.value = saved
         // Carry back the link/version without replacing text typed during this request.
@@ -515,7 +517,7 @@ function saveDraftInBackground(): Promise<boolean> {
           Object.assign(sent, fields, preacher)
           if (current) Object.assign(current, fields, unchanged ? preacher : {})
         })
-        savedDraftSnapshot.value = planSnapshot(theme, editedItems, teamId)
+        savedDraftSnapshot.value = planSnapshot(theme, editedItems, teamId, serviceWorshipTeam(saved, teamId)?.id ?? null)
         autosaveConfirmed.value = true
       }
       savedSuccessfully = true
@@ -555,9 +557,9 @@ function warnBeforeUnload(event: BeforeUnloadEvent) {
   event.returnValue = ''
 }
 
-watch([items, worshipTeamGroupId], () => {
+watch([items, effectiveWorshipTeamId], () => {
   for (const item of items.value) {
-    if (item.assignmentResponse && !currentAssignmentResponse(item, worshipTeamGroupId.value)) item.assignmentResponse = null
+    if (item.assignmentResponse && !currentAssignmentResponse(item, effectiveWorshipTeamId.value)) item.assignmentResponse = null
   }
 }, { deep: true })
 watch(draftSnapshot, scheduleAutosave)
@@ -721,7 +723,7 @@ const quickItems: { value: PlanItemType; label: string }[] = [
   { value: 'prayer', label: 'Prayer' },
 ]
 function responseLabel(item: PlanItem) {
-  const response = currentAssignmentResponse(item, worshipTeamGroupId.value)
+  const response = currentAssignmentResponse(item, effectiveWorshipTeamId.value)
   return response ? assignmentResponseLabels[response.status] : ''
 }
 const moreItems = PLAN_ITEM_TYPES.filter(type => !quickItems.some(item => item.value === type.value))
@@ -820,7 +822,7 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
       const reviewed = nextStatus === 'final' ? rosteredPreacher.value : null
       if (draftWrite) await draftWrite
       const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value, serviceTheme.value.trim() || null, worshipTeamGroupId.value,
-        reviewed ? { assignmentId: reviewed.assignmentId, revision: reviewed.revision } : undefined)
+        reviewed ? { assignmentId: reviewed.assignmentId, revision: reviewed.revision } : undefined, effectiveWorshipTeamId.value)
       if (request !== loadSequence) return
       plan.value = saved
       appliedNamedTemplate.value = ''
@@ -1033,7 +1035,8 @@ async function replaceRosterReader(item: EditorItem) {
     Object.assign(item, { personId: updated.personId, personName: updated.personName ?? '',
       personDisplayName: updated.personDisplayName, rosterAssignmentId: updated.rosterAssignmentId,
       assignmentResponse: updated.assignmentResponse })
-    savedDraftSnapshot.value = planSnapshot(saved.serviceTheme ?? '', saved.items, saved.worshipTeamGroupId ?? null)
+    savedDraftSnapshot.value = planSnapshot(saved.serviceTheme ?? '', saved.items, saved.worshipTeamGroupId ?? null,
+      serviceWorshipTeam(saved, saved.worshipTeamGroupId ?? null)?.id ?? null)
     notice.value = 'Reader updated on the plan and ministry roster.'
     closeReaderPicker()
   } catch (err) {
@@ -1219,21 +1222,8 @@ const printPlan = () => window.print()
         :cancelled="plan.occurrence.status === 'cancelled'" @assigned="serviceLeader = $event" />
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
-      <section v-if="!isTemplate && plan && fullEditor" class="rounded-xl border border-slate-200 bg-white p-4">
-        <div class="flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <label for="service-worship-team" class="block text-sm font-semibold text-slate-800">Worship team</label>
-            <p id="service-worship-team-help" class="mt-1 text-sm text-slate-600">The default for songs on this plan. You can override it on any song.</p>
-          </div>
-          <select id="service-worship-team" v-model="worshipTeamGroupId" class="app-field w-full sm:w-64"
-            :disabled="groupState !== 'ready'" aria-describedby="service-worship-team-help">
-            <option :value="null">{{ groupState === 'loading' ? 'Loading groups…' : 'No team selected' }}</option>
-            <option v-if="worshipTeamGroupId && !groupOptions.some(group => group.id === worshipTeamGroupId)" :value="worshipTeamGroupId">{{ worshipTeamName || 'Current team' }}</option>
-            <option v-for="group in groupOptions" :key="group.id" :value="group.id">{{ group.name }}</option>
-          </select>
-        </div>
-        <p v-if="groupState === 'error'" class="mt-2 text-sm text-red-700">Couldn't load groups. <button type="button" class="underline" @click="loadAssignmentGroups">Retry</button></p>
-      </section>
+      <ServiceWorshipTeam v-if="!isTemplate && plan && (fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam)"
+        v-model="worshipTeamGroupId" :plan="plan" :can-edit="fullEditor" />
       <section v-if="!isTemplate && plan" class="rounded-xl border border-indigo-200 border-l-4 border-l-indigo-500 bg-indigo-50/40 p-4 sm:p-5" aria-label="Sermon and service theme">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
@@ -1599,8 +1589,8 @@ const printPlan = () => window.print()
           <textarea v-model="item.leaderCue" maxlength="300" rows="2" class="app-field mt-1" placeholder="e.g. Leave a moment of silence before the reading" />
           <span class="mt-1 block text-xs font-normal text-slate-600">A reminder to read just before this item. Shown in Sunday view and on the printed plan.</span>
         </label>
-        <ServiceItemResponse v-if="fullEditor && !isTemplate && serviceItemAssignee(item, worshipTeamGroupId)"
-          :item="item" :worship-team-group-id="worshipTeamGroupId" @update:response="item.assignmentResponse = $event" />
+        <ServiceItemResponse v-if="fullEditor && !isTemplate && serviceItemAssignee(item, effectiveWorshipTeamId)"
+          :item="item" :worship-team-group-id="effectiveWorshipTeamId" @update:response="item.assignmentResponse = $event" />
           <div class="flex items-center justify-between gap-3 pt-1">
             <button v-if="fullEditor || (!item.sectionId && !item.duringItemKey)" type="button" class="app-danger-btn" @click="removePlanItem(index)">Remove item</button>
             <button type="button" class="app-link-btn" @click="openId = null">Done editing</button>
