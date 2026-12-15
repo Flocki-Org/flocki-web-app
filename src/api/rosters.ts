@@ -63,8 +63,8 @@ export const rostersApi = {
     axios.get<(Duty & { ministry: string })[]>('/ministry-rosters/calendar/duties', { params: { start, end } }).then(r => r.data),
   load: (id: string | number, start: string, end: string) =>
     axios.get<Roster>(base(id), { params: { start, end } }).then(r => r.data),
-  quickReadings: (id: string | number, readings: { serviceSeriesId: number; serviceOriginalDate: string; personId: number }[]) =>
-    axios.post<Duty[]>(base(id) + '/quick-readings', { readings }).then(r => r.data),
+  quickAssignments: (id: string | number, assignments: DutyInput[]) =>
+    axios.post<Duty[]>(base(id) + '/quick-assignments', { assignments }).then(r => r.data),
   create: (id: string | number, payload: DutyInput) => axios.post<Duty>(base(id) + '/assignments', payload).then(r => r.data),
   edit: (id: string | number, slot: Duty, payload: DutyInput) =>
     axios.put<Duty>(base(id) + '/assignments/' + slot.id, { ...payload, revision: slot.revision }).then(r => r.data),
