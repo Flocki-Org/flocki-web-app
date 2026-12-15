@@ -18,6 +18,14 @@ including files no unit test imported.
 - Automation can read `coverage/lcov.info`, `coverage/cobertura-coverage.xml` or
   `coverage/coverage-summary.json`.
 
-Coverage is diagnostic: there is no percentage gate or hosted runner configured
+Coverage is diagnostic: there is no percentage gate or automatic hosted run configured
 here. These figures do not include Cypress tests. Don't commit generated
 reports or treat a passing total as a substitute for testing the changed behavior.
+
+## Publishing coverage to Codecov
+
+Once this workflow is on `main`, open **Actions → Publish coverage to Codecov →
+Run workflow** and select `main`. The workflow does not start on pushes
+or pull requests. It uses GitHub OIDC, so no Codecov upload secret is needed.
+Codecov project and patch checks are informational. A manual upload run still
+fails if the tests fail or Codecov rejects the report.
