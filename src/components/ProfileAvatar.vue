@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { accessIdentity } from '@/accessSession'
 import { axios } from '@/axios'
+import { loadProfileAvatar } from '@/profileAvatarCache'
 
 const url = ref('')
 const initials = computed(() => {
@@ -10,7 +11,17 @@ const initials = computed(() => {
     .map(name => Array.from(name?.trim() || '')[0] || '').join('').toUpperCase() || '·'
 })
 
-watch(() => [accessIdentity.value?.user.id, accessIdentity.value?.avatarVersion].join('/'),
+const photo = computed(() => {
+  const identity = accessIdentity.value
+  if (!identity?.avatarVersion) return null
+  return {
+    key: identity.avatarCacheScope || null,
+    version: identity.avatarVersion,
+    userId: identity.user.id,
+  }
+})
+
+watch(() => photo.value ? JSON.stringify(photo.value) : null,
   async (_identity, _previous, cleanup) => {
     let urlForRequest = ''
     const controller = new AbortController()
@@ -19,12 +30,17 @@ watch(() => [accessIdentity.value?.user.id, accessIdentity.value?.avatarVersion]
       if (urlForRequest) URL.revokeObjectURL(urlForRequest)
     })
     url.value = ''
-    if (!accessIdentity.value?.avatarVersion) return
+    if (!photo.value) return
     try {
-      const { data } = await axios.get<Blob>('/auth/me/avatar', { responseType: 'blob', signal: controller.signal })
+      const data = await loadProfileAvatar(photo.value.key, signal =>
+        axios.get<Blob>('/auth/me/avatar', { responseType: 'blob', signal }).then(response => response.data))
       if (!controller.signal.aborted) {
-        urlForRequest = URL.createObjectURL(data)
-        url.value = urlForRequest
+        if (typeof data === 'string') {
+          url.value = data
+        } else {
+          urlForRequest = URL.createObjectURL(data)
+          url.value = urlForRequest
+        }
       }
     } catch { /* Initials stay visible if the photo is unavailable. */ }
   }, { immediate: true })
