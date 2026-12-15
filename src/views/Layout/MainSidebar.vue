@@ -163,10 +163,6 @@ const menu = [
         to: { name: 'song-booklet-builder' },
       },
       {
-        name: "Worship group",
-        to: { name: 'worship-group' },
-      },
-      {
         name: "CCLI report",
         to: { name: 'ccli-report' },
       },

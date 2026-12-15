@@ -13,10 +13,14 @@ const draft: WorshipTeamPlan = {
 
 it('follows the roster without emitting an override and offers only Worship ministry teams in the dropdown', async () => {
   const view = mount(ServiceWorshipTeam, { props: { plan: draft, modelValue: null, canEdit: true } })
-  expect(view.findAll('option').map(option => option.text())).toEqual(['Follow roster: Morning Worship', 'Morning Worship', 'Evening Worship'])
+  expect(view.findAll('option').map(option => option.text())).toEqual(['Morning Worship', 'Evening Worship'])
+  expect(view.get('select').element.value).toBe(String(morning.id))
   expect(view.emitted('update:modelValue')).toBeUndefined()
   await view.get('select').setValue(String(evening.id))
   expect(view.emitted('update:modelValue')).toEqual([[evening.id]])
+  await view.setProps({ modelValue: evening.id })
+  await view.get('select').setValue(String(morning.id))
+  expect(view.emitted('update:modelValue')).toEqual([[evening.id], [null]])
 })
 
 it('leaves an override in place and lets an editor restore the roster default', async () => {
@@ -32,8 +36,8 @@ it('leaves an override in place and lets an editor restore the roster default', 
 it('keeps a stored out-of-ministry choice visible but not selectable, without exposing the wider directory', () => {
   const plan = { ...draft, worshipTeamGroupId: 42, worshipTeamGroupName: 'Old team' }
   const view = mount(ServiceWorshipTeam, { props: { plan, modelValue: 42, canEdit: true } })
-  expect(view.get('option:disabled').text()).toBe('Old team (existing selection)')
-  expect(view.findAll('option:not(:disabled)').map(option => option.text())).toEqual(['Follow roster: Morning Worship', 'Morning Worship', 'Evening Worship'])
+  expect(view.get('option:disabled').text()).toBe('Old team')
+  expect(view.findAll('option:not(:disabled)').map(option => option.text())).toEqual(['Morning Worship', 'Evening Worship'])
 })
 
 it('does not invent a suggested team when the roster does not return a unique match', () => {
