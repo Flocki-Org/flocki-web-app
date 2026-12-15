@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import dayjs from 'dayjs'
 import type { Occurrence, PlanItem } from '@/api/events'
 import { locationLine, planItemLabel, timeRange } from '@/utils/events'
+import { scheduledMinutes, sectionStarts, timingLabel } from '@/utils/servicePlanLayout'
 import { songNeedsTitle } from './planSongValidation'
 
 const props = defineProps<{
@@ -24,7 +25,7 @@ const primarySermon = computed(() => {
 })
 const venue = computed(() => locationLine(props.occurrence?.location))
 const time = computed(() => props.occurrence ? timeRange(props.occurrence) : '')
-const duration = computed(() => props.items.reduce((total, item) => total + (Number(item.durationMinutes) || 0), 0))
+const duration = computed(() => props.items.reduce((total, item) => total + scheduledMinutes(item), 0))
 const scheduled = computed(() => Boolean(props.starts[0]))
 const statusText = computed(() => {
   if (props.isTemplate) return 'Service template'
@@ -78,10 +79,13 @@ function itemTitle(item: PlanItem) {
         <th scope="col" class="number">Time</th>
       </tr></thead>
       <tbody>
-        <tr v-for="(item, index) in items" :key="index">
-          <td>{{ (scheduled ? starts[index] : String(index + 1)) || '—' }}</td>
+        <template v-for="(item, index) in items" :key="index">
+        <tr v-if="sectionStarts(items, index)" class="run-section"><th colspan="4">{{ item.sectionTitle }}</th></tr>
+        <tr>
+          <td>{{ item.duringItemKey ? '↳' : (scheduled ? starts[index] : String(index + 1)) || '—' }}</td>
           <td>
             <p class="item-title">{{ itemTitle(item) }}</p>
+            <p v-if="item.duringItemKey" class="run-meta">{{ timingLabel(items, item) }}</p>
             <p class="run-meta">
               <template v-if="itemTitle(item) !== planItemLabel(item.itemType)">{{ planItemLabel(item.itemType) }}</template>
               <template v-if="item.itemType === 'song' && clean(item.songKey || item.songDefaultKey)">
@@ -95,8 +99,9 @@ function itemTitle(item: PlanItem) {
             <p v-if="clean(item.notes)" class="item-notes">{{ item.notes }}</p>
           </td>
           <td>{{ [clean(item.assignedGroupName), person(item)].filter(Boolean).join(' · ') || '—' }}</td>
-          <td class="number">{{ item.durationMinutes == null ? '—' : item.durationMinutes + ' min' }}</td>
+          <td class="number">{{ item.duringItemKey || item.durationMinutes == null ? '—' : item.durationMinutes + ' min' }}</td>
         </tr>
+        </template>
       </tbody>
     </table>
     <p v-else class="empty-order">No items have been added to the running order.</p>
@@ -108,6 +113,8 @@ function itemTitle(item: PlanItem) {
 @media print {
   @page { margin: 13mm 14mm 14mm; }
   .service-print { display: block; color: #111827; font-size: 10.5pt; line-height: 1.37; overflow-wrap: anywhere; }
+  .run-section { break-after: avoid; }
+  .run-section th { background-color: #f1f5f9; font-weight: 750; }
   .run-header { padding-bottom: 3mm; }
   .run-header h1 { margin: 1mm 0; font-size: 23pt; line-height: 1.13; }
   .run-kicker { font-size: 8.5pt; font-weight: 750; text-transform: uppercase; letter-spacing: .075em; }

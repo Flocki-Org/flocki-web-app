@@ -142,6 +142,10 @@ export interface PlanItem {
   durationMinutes?: number | null
   notes?: string | null
   leaderCue?: string | null
+  sectionId?: string | null
+  sectionTitle?: string | null
+  timingKey?: string | null
+  duringItemKey?: string | null
   assignmentResponse?: AssignmentResponse | null
   songName?: string | null
   songCcliNumber?: string | null
@@ -372,6 +376,10 @@ export function itemPayload(item: PlanItem) {
     durationMinutes: item.durationMinutes ?? null,
     notes: item.notes || null,
     leaderCue: item.leaderCue?.trim() || null,
+    sectionId: item.sectionId ?? null,
+    sectionTitle: item.sectionTitle ?? null,
+    timingKey: item.timingKey ?? null,
+    duringItemKey: item.duringItemKey ?? null,
   }
 }
 

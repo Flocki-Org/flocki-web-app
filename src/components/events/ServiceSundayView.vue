@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { PlanItem } from '@/api/events'
 import { formatTime, planItemLabel } from '@/utils/events'
+import { sectionStarts, timingLabel } from '@/utils/servicePlanLayout'
 import ServiceItemIcon from './ServiceItemIcon.vue'
 
 const props = defineProps<{ title: string; dateLabel: string; items: PlanItem[]; starts: string[] }>()
@@ -65,8 +66,9 @@ defineExpose({ show })
     <div v-if="active" class="space-y-4 p-5 sm:p-7">
       <section class="rounded-2xl border border-indigo-200 border-l-4 border-l-indigo-600 bg-white p-5 shadow-sm sm:p-6" aria-label="Current service item">
         <p class="text-xs font-bold uppercase tracking-widest text-indigo-700">
-          Item {{ activeIndex + 1 }} of {{ items.length }}
+          <template v-if="active.sectionTitle">{{ active.sectionTitle }} · </template>Item {{ activeIndex + 1 }} of {{ items.length }}
         </p>
+        <p v-if="active.duringItemKey" class="mt-1 text-sm font-semibold text-sky-800">{{ timingLabel(items, active) }}</p>
         <div class="mt-2 flex items-start gap-2.5">
           <ServiceItemIcon :type="active.itemType" class="mt-1 size-6 shrink-0 text-indigo-600" />
           <h3 ref="activeHeading" tabindex="-1" class="min-w-0 break-words text-2xl font-bold leading-tight outline-none sm:text-3xl">{{ titleFor(active) }}</h3>
@@ -91,7 +93,7 @@ defineExpose({ show })
         <p v-if="active.notes?.trim()" class="mt-3 whitespace-pre-wrap break-words text-sm text-slate-700">{{ active.notes }}</p>
       </section>
       <section v-if="following" class="rounded-xl border border-slate-200 bg-white px-4 py-3" aria-label="Next service item">
-        <p class="text-xs font-bold uppercase tracking-widest text-slate-600">Up next<template v-if="starts[activeIndex + 1]"> · {{ starts[activeIndex + 1] }}</template></p>
+        <p class="text-xs font-bold uppercase tracking-widest text-slate-600">{{ active.timingKey && following.duringItemKey === active.timingKey ? 'During this item' : 'Up next' }}<template v-if="starts[activeIndex + 1]"> · {{ starts[activeIndex + 1] }}</template></p>
         <p class="mt-1 break-words text-lg font-semibold">{{ titleFor(following) }}</p>
       </section>
       <div class="grid grid-cols-2 gap-2">
@@ -103,9 +105,10 @@ defineExpose({ show })
         <summary class="cursor-pointer text-sm font-semibold text-slate-700">Full running order</summary>
         <ol class="mt-2 divide-y divide-slate-100">
           <li v-for="(item, index) in items" :key="index">
+            <p v-if="sectionStarts(items, index)" class="mt-1 rounded bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-900">{{ item.sectionTitle }}</p>
             <button type="button" class="flex w-full items-start gap-2 px-1 py-2 text-left text-sm" :aria-current="activeIndex === index ? 'step' : undefined"
               :class="activeIndex === index ? 'font-bold text-indigo-800' : 'text-slate-700'" @click="advance(index)">
-              <span class="shrink-0 tabular-nums">{{ starts[index] || index + 1 }}</span><span class="min-w-0 break-words">{{ titleFor(item) }}</span>
+              <span class="shrink-0 tabular-nums">{{ item.duringItemKey ? '↳' : starts[index] || index + 1 }}</span><span class="min-w-0 break-words">{{ titleFor(item) }}<small v-if="item.duringItemKey" class="block text-sky-800">{{ timingLabel(items, item) }}</small></span>
             </button>
           </li>
         </ol>
