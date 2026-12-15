@@ -38,6 +38,11 @@ const router = createRouter({
           component: () => import('@/views/Access/MyProfileView.vue'),
         },
         {
+          path: 'settings/menu',
+          name: 'menu-order',
+          component: () => import('@/views/Layout/MenuOrderView.vue'),
+        },
+        {
           path: 'settings/access',
           name: 'users-and-access',
           component: () => import('@/views/Access/UsersAndAccessView.vue'),

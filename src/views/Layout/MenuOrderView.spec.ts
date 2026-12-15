@@ -1,0 +1,120 @@
+import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
+import { beforeEach, expect, it, vi } from 'vitest'
+import { defineComponent, h, ref } from 'vue'
+import { accessIdentity } from '@/accessSession'
+import { provideNavigationMenu } from '@/composables/useNavigationMenu'
+import MenuOrderView from './MenuOrderView.vue'
+import MainSidebar from './MainSidebar.vue'
+
+const { get, put, remove } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), remove: vi.fn() }))
+vi.mock('@/axios', () => ({ axios: { get, put, delete: remove } }))
+vi.mock('@/accessSession', () => ({
+  accessIdentity: ref({ user: { id: 1 } }),
+  canOpenRoute: (name: string) => name !== 'users-and-access' && name !== 'sermons',
+}))
+vi.mock('vue-router', () => ({ useRoute: () => ({ name: 'menu-order', path: '/settings/menu', params: {} }) }))
+vi.mock('@/composables/useSidebar', () => ({ useSidebar: () => ({ isOpen: ref(false), close: vi.fn() }) }))
+vi.mock('@/imageUtils', () => ({ getFullImageUrl: () => '/logo.png' }))
+
+const PATH = '/navigation/menu-order'
+const sections = [
+  { key: 'services', links: ['sermons', 'services', 'bible-reading'] },
+  { key: 'ministry-90', links: ['ministry-90-roster'] },
+  { key: 'dashboard', links: [] },
+]
+const pins = [{ id: 4, name: 'Scripture Team', groups: [{ id: 2 }], roster: true }]
+beforeEach(() => {
+  vi.resetAllMocks()
+  get.mockImplementation(async (url: string) => ({ data: url === PATH ? { sections } : pins }))
+  put.mockImplementation(async (_path, payload) => ({ data: payload }))
+  remove.mockResolvedValue({ data: { sections: [] } })
+})
+function render() {
+  const Host = defineComponent({ setup() { provideNavigationMenu(); return () => [h(MainSidebar), h(MenuOrderView)] } })
+  return mount(Host, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
+}
+function button(wrapper: ReturnType<typeof render>, label: string) {
+  return wrapper.get(`button[aria-label="${label}"]`)
+}
+function clickText(wrapper: ReturnType<typeof render>, label: string) {
+  return wrapper.findAll('main button').find(b => b.text() === label)!.trigger('click')
+}
+function firstInSidebar(view: ReturnType<typeof render>) {
+  return view.get('[aria-label="Main navigation"] > li:first-child').text()
+}
+function namesInSection(view: ReturnType<typeof render>, key: string) {
+  return view.findAll(`#menu-links-${key} > li > span`).map(li => li.text())
+}
+
+it('reorders sections and their own links on save, preserving invisible saved keys without exposing them', async () => {
+  const view = render()
+  await flushPromises()
+  expect(firstInSidebar(view)).toBe('Services')
+  expect(view.get('main').text()).not.toContain('Users & Access')
+  expect(namesInSection(view, 'services')).not.toContain('Sermons')
+  expect(namesInSection(view, 'settings')).toEqual(['Menu order'])
+  await clickText(view, 'Services4 links')
+  await button(view, 'Move Services down').trigger('click')
+  await button(view, 'Move Bible Reading in Services up').trigger('click')
+  expect(firstInSidebar(view)).toBe('Services')
+  expect(put).not.toHaveBeenCalled()
+  expect(namesInSection(view, 'services').slice(0, 2)).toEqual(['Bible Reading', 'All Services'])
+  await clickText(view, 'Save order')
+  await flushPromises()
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  const saved = put.mock.calls[0]![1].sections
+  expect(saved[1]).toEqual(sections[1])
+  expect(saved.find((s: { key: string }) => s.key === 'services').links.slice(0, 3)).toEqual(['sermons', 'bible-reading', 'services'])
+  expect(saved.some((s: { key: string }) => s.key === 'ministry-4')).toBe(true)
+  view.unmount()
+})
+
+it('keeps the sidebar unchanged on save failure and restores defaults only after saving', async () => {
+  const view = render()
+  await flushPromises()
+  await button(view, 'Move Services down').trigger('click')
+  put.mockRejectedValueOnce(new Error('offline'))
+  await clickText(view, 'Save order')
+  await flushPromises()
+  expect(view.get('[role="alert"]').text()).toContain('Your changes are still here')
+  expect(firstInSidebar(view)).toBe('Services')
+  await clickText(view, 'Restore default')
+  expect(remove).not.toHaveBeenCalled()
+  expect(firstInSidebar(view)).toBe('Services')
+  await clickText(view, 'Save order')
+  await flushPromises()
+  expect(remove.mock.calls[0]![0]).toBe(PATH)
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  view.unmount()
+})
+
+it('ignores stale saved order from a previous account after switching', async () => {
+  let resolve: (data: { data: { sections: typeof sections } }) => void = () => {}
+  get.mockImplementationOnce(async () => ({ data: pins }))
+    .mockImplementationOnce(() => new Promise(r => { resolve = r }))
+    .mockImplementation(async (url: string) => ({ data: url === PATH ? { sections: [] } : [] }))
+  const view = render()
+  accessIdentity.value = { user: { id: 2 } } as typeof accessIdentity.value
+  await flushPromises()
+  resolve({ data: { sections } })
+  await flushPromises()
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  expect(view.get('main').text()).not.toContain('Scripture Team')
+  view.unmount()
+})
+
+it('keeps a pinned ministry’s order when its name changes and does not move its links to another parent', async () => {
+  const renamed = { ...pins[0]!, name: 'Renamed Reading Team' }
+  get.mockImplementation(async (url: string) => ({ data: url === PATH
+    ? { sections: [{ key: 'ministry-4', links: ['ministry-4-roster'] }] }
+    : [renamed] }))
+  const view = render()
+  await flushPromises()
+  expect(firstInSidebar(view)).toBe('Renamed Reading Team')
+  expect(namesInSection(view, 'ministry-4')).toEqual(['Roster', 'Groups'])
+  expect(namesInSection(view, 'services')).not.toContain('Roster')
+  await button(view, 'Move Renamed Reading Team up').trigger('click')
+  expect(put).not.toHaveBeenCalled()
+  expect(view.findAll('main button').find(item => item.text() === 'Save order')!.attributes()).toHaveProperty('disabled')
+  view.unmount()
+})

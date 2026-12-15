@@ -5,9 +5,11 @@ import { RouterView, useRoute } from 'vue-router'
 import MainSidebar from '@/views/Layout/MainSidebar.vue'
 import MainTopbar from '@/views/Layout/MainTopbar.vue'
 import { provideSidebar } from '@/composables/useSidebar'
+import { provideNavigationMenu } from '@/composables/useNavigationMenu'
 
 const route = useRoute()
 const sidebar = provideSidebar()
+provideNavigationMenu()
 
 const closeOnDesktop = () => {
   if (window.matchMedia('(min-width: 1024px)').matches) {
