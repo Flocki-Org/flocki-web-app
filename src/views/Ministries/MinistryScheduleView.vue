@@ -45,7 +45,7 @@ const open = (service?: RosterService, slot?: Duty) => {
   editing.value = slot || null
   chosen.value = slot ? (slot.personId ? 'person:' + slot.personId : 'team:' + slot.groupId) : ''
   draft.value = slot ? { ...slot } : {
-    label: readingMinistry.value ? 'Corporate Scripture reading' : '',
+    label: readingMinistry.value ? 'Corporate Scripture reading' : service && services.value?.ministryType === 'preaching' ? 'Preach' : '',
     dutyDate: service ? null : start.value, serviceSeriesId: service?.seriesId ?? null,
     serviceOriginalDate: service?.originalDate ?? null, startTime: null, personId: null, groupId: null,
     planItemKind: service && readingMinistry.value ? 'reading' : null,

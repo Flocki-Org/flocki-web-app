@@ -1,10 +1,11 @@
 <script setup lang="ts">
+import { hasPermission } from '@/accessSession'
 import dayjs from 'dayjs'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
 import type { AxiosInstance } from 'axios'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
-import { sermonsApi, sermonError, type Sermon, type SermonDraft, type SermonNotes, type SermonSeries } from '@/api/sermons'
+import { sermonsApi, sermonError, type Sermon, type SermonDraft, type SermonServiceOption, type SermonNotes, type SermonSeries } from '@/api/sermons'
 import { eventsApi, type Occurrence } from '@/api/events'
 import { formatTime, planRoute } from '@/utils/events'
 import { httpsUrl, inviteCaption, sermonAdvert, serviceWhen } from './sermonAdvert'
@@ -23,6 +24,14 @@ const services = ref<Occurrence[]>([]), serviceChoice = ref(''), showLinker = re
 const linkMonth = ref(dayjs().format('YYYY-MM'))
 const imageUrl = ref(''), churchName = ref(''), publicServiceLink = ref('')
 const privateNotes = ref<SermonNotes>({}), privateBaseline = ref(''), privateOpen = ref(false)
+const serviceDate = ref('')
+const createChoices = ref<SermonServiceOption[]>([])
+const createChoice = ref('')
+const loadingChoices = ref(false)
+const choiceError = ref('')
+const autoPreacherId = ref<number | null>(null)
+const serviceKey = (service: SermonServiceOption) => `${service.seriesId}:${service.originalDate}`
+const newService = computed(() => createChoices.value.find(service => serviceKey(service) === createChoice.value))
 const id = computed(() => Number(route.params.id) || null)
 const dirty = computed(() => !!baseline.value && baseline.value !== JSON.stringify(draft.value))
 const privateDirty = computed(() => !!privateBaseline.value && privateBaseline.value !== JSON.stringify(privateNotes.value))
@@ -53,6 +62,7 @@ async function load() {
   const selected = id.value
   loading.value = true; loadError.value = ''; error.value = ''; notice.value = ''
   showLinker.value = false; serviceChoice.value = ''; publicServiceLink.value = ''
+  serviceDate.value = ''; createChoice.value = ''; createChoices.value = []; autoPreacherId.value = null
   privateOpen.value = false; privateNotes.value = {}; privateBaseline.value = ''; record.value = null
   clergySearch.value = ''; clearImage(); resetDraft(null)
   try {
@@ -81,14 +91,54 @@ watch(clergySearch, (value, _, onCleanup) => {
   const controller = new AbortController()
   const timer = setTimeout(async () => {
     try {
-      const { data } = await axios.get<{ items: Person[] } | Person[]>('/people', { params: { search: term, page: 1, page_size: 6 }, signal: controller.signal })
+      const { data } = await axios.get<{ items: Person[] } | Person[]>('/people', { params: { full_name: term, page: 1, page_size: 6 }, signal: controller.signal })
       if (!controller.signal.aborted) people.value = Array.isArray(data) ? data : data.items ?? []
     } catch { if (!controller.signal.aborted) peopleError.value = true }
   }, 250)
   onCleanup(() => { clearTimeout(timer); controller.abort() })
 })
 const personLabel = (p: Person) => [p.preferredName || p.firstName, p.lastName].filter(Boolean).join(' ')
+const rostered = computed(() => record.value?.rosteredPreacher ?? newService.value?.rosteredPreacher)
+const preacherMismatch = computed(() => Boolean(rostered.value &&
+  (draft.value.preacherId || draft.value.preacherName?.trim()) && draft.value.preacherId !== rostered.value.personId))
+function removeAutoPreacher() {
+  if (autoPreacherId.value && draft.value.preacherId === autoPreacherId.value) {
+    draft.value.preacherId = null
+    draft.value.preacherName = ''
+  }
+  autoPreacherId.value = null
+}
+function useRosteredPreacher() {
+  if (!rostered.value) return
+  draft.value.preacherId = rostered.value.personId
+  draft.value.preacherName = rostered.value.name
+  autoPreacherId.value = id.value ? null : rostered.value.personId
+  clergySearch.value = ''
+}
+watch(serviceDate, async (day, _, onCleanup) => {
+  createChoices.value = []; createChoice.value = ''; choiceError.value = ''; loadingChoices.value = false
+  if (!day || id.value) return
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  loadingChoices.value = true
+  try {
+    const choices = await sermonsApi.serviceOptions(day, controller.signal)
+    if (controller.signal.aborted) return
+    createChoices.value = choices
+    if (choices.length === 1) createChoice.value = serviceKey(choices[0])
+  } catch (error) {
+    if (!controller.signal.aborted) choiceError.value = sermonError(error, 'Could not load services for that date.')
+  } finally {
+    if (!controller.signal.aborted) loadingChoices.value = false
+  }
+})
+watch(newService, selection => {
+  if (id.value) return
+  removeAutoPreacher()
+  if (selection?.rosteredPreacher && !draft.value.preacherId && !draft.value.preacherName?.trim()) useRosteredPreacher()
+})
 function choosePerson(person: Person) {
+  autoPreacherId.value = null
   draft.value.preacherId = person.id; draft.value.preacherName = personLabel(person); clergySearch.value = ''
 }
 async function perform(work: () => Promise<void>, fallback: string) {
@@ -98,9 +148,12 @@ async function perform(work: () => Promise<void>, fallback: string) {
   finally { busy.value = false }
 }
 async function save() {
-  if (!draft.value.title.trim()) return
+  if (!draft.value.title.trim() || loadingChoices.value || (createChoices.value.length > 0 && !newService.value)) return
   await perform(async () => {
-    const data = { ...draft.value, preacherName: draft.value.preacherId ? null : draft.value.preacherName }
+    const service = !id.value && newService.value ? { seriesId: newService.value.seriesId, originalDate: newService.value.originalDate } : undefined
+    const useLatest = Boolean(service && autoPreacherId.value && draft.value.preacherId === autoPreacherId.value)
+    const data = { ...draft.value, service, preacherId: useLatest ? null : draft.value.preacherId,
+      preacherName: draft.value.preacherId ? null : draft.value.preacherName }
     const saved = await sermonsApi.save(id.value, data)
     record.value = saved
     resetDraft(saved)
@@ -123,12 +176,12 @@ async function lookupServices() {
 async function link() {
   const current = record.value, selection = services.value.find(s => s.key === serviceChoice.value)
   if (!current || !selection) return
-  await perform(async () => { record.value = await sermonsApi.link(current.id, selection.seriesId, selection.originalDate); showLinker.value = false; notice.value = 'Service linked.' }, 'Could not link this service.')
+  await perform(async () => { record.value = await sermonsApi.link(current.id, selection.seriesId, selection.originalDate); resetDraft(record.value); showLinker.value = false; notice.value = 'Service linked.' }, 'Could not link this service.')
 }
 async function unlink() {
   const current = record.value
   if (!current || !window.confirm('Unlink this service? The sermon stays in the library and the service’s sermon slot is cleared.')) return
-  await perform(async () => { record.value = await sermonsApi.unlink(current.id); privateOpen.value = false; privateNotes.value = {}; privateBaseline.value = ''; notice.value = 'Service unlinked.' }, 'Could not unlink this service.')
+  await perform(async () => { record.value = await sermonsApi.unlink(current.id); resetDraft(record.value); privateOpen.value = false; privateNotes.value = {}; privateBaseline.value = ''; notice.value = 'Service unlinked.' }, 'Could not unlink this service.')
 }
 async function imageChanged(event: Event) {
   const input = event.target as HTMLInputElement, file = input.files?.[0], item = record.value
@@ -212,9 +265,30 @@ async function openShare() {
               <fieldset :disabled="busy" class="space-y-3">
                 <label class="block text-sm font-medium">Sermon title<input v-model="draft.title" class="app-field mt-1" maxlength="240" required /></label>
                 <label class="block text-sm font-medium">Scripture passage<input v-model="draft.passage" class="app-field mt-1" maxlength="240" placeholder="e.g. Romans 8:1–4" /></label>
+                <div v-if="!id && hasPermission('sermons.edit') && hasPermission('services.edit')" class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <label class="block text-sm font-medium">Service date (optional)
+                    <input v-model="serviceDate" type="date" class="app-field mt-1" />
+                  </label>
+                  <p v-if="!serviceDate" class="mt-1 text-xs text-slate-600">Choose a date to link this sermon to a service and pick up the rostered preacher.</p>
+                  <p v-if="loadingChoices" class="mt-2 text-xs text-slate-600" role="status">Looking up services…</p>
+                  <p v-else-if="choiceError" class="mt-2 text-xs text-rose-700" role="alert">{{ choiceError }}</p>
+                  <label v-else-if="createChoices.length" class="mt-2 block text-sm font-medium">Link to service
+                    <select v-model="createChoice" class="app-field mt-1">
+                      <option value="">Choose a service</option>
+                      <option v-for="service in createChoices" :key="serviceKey(service)" :value="serviceKey(service)">{{ service.title }} · {{ formatTime(service.startTime) }}</option>
+                    </select>
+                  </label>
+                  <p v-else-if="serviceDate" class="mt-2 text-xs text-slate-600">No services are available to link on this date. You can still save a standalone sermon.</p>
+                </div>
+                <div v-if="rostered" class="space-y-1 rounded-lg border p-3 text-sm"
+                  :class="preacherMismatch ? 'border-orange-200 bg-orange-50 text-orange-950' : 'border-sky-200 bg-sky-50 text-sky-900'">
+                  <p class="font-semibold">Rostered preacher: {{ rostered.name }}</p>
+                  <p v-if="preacherMismatch">The sermon has a different preacher. Saving the sermon won’t change the roster; that happens when the linked service plan is saved as final.</p>
+                  <button v-if="(!id || record?.canManageLink) && draft.preacherId !== rostered.personId" type="button" class="app-link-btn" @click="useRosteredPreacher">Use rostered preacher</button>
+                </div>
                 <div class="space-y-2">
                   <p v-if="draft.preacherId" class="text-sm font-semibold">Preacher: {{ draft.preacherName }}
-                    <button class="ml-2 text-indigo-700" type="button" @click="draft.preacherId = null; draft.preacherName = ''">Change</button></p>
+                    <button class="ml-2 text-indigo-700" type="button" @click="autoPreacherId = null; draft.preacherId = null; draft.preacherName = ''">Change</button></p>
                   <template v-else>
                     <label class="block text-sm font-medium">Find a preacher<input v-model="clergySearch" class="app-field mt-1" type="search" placeholder="Search the people directory" /></label>
                     <ul v-if="people.length" class="divide-y rounded-md border border-slate-200"><li v-for="person in people" :key="person.id">
@@ -227,7 +301,7 @@ async function openShare() {
                 <label class="block text-sm font-medium">YouTube recording<input v-model="draft.youtubeUrl" class="app-field mt-1" type="url" maxlength="500" placeholder="https://www.youtube.com/watch?v=…" /></label>
                 <label class="block text-sm font-medium">Public-facing summary<textarea v-model="draft.summary" class="app-field mt-1" rows="3" maxlength="5000" /><span class="text-xs text-slate-600">For future sharing; saving does not publish it.</span></label>
                 <label class="block text-sm font-medium">Service-team notes<textarea v-model="draft.serviceNotes" class="app-field mt-1" rows="3" maxlength="12000" /><span class="text-xs text-slate-600">Also shown on the linked service plan.</span></label>
-                <button type="submit" class="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="!draft.title.trim()">Save sermon</button>
+                <button type="submit" class="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="!draft.title.trim() || loadingChoices || (createChoices.length > 0 && !newService)">Save sermon</button>
               </fieldset>
             </form>
             <section v-if="record?.canViewPrivate" class="space-y-2 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">

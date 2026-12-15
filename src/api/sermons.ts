@@ -1,4 +1,5 @@
 import { axios } from '@/axios'
+import type { RosteredPreacher } from './events'
 
 export interface SermonSeries {
   id: number
@@ -14,6 +15,7 @@ export interface SermonService {
   startTime?: string | null
   cancelled: boolean
 }
+export interface SermonServiceOption extends SermonService { rosteredPreacher?: RosteredPreacher | null }
 export interface SermonDraft {
   title: string
   passage?: string | null
@@ -34,6 +36,7 @@ export interface Sermon extends SermonDraft {
   canEditPrivate: boolean
   canManageLink: boolean
   service?: SermonService | null
+  rosteredPreacher?: RosteredPreacher | null
   revision: number
 }
 export interface SermonNotes {
@@ -46,7 +49,9 @@ export const sermonsApi = {
   list: (q: string, seriesId: number | null, missingRecording: boolean, page: number, signal: AbortSignal) =>
     axios.get<SermonPage>('/sermons', { params: { q, series_id: seriesId, missing_recording: missingRecording, page }, signal }).then(r => r.data),
   get: (id: number) => axios.get<Sermon>(`/sermons/${id}`).then(r => r.data),
-  save: (id: number | null, data: SermonDraft) => (id
+  serviceOptions: (day: string, signal: AbortSignal) =>
+    axios.get<SermonServiceOption[]>('/sermons/service-options', { params: { day }, signal }).then(r => r.data),
+  save: (id: number | null, data: SermonDraft & { service?: { seriesId: number; originalDate: string } }) => (id
     ? axios.put<Sermon>(`/sermons/${id}`, data) : axios.post<Sermon>('/sermons', data)).then(r => r.data),
   series: () => axios.get<SermonSeries[]>('/sermons/series').then(r => r.data),
   saveSeries: (id: number | null, payload: Omit<SermonSeries, 'id'>) => (id
