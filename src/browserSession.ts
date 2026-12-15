@@ -1,4 +1,5 @@
 import { setAccessIdentity } from '@/accessSession'
+import { clearProfileAvatarCache } from '@/profileAvatarCache'
 import axiosClient, { isAxiosError, type AxiosInstance } from 'axios'
 import type { useAuth } from '@websanova/vue-auth'
 
@@ -57,11 +58,15 @@ export function installBrowserRenewal(api: AxiosInstance, auth: ReturnType<typeo
   }
 
   api.interceptors.response.use(response => {
-    if (pathOf(response.config.url) === '/browser-auth/login') {
+    const path = pathOf(response.config.url)
+    if (['/browser-auth/login', '/auth/web-login', '/login', '/login_with_google_token', '/auth/accept-invite'].includes(path)) {
+      clearProfileAvatarCache()
+    }
+    if (path === '/browser-auth/login') {
       window.sessionStorage.removeItem(legacyKey)
       // This is a hint for startup, not a credential. Only the HttpOnly cookie can renew.
       window.localStorage.setItem(browserHint, '1')
-    } else if (pathOf(response.config.url) === '/auth/web-login') {
+    } else if (path === '/auth/web-login') {
       clearRenewalState()
       const token = (response.data as { refreshToken?: string }).refreshToken
       if (token) window.sessionStorage.setItem(legacyKey, token)
@@ -122,6 +127,7 @@ export function installBrowserRenewal(api: AxiosInstance, auth: ReturnType<typeo
 
   revokeSession = async () => {
     signingOut = true
+    clearProfileAvatarCache()
     try {
       await pending?.catch(() => undefined)
       const token = legacyRefresh()

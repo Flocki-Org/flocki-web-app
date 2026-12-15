@@ -13,6 +13,7 @@ import driverAuthBearer from '@/drivers/auth/bearer.js'
 import router from './router'
 import { filters } from '@/utils/dates'
 import { installBrowserRenewal } from '@/browserSession'
+import { clearProfileAvatarCache } from '@/profileAvatarCache'
 
 import '@/assets/base.css'
 import 'vue-skeletor/dist/vue-skeletor.css'
@@ -74,6 +75,7 @@ async function startApp() {
   root.replaceChildren(status)
   try {
     await restoreBrowserSession()
+    if (!auth.token()) clearProfileAvatarCache()
   } catch {
     status.textContent = 'Couldn’t reconnect. Check your connection and try again.'
     const retry = document.createElement('button')

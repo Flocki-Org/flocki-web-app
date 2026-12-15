@@ -1,5 +1,6 @@
 import { shallowRef } from 'vue'
 import { axios } from '@/axios'
+import { clearProfileAvatarCache } from '@/profileAvatarCache'
 
 type Grant = { permission: string; scope: string }
 export type AccessIdentity = {
@@ -12,6 +13,7 @@ export type AccessIdentity = {
   ledMinistryIds?: number[]
   administeredGroupIds?: number[]
   avatarVersion?: string | null
+  avatarCacheScope?: string | null
 }
 export const accessIdentity = shallowRef<AccessIdentity | null>(null)
 let refreshedAt = 0
@@ -20,7 +22,12 @@ let inflight: Promise<void> | null = null
 
 export function setAccessIdentity(identity: AccessIdentity | null) {
   revision++
-  accessIdentity.value = identity?.user?.id ? identity : null
+  const previous = accessIdentity.value
+  const next = identity?.user?.id ? identity : null
+  if (!next?.avatarVersion || (previous && (previous.user.id !== next.user.id || previous.avatarVersion !== next.avatarVersion || previous.avatarCacheScope !== next.avatarCacheScope))) {
+    clearProfileAvatarCache()
+  }
+  accessIdentity.value = next
   refreshedAt = Date.now()
 }
 

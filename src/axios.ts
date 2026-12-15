@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { profileAvatarScope } from '@/profileAvatarCache'
 import { camelCase, isArray, isObject, isPlainObject, snakeCase } from 'lodash-es'
 
 const transformData = (data: unknown, func: (key: string) => string): unknown => {
@@ -52,6 +53,17 @@ axios.interceptors.request.use((config) => {
 axios.interceptors.response.use((response) => {
   if (response.data) {
     response.data = transformData(response.data, camelCase)
+    const path = response.config.url ? new URL(response.config.url, window.location.origin).pathname : ''
+    // Derive the scope only from the bearer that the API accepted for this
+    // identity, never from the token belonging to whatever login comes next.
+    if (['/auth/me', '/auth/me/profile', '/auth/me/avatar'].includes(path) && isPlainObject(response.data)) {
+      const { user, avatarVersion } = response.data
+      const authHeader = response.config.headers.get('Authorization')
+      response.data.avatarCacheScope = typeof user?.id === 'number' && typeof avatarVersion === 'string' &&
+        typeof authHeader === 'string' && authHeader.startsWith('Bearer ')
+        ? profileAvatarScope(user.id, avatarVersion, authHeader.slice(7))
+        : null
+    }
   }
 
   return response
