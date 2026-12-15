@@ -4,6 +4,7 @@ import dayjs from 'dayjs'
 import { ref } from 'vue'
 import { eventsApi, type SongUsage } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
+import DateRangeFields from '@/components/Forms/DateRangeFields.vue'
 
 const start = ref(dayjs().startOf('year').format('YYYY-MM-DD'))
 const end = ref(dayjs().format('YYYY-MM-DD'))
@@ -63,10 +64,9 @@ const download = async () => {
     </div>
     <div class="app-page-section space-y-4">
       <p v-if="downloadError" class="text-sm text-rose-700" role="alert">{{ downloadError }}</p>
-      <form class="flex flex-wrap items-end gap-3" @submit.prevent="load">
-        <label class="text-sm text-gray-700">From <input v-model="start" class="app-field mt-1" type="date" /></label>
-        <label class="text-sm text-gray-700">To <input v-model="end" class="app-field mt-1" type="date" /></label>
-        <Button type="submit">Update</Button>
+      <form class="flex max-w-xl flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4" @submit.prevent="load">
+        <DateRangeFields v-model:start="start" v-model:end="end" class="w-full sm:flex-1" />
+        <Button type="submit" class="min-h-11">Update</Button>
       </form>
       <p class="text-sm text-gray-500">Counts songs on saved plans. Cancelled dates are left out.</p>
       <LoadingIndicator v-if="loading" label="Loading report…" />

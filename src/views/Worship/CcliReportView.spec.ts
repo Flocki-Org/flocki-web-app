@@ -33,3 +33,16 @@ it('shows a download error without discarding the usage report and retries the e
     expect(TestURL.revokeObjectURL).toHaveBeenCalledWith('blob:csv')
   } finally { click.mockRestore(); vi.unstubAllGlobals() }
 })
+
+it('submits the selected native date range without converting dates into timestamps', async () => {
+  api.songUsage.mockResolvedValue([])
+  const view = mountReport()
+  await flushPromises()
+  const dates = view.findAll('input[type="date"]')
+  expect(dates).toHaveLength(2)
+  await dates[0].setValue('2026-11-30')
+  await dates[1].setValue('2026-12-01')
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.songUsage).toHaveBeenLastCalledWith('2026-11-30', '2026-12-01')
+})
