@@ -19,6 +19,7 @@ import {
 } from '@/api/events'
 import EventForm from '@/components/events/EventForm.vue'
 import Button from '@/components/Forms/Button.vue'
+import DateRangeFields from '@/components/Forms/DateRangeFields.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
 import { getFullImageUrl } from '@/imageUtils'
@@ -339,10 +340,7 @@ async function loadBookletRequest() {
 
   <Dialog :show="showCancelRange" title="Cancel a range" :is-form="true" @close="showCancelRange = false" @submit="submitRange">
     <div class="space-y-3">
-      <label class="app-label" for="range-start">From</label>
-      <input id="range-start" v-model="range.start" class="app-field" type="date" />
-      <label class="app-label" for="range-end">To</label>
-      <input id="range-end" v-model="range.end" class="app-field" type="date" />
+      <DateRangeFields v-model:start="range.start" v-model:end="range.end" />
       <input v-model="range.reason" class="app-field" placeholder="Reason" />
     </div>
     <template #controls>
