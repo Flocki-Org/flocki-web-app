@@ -301,11 +301,15 @@ function pinnedItem(pin) {
 const visibleMenu = computed(() => menu.flatMap(original => {
   let item = original
   if (item.name === 'Worship') {
-    const teams = pins.value.filter(pin => pin.worship).flatMap(pin => {
-      return pinnedItem(pin).subMenu
-    })
-    const icon = ministryIcon(pins.value.find(pin => pin.worship)?.icon)?.id
-    item = { ...item, ministryIcon: icon, subMenu: [...item.subMenu, ...teams] }
+    const pin = pins.value.find(pin => pin.worship)
+    if (!pin) return []
+    item = {
+      ...item,
+      name: pin.name,
+      key: 'Worship',
+      ministryIcon: ministryIcon(pin.icon)?.id,
+      subMenu: [...item.subMenu, ...pinnedItem(pin).subMenu],
+    }
   }
   const subMenu = item.subMenu?.filter(link => canOpenRoute(link.to.name))
   const links = canOpenRoute(item.to.name) || subMenu?.length
