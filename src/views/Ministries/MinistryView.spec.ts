@@ -38,3 +38,37 @@ it('links to member management or viewing according to access to each group', as
   expect(router.currentRoute.value.fullPath).toBe('/groups/6')
   view.unmount()
 })
+
+it('lets leaders browse compact group lists or search the unique list of members', async () => {
+  setAccessIdentity({
+    user: { id: 1, firstName: 'Pat', lastName: 'Smith', email: 'pat@example.org' },
+    grants: [{ permission: 'departments.view', scope: 'global' }], roles: [], superadmin: false,
+  })
+  const people = [{ personId: 1, firstName: 'Amelia', lastName: 'Adams' },
+    { personId: 2, firstName: 'Benjamin', lastName: 'Baker' }]
+  const get = vi.fn(async (url: string) => ({ data: url === '/groups' ? { items: [] } : {
+    id: 1, name: 'Bible Study',
+    groups: [{ id: 4, name: 'Cedar', memberCount: 2, members: people }], members: people,
+  } }))
+  const empty = { template: '<div />' }
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { name: 'ministries', path: '/ministries', component: empty },
+    { name: 'ministry', path: '/ministries/:id', component: MinistryView },
+  ] })
+  await router.push('/ministries/1')
+  const view = mount(MinistryView, { global: { plugins: [router], provide: { axios: { get } },
+    stubs: { PersonSearch: true, Dialog: true, Toaster: true } } })
+  await flushPromises()
+  expect(view.get('summary').text()).toContain('2 members')
+  expect(view.get('details').attributes('open')).toBeUndefined()
+  const members = view.findAll('button').find(button => button.text().startsWith('All members'))
+  await members?.trigger('click')
+  expect(view.find('summary').exists()).toBe(false)
+  await view.get('input[type=search]').setValue('baker ben')
+  expect(view.text()).toContain('1 match')
+  expect(view.text()).toContain('Benjamin Baker')
+  expect(view.text()).not.toContain('Amelia Adams')
+  await view.get('input[type=search]').setValue('no result')
+  expect(view.text()).toContain('No members match that name.')
+  view.unmount()
+})
