@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanItem } from '@/api/events'
-import { durationBefore, movePlanBlock, sectionStarts, timingLabel } from './servicePlanLayout'
+import { durationBefore, movePlanBlock, removePlanRow, sectionRangeEnd, sectionStarts, timingLabel } from './servicePlanLayout'
 
 const offering: PlanItem = { itemType: 'offering', durationMinutes: 4, timingKey: 'offer' }
 const concurrent: PlanItem = { itemType: 'song', title: 'All Sufficient Merit', durationMinutes: 5, duringItemKey: 'offer' }
@@ -23,5 +23,26 @@ describe('service plan layout', () => {
     const rows = movePlanBlock([opening, opening, offering, concurrent], 2, 1)
     expect(rows.map(item => item.sectionId)).toEqual(['opening', 'opening', 'opening', 'opening'])
     expect(rows.map((_, index) => sectionStarts(rows, index))).toEqual([true, false, false, false])
+  })
+  it('allows a single ungrouped final row without claiming its neighbours', () => {
+    const rows = [{ ...reading, sectionId: 'opening', sectionTitle: 'Opening' }, offering]
+    expect(sectionRangeEnd(rows, 1, 1)).toBe(1)
+    expect(sectionRangeEnd(rows, 0, 1)).toBeNull()
+    expect(sectionRangeEnd(rows, 1, 2)).toBeNull()
+  })
+  it('includes simultaneous songs when grouping just the parent; they cannot be grouped alone', () => {
+    const rows = [offering, concurrent, { ...reading, sectionId: 'next', sectionTitle: 'Next' }]
+    expect(sectionRangeEnd(rows, 0, 0)).toBe(1)
+    expect(sectionRangeEnd(rows, 1, 1)).toBeNull()
+    expect(sectionRangeEnd(rows, 0, 2)).toBeNull()
+  })
+  it('removes only the intended row, keeping a simultaneous song and restoring its timed slot', () => {
+    const rows = [offering, concurrent, reading]
+    const result = removePlanRow(rows, 0)
+    expect(result.map(item => item.itemType)).toEqual(['song', 'reading'])
+    expect(result[0].duringItemKey).toBeNull()
+    expect(durationBefore(result, 1)).toBe(5)
+    expect(rows[1].duringItemKey).toBe('offer')
+    expect(removePlanRow(rows, 1)).toEqual([offering, reading])
   })
 })
