@@ -27,6 +27,8 @@ import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
 import { PLAN_ITEM_TYPES, formatTime, planItemLabel, timeRange } from '@/utils/events'
 
+import { blockEnd, durationBefore, movePlanBlock, scheduledMinutes, sectionStarts, timingLabel } from '@/utils/servicePlanLayout'
+
 import { missingSongNumbers, songNeedsTitle } from './planSongValidation'
 
 const props = defineProps<{ template?: boolean; namedTemplate?: boolean }>()
@@ -165,6 +167,11 @@ function canEditRow(item: PlanItem) {
 }
 type EditorItem = PlanItem & { editorId: number }
 let nextEditorId = 0
+const sectionAnchor = ref<number | null>(null)
+const sectionRange = ref<number[]>([])
+const sectionTarget = ref<string | null>(null)
+const sectionTitle = ref('')
+const sectionDialog = ref<HTMLDialogElement | null>(null)
 const items = ref<EditorItem[]>([])
 const showSongValidation = ref(false)
 const incompleteSongs = computed(() => missingSongNumbers(items.value))
@@ -233,7 +240,7 @@ const insertDialog = ref<HTMLDialogElement | null>(null)
 const picker = ref<HTMLDialogElement | null>(null)
 const pickerSearch = ref<HTMLInputElement | null>(null)
 const pickerEditorId = ref<number | null>(null)
-let pickerInsertAfter: number | null | undefined
+let pickerInsert: InsertContext | undefined
 const pickerTab = ref<'suggested' | 'library'>('library')
 const songQuery = ref('')
 const songResults = ref<SongOption[]>([])
@@ -394,6 +401,8 @@ const load = async () => {
   autosaveError.value = ''
   autosaveConfirmed.value = false
   items.value = []
+  sectionAnchor.value = null
+  sectionDialog.value?.close()
   try {
     if (props.namedTemplate) {
       if (!namedTemplateId.value) return
@@ -544,18 +553,104 @@ onUnmounted(() => {
   window.removeEventListener('beforeunload', warnBeforeUnload)
 })
 
-const total = computed(() => items.value.reduce((sum, item) => sum + (Number(item.durationMinutes) || 0), 0))
+const total = computed(() => items.value.reduce((sum, item) => sum + scheduledMinutes(item), 0))
 
-const addItem = (type: PlanItemType, afterId?: number | null, reveal = true) => {
+type InsertContext = { after?: number | null; section?: EditorItem; during?: EditorItem }
+const layoutKey = () => globalThis.crypto?.randomUUID?.() ?? ('row-' + Date.now().toString(36) + '-' + (++nextEditorId).toString(36))
+
+
+function startSection(item: EditorItem, close: () => void) {
+  close()
+  openId.value = null
+  sectionAnchor.value = item.editorId
+  void nextTick(() => document.querySelector<HTMLButtonElement>('[data-section-end]:not(:disabled)')?.focus())
+}
+
+function canEndSection(index: number) {
+  const start = items.value.findIndex(item => item.editorId === sectionAnchor.value)
+  return start >= 0 && index > start && !items.value[index]?.duringItemKey &&
+    items.value.slice(start, index + 1).every(item => !item.sectionId)
+}
+
+async function nameSection(index: number) {
+  if (!canEndSection(index)) return
+  const start = items.value.findIndex(item => item.editorId === sectionAnchor.value)
+  sectionRange.value = items.value.slice(start, blockEnd(items.value, index) + 1).map(row => row.editorId)
+  sectionTarget.value = null
+  sectionTitle.value = ''
+  await nextTick()
+  sectionDialog.value?.showModal()
+}
+
+async function renameSection(item: EditorItem, close: () => void) {
+  close()
+  sectionAnchor.value = null
+  sectionRange.value = []
+  sectionTarget.value = item.sectionId ?? null
+  sectionTitle.value = item.sectionTitle ?? ''
+  await nextTick()
+  sectionDialog.value?.showModal()
+}
+
+function saveSection() {
+  const title = sectionTitle.value.trim()
+  if (!title || !fullEditor.value || saving.value) return
+  const id = sectionTarget.value ?? layoutKey()
+  for (const item of items.value) {
+    if (sectionTarget.value ? item.sectionId === id : sectionRange.value.includes(item.editorId)) {
+      item.sectionId = id
+      item.sectionTitle = title
+    }
+  }
+  sectionAnchor.value = null
+  sectionDialog.value?.close()
+}
+
+function removeSection(id: string | null | undefined, close: () => void) {
+  close()
+  for (const item of items.value) if (item.sectionId === id) {
+    item.sectionId = null
+    item.sectionTitle = null
+  }
+}
+
+function detachSong(index: number, close: () => void) {
+  close()
+  const song = items.value[index]
+  if (!song?.duringItemKey) return
+  const anchor = items.value.findIndex(item => item.timingKey === song.duringItemKey)
+  const end = blockEnd(items.value, anchor)
+  items.value.splice(index, 1)
+  song.duringItemKey = null
+  items.value.splice(end, 0, song)
+}
+
+function removePlanItem(index: number) {
+  const row = items.value[index]
+  if (!row) return
+  if (row.timingKey) {
+    for (const item of items.value) if (item.duringItemKey === row.timingKey) item.duringItemKey = null
+  }
+  items.value.splice(index, 1)
+  if (sectionAnchor.value === row.editorId) sectionAnchor.value = null
+  openId.value = null
+}
+
+const addItem = (type: PlanItemType, context?: InsertContext, reveal = true) => {
   if (type === 'song' ? !canAddSongs.value : !fullEditor.value) return null
   if (templatePanel.value === 'pick') closeTemplatePanel()
   const preset = PLAN_ITEM_TYPES.find((entry) => entry.value === type)
   const editorId = ++nextEditorId
+  const afterId = context?.after
   const anchor = typeof afterId === 'number' ? items.value.findIndex(item => item.editorId === afterId) : -1
-  const index = afterId === null ? 0 : anchor >= 0 ? anchor + 1 : items.value.length
+  if (context?.during && !context.during.timingKey) context.during.timingKey = layoutKey()
+  const index = afterId === null ? 0 : anchor >= 0 ? blockEnd(items.value, anchor) + 1 : items.value.length
   items.value.splice(index, 0, {
     editorId,
     itemType: type,
+    sectionId: context?.section?.sectionId,
+    sectionTitle: context?.section?.sectionTitle,
+    duringItemKey: context?.during?.timingKey,
     title: '',
     durationMinutes: preset?.defaultMinutes ?? 5,
     personName: '',
@@ -578,13 +673,13 @@ async function revealPlanItem(editorId: number, focus = true) {
 }
 
 const sundayView = ref<InstanceType<typeof ServiceSundayView> | null>(null)
-const insertAnchor = ref<number | null>(null)
+let insertContext: InsertContext | undefined
 const insertLabel = ref('')
 
 async function openRowInsert(index: number, position: 'above' | 'below', close: () => void) {
   const row = items.value[index]
   if (!row || saving.value || !fullEditor.value || draggedId.value !== null) return
-  insertAnchor.value = position === 'above' ? items.value[index - 1]?.editorId ?? null : row.editorId
+  insertContext = { after: position === 'above' ? items.value[index - 1]?.editorId ?? null : row.editorId, section: row }
   insertLabel.value = (position === 'above' ? 'Above ' : 'Below ') +
     (row.title || row.songName || (songNeedsTitle(row) ? 'Song to be chosen' : planItemLabel(row.itemType)))
   close()
@@ -594,8 +689,8 @@ async function openRowInsert(index: number, position: 'above' | 'below', close: 
 
 function insertItem(type: PlanItemType) {
   insertDialog.value?.close()
-  if (type === 'song') void openSongPicker(null, undefined, insertAnchor.value)
-  else addItem(type, insertAnchor.value)
+  if (type === 'song') void openSongPicker(null, undefined, insertContext)
+  else addItem(type, insertContext)
 }
 
 const addMenuOpen = ref(false)
@@ -610,15 +705,12 @@ function responseLabel(item: PlanItem) {
   return response ? assignmentResponseLabels[response.status] : ''
 }
 const moreItems = PLAN_ITEM_TYPES.filter(type => !quickItems.some(item => item.value === type.value))
-const move = (index: number, direction: number) => reorder(index, index + direction)
+const move = (index: number, direction: number) => reorder(index, direction > 0 ? blockEnd(items.value, index) + 1 : index - 1)
 
 const reorder = (index: number, target: number) => {
   if (!fullEditor.value || index < 0 || index === target || saving.value) return
   if (target < 0 || target >= items.value.length) return
-  const next = [...items.value]
-  const [row] = next.splice(index, 1)
-  next.splice(target, 0, row)
-  items.value = next
+  items.value = movePlanBlock(items.value, index, target)
 }
 
 const clearDrag = () => {
@@ -628,7 +720,7 @@ const clearDrag = () => {
 
 const startDrag = (event: DragEvent, editorId: number) => {
   clearDrag()
-  if (saving.value || !fullEditor.value) {
+  if (saving.value || !fullEditor.value || items.value.find(item => item.editorId === editorId)?.duringItemKey) {
     event.preventDefault()
     return
   }
@@ -741,11 +833,11 @@ async function editSermon() {
   field?.focus({ preventScroll: true })
 }
 
-async function openSongPicker(editorId: number | null = null, recommendedId?: number, insertAfter?: number | null) {
+async function openSongPicker(editorId: number | null = null, recommendedId?: number, context?: InsertContext) {
   if (saving.value || (editorId == null ? !canAddSongs.value : !items.value.some(item => item.editorId === editorId && canEditRow(item)))) return
   priorPickerFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
   pickerEditorId.value = editorId
-  pickerInsertAfter = insertAfter
+  pickerInsert = context
   songQuery.value = ''
   pickerTab.value = !isTemplate.value && hasFocus.value ? 'suggested' : 'library'
   picker.value?.showModal()
@@ -759,14 +851,14 @@ async function openSongPicker(editorId: number | null = null, recommendedId?: nu
 function closeSongPicker() {
   songQuery.value = ''
   pickerEditorId.value = null
-  pickerInsertAfter = undefined
+  pickerInsert = undefined
   priorPickerFocus?.focus()
   priorPickerFocus = null
 }
 
 function selectPickerSong(song: SongOption) {
   const isNew = pickerEditorId.value === null
-  const editorId = pickerEditorId.value ?? addItem('song', pickerInsertAfter, false)
+  const editorId = pickerEditorId.value ?? addItem('song', pickerInsert, false)
   const item = items.value.find(item => item.editorId === editorId)
   if (!item) return
   const previousDefault = item.songDefaultKey
@@ -796,7 +888,7 @@ function closeSongPickerForItem(editorId: number | null) {
 }
 
 function addBlankSong() {
-  const editorId = pickerEditorId.value === null ? addItem('song', pickerInsertAfter, false) : null
+  const editorId = pickerEditorId.value === null ? addItem('song', pickerInsert, false) : null
   closeSongPickerForItem(editorId)
 }
 
@@ -993,7 +1085,7 @@ const plannedStart = (index: number) => {
   const start = plan.value?.occurrence.startTime
   if (!start) return ''
   const [hours, minutes] = start.split(':').map(Number)
-  const elapsed = items.value.slice(0, index).reduce((sum, item) => sum + (Number(item.durationMinutes) || 0), 0)
+  const elapsed = durationBefore(items.value, index)
   const totalMinutes = hours * 60 + minutes + elapsed
   return formatTime(`${String(Math.floor(totalMinutes / 60) % 24).padStart(2, '0')}:${String(totalMinutes % 60).padStart(2, '0')}`)
 }
@@ -1004,6 +1096,20 @@ const printPlan = () => window.print()
 <template>
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <Toaster :message="notice" type="success" :show="Boolean(notice)" :timeout="2500" @close="notice = ''" />
+
+  <dialog ref="sectionDialog" aria-labelledby="plan-section-title"
+    class="m-auto w-[calc(100%-1.5rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-slate-900/55">
+    <form class="space-y-4" @submit.prevent="saveSection">
+      <h2 id="plan-section-title" class="text-lg font-semibold">{{ sectionTarget ? 'Rename section' : 'Name this section' }}</h2>
+      <label class="block text-sm">Section heading
+        <input v-model="sectionTitle" class="app-field mt-1" placeholder="e.g. Opening" maxlength="80" required autofocus />
+      </label>
+      <div class="flex justify-end gap-3">
+        <button type="button" class="app-link-btn" @click="sectionDialog?.close()">Cancel</button>
+        <Button type="submit" :disabled="!sectionTitle.trim()">Save section</Button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog ref="insertDialog" aria-labelledby="insert-plan-heading"
     class="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl backdrop:bg-slate-900/55">
@@ -1246,8 +1352,13 @@ const printPlan = () => window.print()
       </section>
       <p v-if="showSongValidation && incompleteSongs.length" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ missingSongsMessage }}</p>
       <p v-if="lookupError" role="alert" class="text-sm text-red-700">{{ lookupError }}</p>
+      <div v-if="sectionAnchor !== null" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50 p-3 text-sm text-sky-900" role="status">
+        <span>Choose the last item in this section. The running order won’t change.</span>
+        <button type="button" class="app-link-btn" @click="sectionAnchor = null">Cancel grouping</button>
+      </div>
       <div v-if="items.length" class="rounded-xl border border-slate-200 bg-white shadow-sm">
         <template v-for="(item, index) in items" :key="item.editorId">
+        <h3 v-if="sectionStarts(items, index)" class="mx-2 my-1 rounded-md bg-sky-50 px-3 py-1.5 text-sm font-semibold text-sky-900">{{ item.sectionTitle }}</h3>
         <article :id="'plan-row-' + item.editorId" class="group relative first:rounded-t-xl last:rounded-b-xl"
           :data-drop-position="!saving && dragTargetId === item.editorId && draggedIndex >= 0 && draggedIndex !== index ? (draggedIndex > index ? 'before' : 'after') : undefined"
           @dragover="dragOver($event, index)" @dragleave="dragLeave($event, item.editorId)" @drop="dropOn($event, index)">
@@ -1255,17 +1366,24 @@ const printPlan = () => window.print()
             :class="[
               !saving && dragTargetId === item.editorId ? 'bg-indigo-50' : openId === item.editorId ? 'border-l-indigo-600 bg-indigo-50/60' : 'hover:bg-slate-50',
               draggedId === item.editorId ? 'opacity-60' : '',
+              openId !== item.editorId && item.sectionId ? '!border-l-sky-200' : '',
+              item.duringItemKey || sectionAnchor === item.editorId ? 'bg-sky-50/70' : '',
               index === 0 ? 'rounded-t-xl' : '',
               index === items.length - 1 && openId !== item.editorId ? 'rounded-b-xl' : '',
             ]">
-            <span v-if="fullEditor" class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
+            <span v-if="fullEditor && !item.duringItemKey && sectionAnchor === null" class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
               aria-hidden="true" title="Drag to reorder" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
+            <span v-else-if="fullEditor && item.duringItemKey" class="hidden w-5 shrink-0 sm:block" aria-hidden="true"></span>
             <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.3rem_minmax(0,1fr)_2.2rem] items-center gap-1.5 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="canEditRow(item) && (openId = openId === item.editorId ? null : item.editorId)">
-              <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</span>
+              <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">
+                <svg v-if="item.duringItemKey" viewBox="0 0 24 24" class="size-4 text-sky-700" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v10h13m-4-4 4 4-4 4"/></svg>
+                <template v-else>{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</template>
+              </span>
               <span class="flex min-w-0 items-start gap-1.5 py-1 sm:gap-2">
                 <ServiceItemIcon :type="item.itemType" class="mt-0.5 size-4 shrink-0 text-slate-500" />
                 <span class="min-w-0">
                   <span class="line-clamp-2 break-words text-sm font-semibold text-slate-900 sm:block sm:truncate">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
+                  <span v-if="item.duringItemKey" class="block text-xs font-semibold text-sky-800">{{ timingLabel(items, item) }}</span>
                   <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
                   <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                   <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
@@ -1275,12 +1393,14 @@ const printPlan = () => window.print()
                 </span>
               </span>
               <span class="hidden truncate text-sm text-slate-600 sm:block">{{ assignmentName(item) || '—' }}</span>
-              <span class="text-right text-xs tabular-nums text-slate-500">{{ item.durationMinutes || 0 }} min</span>
+              <span class="text-right text-xs tabular-nums text-slate-500">{{ item.duringItemKey ? '—' : (item.durationMinutes || 0) + ' min' }}</span>
             </button>
             <div v-if="fullEditor" class="flex shrink-0 items-center gap-0.5 pl-1">
-              <button type="button" class="plan-row-action" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
-              <button type="button" class="plan-row-action" :disabled="index === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
-              <Menu as="div" class="relative flex shrink-0 items-center">
+              <button v-if="sectionAnchor !== null && canEndSection(index)" type="button" data-section-end
+                class="rounded-md bg-sky-100 px-2 py-1 text-xs font-semibold text-sky-900" @click="nameSection(index)">End here</button>
+              <button v-if="!item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
+              <button v-if="!item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="blockEnd(items, index) === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
+              <Menu v-if="sectionAnchor === null" as="div" class="relative flex shrink-0 items-center">
                 <MenuButton type="button" class="plan-row-action"
                   :aria-label="'Actions for item ' + (index + 1)" title="Item actions"
                   :disabled="saving || draggedId !== null">
@@ -1288,16 +1408,31 @@ const printPlan = () => window.print()
                     <circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" />
                   </svg>
                 </MenuButton>
-                <MenuItems class="absolute right-0 top-full z-20 w-44 rounded-lg border border-slate-200 bg-white p-1 shadow-lg focus:outline-none">
-                  <MenuItem as="template" v-slot="{ active, close }">
+                <MenuItems class="absolute right-0 top-full z-20 w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg focus:outline-none">
+                  <MenuItem v-if="!item.duringItemKey" as="template" v-slot="{ active, close }">
                     <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
                       :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
                       @click="openRowInsert(index, 'above', close)">Add item above</button>
                   </MenuItem>
-                  <MenuItem as="template" v-slot="{ active, close }">
+                  <MenuItem v-if="!item.duringItemKey" as="template" v-slot="{ active, close }">
                     <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
                       :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
                       @click="openRowInsert(index, 'below', close)">Add item below</button>
+                  </MenuItem>
+                  <MenuItem v-if="!item.sectionId && !item.duringItemKey && items[blockEnd(items, index) + 1] && !items[blockEnd(items, index) + 1]?.sectionId" as="template" v-slot="{ close }">
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="startSection(item, close)">Group into a section</button>
+                  </MenuItem>
+                  <MenuItem v-if="item.sectionId && !item.duringItemKey" as="template" v-slot="{ close }">
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="renameSection(item, close)">Rename section</button>
+                  </MenuItem>
+                  <MenuItem v-if="item.sectionId && !item.duringItemKey" as="template" v-slot="{ close }">
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="removeSection(item.sectionId, close)">Remove section heading</button>
+                  </MenuItem>
+                  <MenuItem v-if="item.itemType !== 'song' && !item.duringItemKey" as="template" v-slot="{ close }">
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="close(); openSongPicker(null, undefined, { after: item.editorId, section: item, during: item })">Add song during this item</button>
+                  </MenuItem>
+                  <MenuItem v-if="item.duringItemKey" as="template" v-slot="{ close }">
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="detachSong(index, close)">Make song a separate item</button>
                   </MenuItem>
                 </MenuItems>
               </Menu>
@@ -1418,7 +1553,7 @@ const printPlan = () => window.print()
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
-          <label class="text-sm text-gray-700">
+          <label v-if="!item.duringItemKey" class="text-sm text-gray-700">
             Minutes
             <input v-model.number="item.durationMinutes" class="app-field mt-1" type="number" min="0" max="600" />
           </label>
@@ -1435,7 +1570,7 @@ const printPlan = () => window.print()
         <ServiceItemResponse v-if="fullEditor && !isTemplate && serviceItemAssignee(item, worshipTeamGroupId)"
           :item="item" :worship-team-group-id="worshipTeamGroupId" @update:response="item.assignmentResponse = $event" />
           <div class="flex items-center justify-between gap-3 pt-1">
-            <button type="button" class="app-danger-btn" @click="items.splice(index, 1); openId = null">Remove item</button>
+            <button v-if="fullEditor || (!item.sectionId && !item.duringItemKey)" type="button" class="app-danger-btn" @click="removePlanItem(index)">Remove item</button>
             <button type="button" class="app-link-btn" @click="openId = null">Done editing</button>
           </div>
           </div>
