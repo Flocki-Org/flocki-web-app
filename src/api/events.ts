@@ -158,7 +158,11 @@ export interface PlanItem {
   sermonYoutubeUrl?: string | null
 }
 
+export interface PreachingRosterVersion { assignmentId: number; revision: number }
+export interface RosteredPreacher extends PreachingRosterVersion { personId: number; name: string }
+
 export interface Plan {
+  rosteredPreacher?: RosteredPreacher | null
   rosterDuties?: PlanDuty[]
   canEdit: boolean
   canEditSongs: boolean
@@ -341,9 +345,9 @@ export const eventsApi = {
 
   plan: (seriesId: number | string, date: string) =>
     axios.get<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
-  savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null, worshipTeamGroupId?: number | null) =>
+  savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null, worshipTeamGroupId?: number | null, preachingRosterVersion?: PreachingRosterVersion) =>
     axios
-      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(item => planItemPayload(item, worshipTeamGroupId)), service_theme: serviceTheme, worship_team_group_id: worshipTeamGroupId })
+      .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(item => planItemPayload(item, worshipTeamGroupId)), service_theme: serviceTheme, worship_team_group_id: worshipTeamGroupId, preaching_roster_version: preachingRosterVersion })
       .then((r) => r.data),
   resetPlan: (seriesId: number | string, date: string) =>
     axios.delete<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),

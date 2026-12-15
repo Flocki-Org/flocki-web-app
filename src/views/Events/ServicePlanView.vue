@@ -212,6 +212,21 @@ const serviceTheme = ref('')
 const editingTheme = ref(false)
 const mainSermon = computed(() => items.value.find(item => item.itemType === 'sermon' && (item.title?.trim() || item.scriptureReference?.trim()))
   ?? items.value.find(item => item.itemType === 'sermon'))
+const rosteredPreacher = computed(() => plan.value?.rosteredPreacher ?? null)
+const preacherMismatch = computed(() => Boolean(mainSermon.value && rosteredPreacher.value && mainSermon.value.personId !== rosteredPreacher.value.personId &&
+  (mainSermon.value.personId || mainSermon.value.personName?.trim() || mainSermon.value.assignedGroupId)))
+
+function useRosteredPreacher() {
+  const row = mainSermon.value
+  const preacher = rosteredPreacher.value
+  if (!row || !preacher || !fullEditor.value) return
+  row.personId = preacher.personId
+  row.personDisplayName = preacher.name
+  row.personName = ''
+  row.assignedGroupId = null
+  row.assignedGroupName = null
+}
+
 const serviceFocus = computed(() => ({
   theme: serviceTheme.value.trim(),
   sermon_title: mainSermon.value?.title?.trim().slice(0, 240) ?? '',
@@ -494,9 +509,11 @@ function saveDraftInBackground(): Promise<boolean> {
           if (sent.itemType !== 'sermon' || result?.itemType !== 'sermon') return
           const fields = { sermonId: result.sermonId, sermonRevision: result.sermonRevision,
             sermonSeriesName: result.sermonSeriesName, sermonYoutubeUrl: result.sermonYoutubeUrl }
-          Object.assign(sent, fields)
           const current = items.value.find(row => row.editorId === sent.editorId)
-          if (current) Object.assign(current, fields)
+          const unchanged = current && current.personId === sent.personId && current.personName === sent.personName
+          const preacher = { personId: result.personId, personName: result.personName ?? '', personDisplayName: result.personDisplayName }
+          Object.assign(sent, fields, preacher)
+          if (current) Object.assign(current, fields, unchanged ? preacher : {})
         })
         savedDraftSnapshot.value = planSnapshot(theme, editedItems, teamId)
         autosaveConfirmed.value = true
@@ -652,6 +669,9 @@ const addItem = (type: PlanItemType, context?: InsertContext, reveal = true) => 
     sectionTitle: context?.section?.sectionTitle,
     duringItemKey: context?.during?.timingKey,
     title: '',
+    ...(type === 'sermon' && !isTemplate.value && !items.value.some(item => item.itemType === 'sermon') && rosteredPreacher.value
+      ? { personId: rosteredPreacher.value.personId, personDisplayName: rosteredPreacher.value.name }
+      : {}),
     durationMinutes: preset?.defaultMinutes ?? 5,
     personName: '',
     songKey: '',
@@ -797,8 +817,10 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
       items.value = saved.map(blankItem)
       notice.value = 'Template saved. New plans start from this.'
     } else {
+      const reviewed = nextStatus === 'final' ? rosteredPreacher.value : null
       if (draftWrite) await draftWrite
-      const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value, serviceTheme.value.trim() || null, worshipTeamGroupId.value)
+      const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value, serviceTheme.value.trim() || null, worshipTeamGroupId.value,
+        reviewed ? { assignmentId: reviewed.assignmentId, revision: reviewed.revision } : undefined)
       if (request !== loadSequence) return
       plan.value = saved
       appliedNamedTemplate.value = ''
@@ -1234,6 +1256,16 @@ const printPlan = () => window.print()
             <button v-else type="button" class="max-w-full break-words rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-800"
               @click="editTheme">{{ serviceTheme || '+ Add service theme' }}{{ serviceTheme ? ' · Edit' : '' }}</button>
           </div>
+        </div>
+        <div v-if="rosteredPreacher && mainSermon" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
+          :class="preacherMismatch ? 'border-orange-200 bg-orange-50 text-orange-950' : 'border-sky-200 bg-sky-50 text-sky-900'">
+          <div class="min-w-0">
+            <p class="font-semibold">Rostered preacher: {{ rosteredPreacher.name }}</p>
+            <p v-if="preacherMismatch" class="mt-0.5">The plan lists {{ mainSermon.personDisplayName || mainSermon.personName || assignmentName(mainSermon) || 'a different preacher' }}.
+              <template v-if="fullEditor">Saving as final updates the roster for a member of the Preaching ministry. Guests stay on the plan only.</template>
+            </p>
+          </div>
+          <button v-if="fullEditor && mainSermon.personId !== rosteredPreacher.personId" type="button" class="app-link-btn" @click="useRosteredPreacher">Use rostered preacher</button>
         </div>
       </section>
       <section class="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-6">
