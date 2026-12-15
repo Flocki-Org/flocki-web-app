@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import { computed } from 'vue'
 import type { Frequency, Recurrence, Weekday } from '@/api/events'
 import { POSITIONS, WEEKDAYS, describeRecurrence, monthPosition, weekdayCode } from '@/utils/events'
@@ -168,13 +169,8 @@ const togglePosition = (value: number) => {
           <input type="radio" name="event-until" :checked="Boolean(modelValue.until)" @change="patch({ until: modelValue.until || startDate })" />
           On
         </label>
-        <input
-          v-if="modelValue.until"
-          class="app-field w-auto"
-          type="date"
-          :value="modelValue.until"
-          @input="patch({ until: ($event.target as HTMLInputElement).value || null })"
-        />
+        <DatePickerField v-if="modelValue.until" id="event-until" :model-value="modelValue.until"
+          aria-label="End date" @update:model-value="patch({ until: $event || null })" />
       </div>
     </div>
 

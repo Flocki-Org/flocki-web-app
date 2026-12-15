@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import { useId } from 'vue'
 
 const start = defineModel<string>('start', { required: true })
@@ -14,11 +15,11 @@ const inputId = useId()
     <div class="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
       <div class="min-w-0">
         <label :for="inputId + '-from'" class="mb-1 block text-sm text-slate-600">From</label>
-        <input :id="inputId + '-from'" v-model="start" type="date" class="app-field" />
+        <DatePickerField :id="inputId + '-from'" v-model="start" />
       </div>
       <div class="min-w-0">
         <label :for="inputId + '-to'" class="mb-1 block text-sm text-slate-600">To</label>
-        <input :id="inputId + '-to'" v-model="end" type="date" class="app-field" />
+        <DatePickerField :id="inputId + '-to'" v-model="end" />
       </div>
     </div>
   </fieldset>

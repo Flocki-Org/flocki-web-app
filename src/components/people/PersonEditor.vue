@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import type { AxiosInstance } from 'axios'
 import { inject, ref, watch } from 'vue'
 import AddressEntry from '@/components/AddressEntry.vue'
@@ -294,8 +295,8 @@ const labelize = (value: string) => value.replaceAll('_', ' ')
           <option v-for="option in maritalStatuses" :key="option" :value="option">{{ labelize(option) }}</option>
         </select>
       </label>
-      <label class="block text-sm"><span class="app-label">Date of birth</span><input v-model="basic.dateOfBirth" type="date" class="app-field" /></label>
-      <label class="block text-sm"><span class="app-label">Marriage date</span><input v-model="basic.marriageDate" type="date" class="app-field" /></label>
+      <div class="text-sm"><label class="app-label" for="person-birth-date">Date of birth</label><DatePickerField id="person-birth-date" v-model="basic.dateOfBirth" /></div>
+      <div class="text-sm"><label class="app-label" for="person-marriage-date">Marriage date</label><DatePickerField id="person-marriage-date" v-model="basic.marriageDate" /></div>
       <div class="sm:col-span-2 space-y-2">
         <p class="app-label">Email addresses</p>
         <div v-for="(item, index) in basic.emails" :key="index" class="flex gap-2">
@@ -345,9 +346,9 @@ const labelize = (value: string) => value.replaceAll('_', ' ')
           <option v-for="option in memberships" :key="option" :value="option">{{ labelize(option) }}</option>
         </select>
       </label>
-      <label class="block text-sm"><span class="app-label">Member since</span><input v-model="church.memberSince" type="date" class="app-field" /></label>
+      <div class="text-sm"><label class="app-label" for="person-member-since">Member since</label><DatePickerField id="person-member-since" v-model="church.memberSince" /></div>
       <label class="block text-sm"><span class="app-label">Baptism</span><input v-model="church.baptismStatus" class="app-field" placeholder="Baptised" /></label>
-      <label class="block text-sm"><span class="app-label">Baptism date</span><input v-model="church.baptismDate" type="date" class="app-field" /></label>
+      <div class="text-sm"><label class="app-label" for="person-baptism-date">Baptism date</label><DatePickerField id="person-baptism-date" v-model="church.baptismDate" /></div>
       <label class="block text-sm"><span class="app-label">Baptism location</span><input v-model="church.baptismLocation" class="app-field" /></label>
       <label class="block text-sm sm:col-span-2"><span class="app-label">Ministry</span><input v-model="church.ministryInvolvement" class="app-field" /></label>
       <div class="sm:col-span-2">
