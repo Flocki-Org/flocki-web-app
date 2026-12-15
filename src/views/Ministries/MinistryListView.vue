@@ -5,7 +5,7 @@ import MinistryIconPicker from '@/components/ministries/MinistryIconPicker.vue'
 import MinistrySettingsFields from './MinistrySettingsFields.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
-import { inject, reactive, ref } from 'vue'
+import { computed, inject, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
@@ -30,8 +30,13 @@ const draft = reactive({
   name: '',
   description: '',
   icon: null as string | null,
-  ministryType: '', customTypeLabel: '', showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false,
+  ministryType: '', customTypeLabel: '', pinPreference: null as boolean | null, addressMapEnabled: false, rosterEnabled: false,
   groupNames: [''],
+})
+
+const showInMainMenu = computed({
+  get: () => draft.pinPreference ?? (draft.ministryType === 'worship'),
+  set: value => { draft.pinPreference = value },
 })
 
 const messageOf = (err: unknown, fallback: string) => {
@@ -66,7 +71,8 @@ const resetDraft = () => {
   draft.description = ''
   draft.icon = null
   draft.ministryType = draft.customTypeLabel = ''
-  draft.showInMainMenu = draft.addressMapEnabled = draft.rosterEnabled = false
+  draft.pinPreference = null
+  draft.addressMapEnabled = draft.rosterEnabled = false
   draft.groupNames = []
   leader.value = null
 }
@@ -104,7 +110,7 @@ const createMinistry = async () => {
       ministryType: draft.ministryType,
       icon: draft.icon,
       ...(draft.ministryType === 'custom' ? { customTypeLabel: draft.customTypeLabel.trim() } : {}),
-      ...(accessIdentity?.value?.superadmin && draft.showInMainMenu ? { showInMainMenu: true } : {}),
+      ...(accessIdentity.value?.superadmin && draft.pinPreference !== null ? { showInMainMenu: draft.pinPreference } : {}),
       addressMapEnabled: draft.addressMapEnabled,
       rosterEnabled: draft.rosterEnabled,
       leaderPersonId: leader.value.id,
@@ -195,7 +201,7 @@ const createMinistry = async () => {
       </label>
       <MinistryIconPicker v-if="creating" v-model="draft.icon" />
       <MinistrySettingsFields v-if="creating" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
-        v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
+        v-model:show-in-main-menu="showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" :can-pin="accessIdentity?.superadmin" />
       <div class="text-sm">
         <span class="app-label">Leader</span>
