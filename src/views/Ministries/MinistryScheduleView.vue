@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import QuickRosterEntry from './QuickRosterEntry.vue'
@@ -134,7 +135,7 @@ async function cancel(slot: Duty) {
     <div v-if="!quick" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="app-link-btn" aria-label="Previous 13 weeks" @click="start = shift(start, -91)"><span aria-hidden="true">‹</span></button>
-        <input v-model="start" class="app-field !w-auto" type="date" aria-label="Start of roster window" required />
+        <DatePickerField v-model="start" aria-label="Start of roster window" required />
         <button type="button" class="app-link-btn" aria-label="Next 13 weeks" @click="start = shift(start, 91)"><span aria-hidden="true">›</span></button>
         <span v-if="start" class="text-sm text-slate-600">through {{ dateLabel(end) }}</span>
       </div>
@@ -157,7 +158,7 @@ async function cancel(slot: Duty) {
           <optgroup v-if="services?.people.length" label="People"><option v-for="person in services.people" :key="person.id" :value="'person:' + person.id">{{ person.name }}</option></optgroup>
           <optgroup v-if="services?.teams.length" label="Teams"><option v-for="team in services.teams" :key="team.id" :value="'team:' + team.id">{{ team.name }}</option></optgroup>
         </select></label>
-        <label v-if="!draft.serviceSeriesId" class="text-sm">Date<input v-model="draft.dutyDate" class="app-field mt-1" type="date" required></label>
+        <div v-if="!draft.serviceSeriesId" class="text-sm"><label for="roster-duty-date">Date</label><DatePickerField id="roster-duty-date" v-model="draft.dutyDate" wrapper-class="mt-1" required /></div>
         <label v-if="!draft.serviceSeriesId" class="text-sm">Time (optional)<input v-model="draft.startTime" class="app-field mt-1" type="time"></label>
         <label v-if="draft.serviceSeriesId && (readingMinistry || draft.planItemKind) && !chosen.startsWith('team:')" class="flex items-center gap-2 text-sm">
           <input type="checkbox" :checked="draft.planItemKind === 'reading'" @change="draft.planItemKind = ($event.target as HTMLInputElement).checked ? 'reading' : null">

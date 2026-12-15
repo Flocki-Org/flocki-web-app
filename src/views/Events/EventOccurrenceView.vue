@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -355,7 +356,7 @@ async function loadBookletRequest() {
     <div class="space-y-3">
       <p class="text-sm text-gray-600">Copies this date, including its order of service, to a new once-off event.</p>
       <label class="app-label" for="duplicate-date">New date</label>
-      <input id="duplicate-date" v-model="duplicate.date" class="app-field" type="date" />
+      <DatePickerField id="duplicate-date" v-model="duplicate.date" />
       <input v-model="duplicate.title" class="app-field" placeholder="Title, if it should change" />
     </div>
     <template #controls>

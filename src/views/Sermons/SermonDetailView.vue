@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import { hasPermission } from '@/accessSession'
 import dayjs from 'dayjs'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
@@ -266,9 +267,10 @@ async function openShare() {
                 <label class="block text-sm font-medium">Sermon title<input v-model="draft.title" class="app-field mt-1" maxlength="240" required /></label>
                 <label class="block text-sm font-medium">Scripture passage<input v-model="draft.passage" class="app-field mt-1" maxlength="240" placeholder="e.g. Romans 8:1–4" /></label>
                 <div v-if="!id && hasPermission('sermons.edit') && hasPermission('services.edit')" class="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                  <label class="block text-sm font-medium">Service date (optional)
-                    <input v-model="serviceDate" type="date" class="app-field mt-1" />
-                  </label>
+                  <div class="block text-sm font-medium">
+                    <label for="sermon-service-date">Service date (optional)</label>
+                    <DatePickerField id="sermon-service-date" v-model="serviceDate" wrapper-class="mt-1" />
+                  </div>
                   <p v-if="!serviceDate" class="mt-1 text-xs text-slate-600">Choose a date to link this sermon to a service and pick up the rostered preacher.</p>
                   <p v-if="loadingChoices" class="mt-2 text-xs text-slate-600" role="status">Looking up services…</p>
                   <p v-else-if="choiceError" class="mt-2 text-xs text-rose-700" role="alert">{{ choiceError }}</p>

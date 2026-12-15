@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import type { AxiosInstance } from 'axios'
 import { computed, inject, onMounted, ref } from 'vue'
 import type { Address, EventDraft, EventType } from '@/api/events'
@@ -100,7 +101,7 @@ const saveAddress = async () => {
     <div class="grid gap-3 sm:grid-cols-3">
       <div>
         <label class="app-label" for="event-date">{{ mode === 'occurrence' ? 'Date' : 'Starts' }}</label>
-        <input id="event-date" class="app-field" type="date" :value="modelValue.startDate" @input="patch({ startDate: ($event.target as HTMLInputElement).value })" />
+        <DatePickerField id="event-date" :model-value="modelValue.startDate" @update:model-value="patch({ startDate: $event ?? '' })" />
       </div>
       <div>
         <label class="app-label" for="event-start">Start time</label>
