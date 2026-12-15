@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { AxiosInstance } from 'axios'
-import { inject, ref } from 'vue'
+import { inject, ref, watch } from 'vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 
 export interface PersonHit {
@@ -18,21 +18,33 @@ const emit = defineEmits<{ select: [person: PersonHit] }>()
 const axios = inject<AxiosInstance>('axios')!
 const query = ref('')
 const results = ref<PersonHit[]>([])
-let timer: ReturnType<typeof setTimeout> | undefined
+const retry = ref(0)
+const failed = ref(false)
 
-const search = () => {
-  if (timer) clearTimeout(timer)
-  timer = setTimeout(async () => {
-    const term = query.value.trim()
-    if (term.length < 2) {
-      results.value = []
-      return
+watch([query, () => props.assignmentLookup, retry], ([value, assignmentLookup], _old, onCleanup) => {
+  const term = value.trim()
+  results.value = []
+  failed.value = false
+  if (term.length < 2) return
+
+  const controller = new AbortController()
+  const timer = setTimeout(async () => {
+    try {
+      const response = await axios.get(assignmentLookup ? '/access/assignment-people' : '/people', {
+        params: { full_name: term, page: 1, page_size: 8 }, signal: controller.signal,
+      })
+      if (controller.signal.aborted) return
+      const excluded = new Set(props.excludeIds ?? [])
+      results.value = (response.data.items ?? []).filter((person: PersonHit) => !excluded.has(person.id))
+    } catch {
+      if (!controller.signal.aborted) failed.value = true
     }
-    const response = await axios.get(props.assignmentLookup ? '/access/assignment-people' : '/people', { params: { full_name: term, page: 1, page_size: 8 } })
-    const excluded = new Set(props.excludeIds ?? [])
-    results.value = (response.data.items ?? []).filter((person: PersonHit) => !excluded.has(person.id))
   }, 250)
-}
+  onCleanup(() => {
+    clearTimeout(timer)
+    controller.abort()
+  })
+})
 
 const choose = (person: PersonHit) => {
   emit('select', person)
@@ -43,7 +55,10 @@ const choose = (person: PersonHit) => {
 
 <template>
   <div class="relative">
-    <input v-model="query" class="app-field" placeholder="Search by name" @input="search" />
+    <input v-model="query" class="app-field" placeholder="Search by name" />
+    <p v-if="failed" class="mt-1 text-xs text-rose-700" role="alert">
+      Couldn’t search for people. <button type="button" class="underline" @click="retry++">Try again</button>
+    </p>
     <ul v-if="results.length" class="mt-1 max-h-56 w-full overflow-auto rounded-md border border-gray-200 bg-white shadow-lg" :class="inline ? '' : 'absolute z-10'">
       <li v-for="person in results" :key="person.id">
         <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-sky-50" @click="choose(person)">

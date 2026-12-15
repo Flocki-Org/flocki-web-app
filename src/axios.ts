@@ -26,7 +26,8 @@ function resolveApiBaseUrl() {
   const runtime = window._env_
 
   if (runtime?.APP_API_URL && runtime.APP_API_PROTOCOL) {
-    return `${runtime.APP_API_PROTOCOL}://${runtime.APP_API_URL}:${runtime.APP_API_PORT}`
+    const port = runtime.APP_API_PORT?.trim()
+    return `${runtime.APP_API_PROTOCOL}://${runtime.APP_API_URL}${port ? `:${port}` : ''}`
   }
 
   if (import.meta.env.VITE_API_BASE_URL) {

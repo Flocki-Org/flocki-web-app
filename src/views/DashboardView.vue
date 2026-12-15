@@ -109,7 +109,9 @@ const move = (index: number, direction: number) => {
 }
 
 const saveLayout = async () => {
+  if (saving.value) return
   saving.value = true
+  error.value = ''
   try {
     const response = await axios.put('/dashboard/layout', { widgets: widgets.value })
     widgets.value = response.data.widgets
@@ -123,10 +125,19 @@ const saveLayout = async () => {
 }
 
 const resetLayout = async () => {
-  const response = await axios.delete('/dashboard/layout')
-  widgets.value = response.data.widgets
-  customised.value = false
-  editing.value = false
+  if (saving.value) return
+  saving.value = true
+  error.value = ''
+  try {
+    const response = await axios.delete('/dashboard/layout')
+    widgets.value = response.data.widgets
+    customised.value = false
+    editing.value = false
+  } catch {
+    error.value = "Couldn't reset the layout."
+  } finally {
+    saving.value = false
+  }
 }
 
 const personName = (person: Record<string, any>) =>
@@ -145,9 +156,9 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
       </div>
       <Button v-if="!loading && !loadFailed && !editing" stealth @click="editing = true">Arrange</Button>
       <template v-else-if="editing">
-        <Button stealth @click="resetLayout">Reset</Button>
-        <Button stealth @click="editing = false">Done</Button>
-        <Button :show-loader="saving" @click="saveLayout">Save layout</Button>
+        <Button stealth :disabled="saving" @click="resetLayout">Reset</Button>
+        <Button stealth :disabled="saving" @click="editing = false">Done</Button>
+        <Button :show-loader="saving" :disabled="saving" @click="saveLayout">Save layout</Button>
       </template>
     </div>
 
