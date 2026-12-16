@@ -171,6 +171,7 @@ function seriesChanges(value: EventDraft) {
     startTime: value.allDay ? null : value.startTime || null,
     endTime: value.allDay ? null : value.endTime || null,
     ...(value.venueMode ? { venueMode: value.venueMode } : {}),
+    ...(value.venueMode === 'rotating' && value.excludedVenueIds?.length ? { excludedVenueIds: value.excludedVenueIds } : {}),
     venueId: value.venueMode === 'rotating' ? null : value.venueId,
     ...(value.venueMode !== 'rotating' ? { location: locationPayload(value.location) } : {}),
     recurrence: recurrencePayload(value.recurrence),
