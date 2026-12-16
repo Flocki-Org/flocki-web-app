@@ -200,12 +200,12 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
           </div>
           <a v-if="visit" :href="url('visit')" @click="go($event, 'visit')">Visitor information</a>
         </aside>
-        <div v-if="p.slug === 'visit' && data.services.length" class="cards">
-          <article v-for="(e, i) in data.services" :key="i">
-            <small>{{ date(e.day) }} · {{ e.time || 'All day' }}</small>
-            <h3>{{ e.title }}</h3>
-            <p>{{ e.details }}</p>
-            <a v-if="href(e.link)" :href="href(e.link)">More information</a>
+        <div v-if="p.slug === 'visit' && nextService" class="cards">
+          <article>
+            <small>Next service · {{ date(nextService.day) }} · {{ nextService.time || 'All day' }}</small>
+            <h3>{{ nextService.title }}</h3>
+            <p v-if="nextService.details">{{ nextService.details }}</p>
+            <a v-if="href(nextService.link)" :href="href(nextService.link)">More information</a>
           </article>
         </div>
         <template v-if="p.slug === 'events' || (!single && p.slug === 'home' && data.events.length)">
