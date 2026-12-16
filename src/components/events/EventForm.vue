@@ -31,11 +31,11 @@ const canRotate = computed(() => props.mode !== 'occurrence' && props.modelValue
 const rotating = computed(() => props.modelValue.venueMode === 'rotating')
 const rotatingSeries = computed(() => rotating.value && props.mode !== 'occurrence')
 function changeRecurrence(recurrence: EventDraft['recurrence']) {
-  patch({ recurrence, ...(!recurrence && rotating.value ? { venueMode: 'fixed' } : {}) })
+  patch({ recurrence, ...(!recurrence && rotating.value ? { venueMode: 'fixed', requireFixedVenue: true } : {}) })
 }
 const inheritedVenue = computed(() => props.mode === 'occurrence' && !!props.modelValue.venueName && props.modelValue.venueId === undefined)
 const savedVenue = computed(() => props.modelValue.venueId != null)
-const requiresVenue = computed(() => (props.mode === 'create' || (props.mode === 'series' && props.modelValue.venueMode === 'fixed')) && props.modelValue.groupId != null && venuesReady.value)
+const requiresVenue = computed(() => (props.mode === 'create' || (props.mode === 'series' && props.modelValue.requireFixedVenue)) && props.modelValue.groupId != null && venuesReady.value)
 const showLegacyLocation = computed(() => {
   if (rotating.value || savedVenue.value || inheritedVenue.value || requiresVenue.value) return false
   if (props.mode !== 'occurrence' || props.onceOff || !venuesReady.value) return true
@@ -218,7 +218,7 @@ const saveAddress = async () => {
       <label v-if="canRotate" class="block">
         <span class="app-label">Venue arrangement</span>
         <select class="app-field" :value="modelValue.venueMode ?? 'fixed'"
-          @change="patch(($event.target as HTMLSelectElement).value === 'rotating' ? { venueMode: 'rotating', venueId: null, venueName: null, location: { useChurchAddress: false } } : { venueMode: 'fixed' })">
+          @change="patch(($event.target as HTMLSelectElement).value === 'rotating' ? { venueMode: 'rotating', venueId: null, venueName: null, location: { useChurchAddress: false } } : { venueMode: 'fixed', requireFixedVenue: true })">
           <option value="fixed">Fixed venue</option>
           <option value="rotating">Rotating venues</option>
         </select>

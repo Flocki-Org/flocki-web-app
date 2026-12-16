@@ -215,6 +215,7 @@ export interface EventDraft extends WebsiteVisibility {
   allDay: boolean
   venueId?: number | null
   venueName?: string | null
+  requireFixedVenue?: boolean
   venueMode?: VenueMode
   location: LocationInput
   recurrence: Recurrence | null

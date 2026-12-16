@@ -116,7 +116,7 @@ it('offers rotating venues only for grouped recurring series and leaves the meet
     recurrence: { frequency: 'weekly', interval: 1, weekdays: ['FR'], positions: [] },
   }
   const view = mount(EventForm, {
-    props: { modelValue, mode: 'create' as 'create' | 'occurrence', 'onUpdate:modelValue': (value: EventDraft) => view.setProps({ modelValue: value }) },
+    props: { modelValue, mode: 'create' as 'create' | 'occurrence' | 'series', 'onUpdate:modelValue': (value: EventDraft) => view.setProps({ modelValue: value }) },
     global: {
       provide: { axios: { get: vi.fn((path: string) => Promise.resolve({ data: path === '/venues'
         ? [{ id: 0, name: 'Church' }, { id: 3, name: 'The Example home' }] : [] })) } },
@@ -140,6 +140,14 @@ it('offers rotating venues only for grouped recurring series and leaves the meet
   expect(view.props('modelValue').venueId).toBe(3)
   await view.get('#event-venue').setValue('')
   expect(view.props('modelValue').venueId).toBeNull()
+  await view.setProps({ mode: 'series', modelValue: { ...modelValue, venueMode: 'fixed', venueId: null } })
+  expect(view.get('#event-venue').attributes('required')).toBeUndefined()
+  const seriesArrangement = view.findAll('select').find(select => select.text().includes('Rotating venues'))!
+  await seriesArrangement.setValue('rotating')
+  await seriesArrangement.setValue('fixed')
+  expect(view.get('#event-venue').attributes('required')).toBeDefined()
+  expect(draftPayload(view.props('modelValue'))).not.toHaveProperty('requireFixedVenue')
+
   await view.setProps({ mode: 'create', modelValue: { ...modelValue, recurrence: null } })
   expect(view.text()).not.toContain('Rotating venues')
   expect(view.get('#event-venue').attributes('required')).toBeDefined()
