@@ -223,6 +223,7 @@ export interface EventDraft extends WebsiteVisibility {
   venueId?: number | null
   venueName?: string | null
   requireFixedVenue?: boolean
+  excludedVenueIds?: number[]
   venueMode?: VenueMode
   location: LocationInput
   recurrence: Recurrence | null
@@ -482,6 +483,7 @@ export function draftPayload(draft: EventDraft) {
     allDay: draft.allDay,
     ...websitePayload(draft),
     ...(draft.venueMode ? { venueMode: draft.venueMode } : {}),
+    ...(draft.venueMode === 'rotating' && draft.excludedVenueIds?.length ? { excludedVenueIds: draft.excludedVenueIds } : {}),
     venueId: draft.venueMode === 'rotating' ? null : draft.venueId,
     ...(draft.venueMode !== 'rotating' ? { location: locationPayload(draft.location) } : {}),
     recurrence: recurrencePayload(draft.recurrence),
