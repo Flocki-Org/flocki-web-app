@@ -16,6 +16,7 @@ import {
   locationPayload,
   recurrencePayload,
   type EditScope,
+  type RotationChange,
   type EventDraft,
   type EventSeries,
   type Occurrence,
@@ -40,7 +41,21 @@ const loadFailed = ref(false)
 let loadSequence = 0
 const notice = ref('')
 const editing = ref<'date' | 'series' | null>(null)
-const scope = ref<EditScope>('all')
+const scope = ref<EditScope | 'rotation'>('all')
+const effectiveDate = ref('')
+const edits = ref<RotationChange[]>([])
+watch(effectiveDate, () => { edits.value = [] })
+
+function included(id: number) {
+  const history = [...(series.value?.rotationChanges ?? []), ...edits.value]
+  return history.filter(r => r.venueId === id && r.effectiveDate <= effectiveDate.value).at(-1)?.included ?? true
+}
+
+function toggleVenue(id: number) {
+  const existing = edits.value.find(r => r.venueId === id)
+  if (existing) edits.value = edits.value.filter(r => r !== existing)
+  else edits.value.push({ venueId: id, effectiveDate: effectiveDate.value, included: !included(id) })
+}
 const draft = ref<EventDraft | null>(null)
 const saving = ref(false)
 const reason = ref('')
@@ -78,6 +93,8 @@ watch(() => route.fullPath, load, { immediate: true })
 const startEdit = (kind: 'date' | 'series') => {
   if (!occurrence.value || !series.value) return
   editing.value = kind
+  edits.value = []
+  effectiveDate.value = [dayjs().format('YYYY-MM-DD'), occurrence.value.date].sort()[1]
   scope.value = kind === 'series' ? 'all' : 'this'
   draft.value = kind === 'series' ? draftFromSeries(series.value) : draftFromOccurrence(occurrence.value)
 }
@@ -95,6 +112,16 @@ const save = async () => {
     let saved: Occurrence
     if (editing.value === 'date' || !current.isRecurring) {
       saved = await eventsApi.updateOccurrence(current.seriesId, current.originalDate, 'this', dateChanges(current, draft.value))
+    } else if (scope.value === 'rotation') {
+      if (!edits.value.length) {
+        error.value = 'Select a venue to add or remove.'
+        return
+      }
+      const removed = series.value?.possibleVenues?.filter(v => edits.value.some(r => !r.included && r.venueId === v.id))
+      if (removed?.length && !confirm(`Remove ${removed.map(v => v.name).join(', ')} from ${effectiveDate.value}? Confirmations for these venues will be cleared on affected dates. Earlier meetings will stay unchanged.`)) return
+      const { axios } = await import("@/axios")
+      await axios.put(`/events/series/${current.seriesId}`, { rotationChanges: edits.value })
+      saved = await eventsApi.occurrence(current.seriesId, current.originalDate)
     } else if (scope.value === 'following') {
       saved = await eventsApi.updateOccurrence(current.seriesId, current.originalDate, 'following', seriesChanges(draft.value))
     } else {
@@ -330,10 +357,27 @@ async function loadBookletRequest() {
       <div class="app-segmented">
         <button type="button" :class="{ 'is-active': scope === 'all' }" @click="scope = 'all'">All dates</button>
         <button type="button" :class="{ 'is-active': scope === 'following' }" @click="scope = 'following'">This date and following</button>
+        <button v-if="series?.venueMode === 'rotating'" type="button" :class="{ 'is-active': scope === 'rotation' }" @click="scope = 'rotation'">Venue rotation</button>
       </div>
-      <p class="mt-2 text-xs text-gray-500">All dates clears matching overrides. This date and following starts a new series.</p>
+      <p v-if="scope !== 'rotation'" class="mt-2 text-xs text-gray-500">All dates clears matching overrides. This date and following starts a new series.</p>
     </div>
-    <EventForm v-if="draft" v-model="draft" :once-off="!occurrence?.isRecurring" :mode="editing === 'series' ? 'series' : 'occurrence'" />
+    <fieldset v-if="scope === 'rotation' && series" class="space-y-3">
+      <legend class="app-label">Venues for this series</legend>
+      <label class="block">Effective from
+        <input v-model="effectiveDate" class="app-field" type="date" required :min="dayjs().format('YYYY-MM-DD')" />
+      </label>
+      <p class="text-sm">Choose a date first. Changing it resets your selections. Later scheduled changes still apply.</p>
+      <label v-for="v in series.possibleVenues" :key="v.id" class="flex gap-2">
+        <input type="checkbox" :checked="included(v.id)" @change="toggleVenue(v.id)" />
+        {{ v.name }}
+        <span v-for="r in series.rotationChanges?.filter(r => r.venueId === v.id && r.effectiveDate > effectiveDate)" :key="r.effectiveDate" class="text-xs">
+          {{ r.included ? 'Returns' : 'Leaves' }} {{ r.effectiveDate }}
+        </span>
+      </label>
+      <p v-if="edits.some(r => !r.included)" class="text-sm text-amber-800">Removing a venue clears its confirmations from the selected date until it rejoins.</p>
+      <p v-if="error" role="alert">{{ error }}</p>
+    </fieldset>
+    <EventForm v-else-if="draft" :allowed-venues="editing === 'date' && occurrence?.venueMode === 'rotating' ? occurrence.possibleVenues?.map(v => v.id) : undefined" v-model="draft" :once-off="!occurrence?.isRecurring" :mode="editing === 'series' ? 'series' : 'occurrence'" />
     <template #controls>
       <div class="flex items-center">
         <div class="grow"><Button stealth @click="editing = null">Cancel</Button></div>

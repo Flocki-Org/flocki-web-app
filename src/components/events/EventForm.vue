@@ -9,6 +9,7 @@ import { CHURCH_VENUE_ID, ONLINE_VENUE_ID, readVenueId, type Venue } from '@/api
 import RecurrenceEditor from '@/components/events/RecurrenceEditor.vue'
 
 const props = defineProps<{
+  allowedVenues?: number[]
   modelValue: EventDraft
   mode?: 'create' | 'occurrence' | 'series'
   serviceOnly?: boolean
@@ -234,7 +235,7 @@ const saveAddress = async () => {
         <select id="event-venue" class="app-field" :required="requiresVenue" :value="modelValue.venueId ?? ''" @change="chooseVenue(($event.target as HTMLSelectElement).value)">
           <option value="">{{ mode === 'occurrence' && !onceOff ? rotating ? 'No venue confirmed' : 'Use the series venue' : requiresVenue ? 'Choose a venue' : 'No saved venue' }}</option>
           <option v-if="savedVenue && !selectedVenue" :value="modelValue.venueId" disabled>{{ modelValue.venueName || 'Current venue' }}</option>
-          <option v-for="venue in venues" :key="venue.id" :value="venue.id">{{ venue.name }}</option>
+          <option v-for="venue in venues.filter(v => !allowedVenues || allowedVenues.includes(v.id))" :key="venue.id" :value="venue.id">{{ venue.name }}</option>
         </select>
         <p v-if="selectedVenue?.address" class="text-xs text-slate-600">{{ selectedVenue.address }}</p>
         <p v-else-if="inheritedVenue" class="text-xs text-slate-600">Current venue: {{ modelValue.venueName }}</p>

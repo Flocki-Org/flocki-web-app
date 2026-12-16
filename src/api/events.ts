@@ -75,7 +75,10 @@ interface WebsiteVisibility {
 
 export type VenueMode = 'fixed' | 'rotating'
 
+export type RotationChange = { venueId: number; effectiveDate: string; included: boolean }
+
 export interface EventSeries extends WebsiteVisibility {
+  rotationChanges?: RotationChange[]
   id: number
   title: string
   description?: string | null
