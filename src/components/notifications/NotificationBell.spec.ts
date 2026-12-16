@@ -72,3 +72,34 @@ it('marks the notice read only after the server succeeds and keeps it available 
     expect(view.find('button[aria-label="Notifications"]').exists()).toBe(true)
   } finally { view.unmount() }
 })
+
+it('polls every five minutes in a visible tab without polling on a tab switch', async () => {
+  vi.useFakeTimers()
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  get.mockResolvedValue(dataFor('Next service', 1))
+  accessIdentity.value = { user: { id: 1 } } as NonNullable<typeof accessIdentity.value>
+  const view = mount(NotificationBell, { global: { stubs: stubPopover } })
+  try {
+    await flushPromises()
+    expect(get).toHaveBeenCalledTimes(1)
+
+    await vi.advanceTimersByTimeAsync(299_999)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(get).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(get).toHaveBeenCalledTimes(2)
+
+    hidden.mockReturnValue(true)
+    await vi.advanceTimersByTimeAsync(300_000)
+    expect(get).toHaveBeenCalledTimes(2)
+
+    hidden.mockReturnValue(false)
+    document.dispatchEvent(new Event('visibilitychange'))
+    expect(get).toHaveBeenCalledTimes(2)
+    await view.get('button[aria-label="Notifications, 1 unread"]').trigger('click')
+    expect(get).toHaveBeenCalledTimes(3)
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
+})
