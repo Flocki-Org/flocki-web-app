@@ -5,11 +5,11 @@ import { browserLoginUrl, cookieSessionAvailable } from '@/browserSession'
 import Button from '@/components/Forms/Button.vue'
 import Label from '@/components/Forms/Label.vue'
 import Input from '@/components/Forms/Input.vue'
-import { getFullImageUrl } from '@/imageUtils'
+import { churchLogo } from '@/churchLogo'
 import flockiLogo from '@/assets/flocki_logo.jpg'
 
 const auth = useAuth()
-const logoSrc = ref(getFullImageUrl('/church/logo'))
+const logoSrc = ref(churchLogo.value)
 const useFallbackLogo = () => {
   logoSrc.value = flockiLogo
 }
