@@ -66,7 +66,13 @@ export interface Recurrence {
   label?: string
 }
 
-export interface EventSeries {
+interface WebsiteVisibility {
+  websitePublic?: boolean
+  websiteImmediate?: boolean
+  websiteDetails?: string | null
+}
+
+export interface EventSeries extends WebsiteVisibility {
   id: number
   title: string
   description?: string | null
@@ -85,7 +91,7 @@ export interface EventSeries {
   status: string
 }
 
-export interface Occurrence {
+export interface Occurrence extends WebsiteVisibility {
   key: string
   id?: number | null
   seriesId: number
@@ -186,7 +192,7 @@ export interface Plan {
   items: PlanItem[]
 }
 
-export interface EventDraft {
+export interface EventDraft extends WebsiteVisibility {
   eventTypeId: number | null
   title: string
   description?: string | null
@@ -226,6 +232,8 @@ export function emptyDraft(date: string): EventDraft {
     startTime: '09:00',
     endTime: '10:30',
     allDay: false,
+    websitePublic: false,
+    websiteImmediate: false,
     location: { useChurchAddress: false, venue: '', onlineUrl: '' },
     recurrence: null,
   }
@@ -241,6 +249,7 @@ export function draftFromSeries(series: EventSeries, date?: string): EventDraft 
     startTime: series.startTime?.slice(0, 5) ?? '',
     endTime: series.endTime?.slice(0, 5) ?? '',
     allDay: series.allDay,
+    ...websitePayload(series),
     location: {
       useChurchAddress: series.location.useChurchAddress,
       addressId: series.location.address?.id ?? null,
@@ -269,6 +278,7 @@ export function draftFromOccurrence(occurrence: Occurrence): EventDraft {
     startTime: occurrence.startTime?.slice(0, 5) ?? '',
     endTime: occurrence.endTime?.slice(0, 5) ?? '',
     allDay: occurrence.allDay,
+    ...websitePayload(occurrence),
     location: {
       useChurchAddress: occurrence.location.useChurchAddress,
       addressId: occurrence.location.address?.id ?? null,
@@ -423,6 +433,14 @@ export function planItemPayload(item: PlanItem, worshipTeamGroupId?: number | nu
     : payload
 }
 
+export function websitePayload(event: WebsiteVisibility) {
+  return {
+    websitePublic: !!event.websitePublic,
+    websiteImmediate: !!event.websitePublic && !!event.websiteImmediate,
+    websiteDetails: event.websiteDetails?.trim() || null,
+  }
+}
+
 export function draftPayload(draft: EventDraft) {
   return {
     eventTypeId: draft.eventTypeId,
@@ -433,6 +451,7 @@ export function draftPayload(draft: EventDraft) {
     startTime: draft.allDay ? null : draft.startTime || null,
     endTime: draft.allDay ? null : draft.endTime || null,
     allDay: draft.allDay,
+    ...websitePayload(draft),
     location: locationPayload(draft.location),
     recurrence: recurrencePayload(draft.recurrence),
   }

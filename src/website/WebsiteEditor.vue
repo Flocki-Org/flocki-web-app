@@ -4,7 +4,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { axios } from '@/axios'
 import { hasPermission } from '@/accessSession'
 import ChurchSite from './ChurchSite.vue'
-import { preview, type Draft, type Editor, type Listing } from './site'
+import { preview, type Draft, type Editor } from './site'
 
 const state = ref<Editor>()
 const draft = computed(() => state.value?.draft)
@@ -26,14 +26,14 @@ const selected = ref('home'),
   target = ref('home')
 const page = computed(() => draft.value?.pages.find((p) => p.slug === selected.value))
 const panel = ref<HTMLElement>()
-const eventId = ref(0),
+const serviceId = ref(0),
   sermonId = ref(0)
-const kind = ref<Listing['kind']>('services')
+const eventsPage = computed(() => draft.value?.pages.find((p) => p.slug === 'events'))
 const assets = ref<Record<number, string>>({})
 const image = (id: number) => assets.value[id]
 const canPublish = computed(() => hasPermission('website.publish'))
 const example = computed(() => {
-  const data = preview(draft.value, state.value.schedule)
+  const data = preview(draft.value, state.value.schedule, state.value.publicEvents)
   if (hasPermission('sermons.view'))
     data.sermons = data.sermons.filter((s) => state.value.sermons.some((m) => m.source === s.source))
   return data
@@ -45,7 +45,7 @@ const live = computed(() =>
       ? state.value.external
       : null,
 )
-const events = computed(() =>
+const services = computed(() =>
   state.value.events.filter((e) => !draft.value.listings.some((x) => x.source === e.source)),
 )
 const sermons = computed(() =>
@@ -168,19 +168,19 @@ function move(i: number, offset: number) {
   const list = draft.value.pages
   list.splice(i + offset, 0, ...list.splice(i, 1))
 }
-function addEvent() {
-  const e = events.value.find((x) => x.source === eventId.value)
+function addService() {
+  const e = services.value.find((x) => x.source === serviceId.value)
   if (!e) return
   draft.value.listings.push({
     source: e.source,
     title: e.title,
-    kind: kind.value,
+    kind: 'services',
     details: '',
     link: null,
     image: null,
   })
-  enable(kind.value === 'services' ? 'visit' : 'events')
-  eventId.value = 0
+  enable('visit')
+  serviceId.value = 0
 }
 function addSermon() {
   const m = sermons.value.find((x) => x.source === sermonId.value)
@@ -379,37 +379,38 @@ function selectPage(p: Draft['pages'][number]) {
           <label v-if="page.image">Image description<input v-model="page.alt" /></label>
         </template>
         <template v-if="tab === 'Calendar'">
-          <h2>Public calendar</h2>
+          <h2>Upcoming events</h2>
+          <label v-if="eventsPage"><input v-model="eventsPage.enabled" type="checkbox" /> Show Events page</label>
+          <label>Show events for the next
+            <select v-model.number="draft.eventWindowMonths">
+              <option v-for="months in 12" :key="months" :value="months">
+                {{ months }} {{ months === 1 ? 'month' : 'months' }}
+              </option>
+            </select>
+          </label>
           <p>
-            Select a whole series. Dates, times and cancellations update automatically for the next 180 days.
-            Edit the public text below. Use the Visit page text for manual times.
+            Mark events as public in the event editor. The next date of each series appears automatically.
+            Events marked “Show immediately” also appear beyond this range.
           </p>
-          <label
-            >Display on<select v-model="kind">
-              <option value="services">Visit · service times</option>
-              <option value="events">Events</option>
-            </select></label
-          >
-          <label
-            >Calendar entry<select v-model="eventId">
-              <option :value="0">Choose an event</option>
-              <option v-for="e in events" :key="e.source" :value="e.source">
+          <button v-if="eventsPage?.enabled && example.events.length" @click="navigate('events')">
+            Preview events ({{ example.events.length }})
+          </button>
+          <p v-else-if="eventsPage?.enabled">No public events to show yet.</p>
+          <h2>Visit page · service times</h2>
+          <label>Service series
+            <select v-model="serviceId">
+              <option :value="0">Choose a service</option>
+              <option v-for="e in services" :key="e.source" :value="e.source">
                 {{ e.title }} · {{ e.start }} {{ e.recurring ? '↻' : '' }}
               </option>
-            </select></label
-          >
-          <button :disabled="!eventId" @click="addEvent">Add to draft and show page</button>
+            </select>
+          </label>
+          <button :disabled="!serviceId" @click="addService">Add to Visit page</button>
           <details v-for="(e, i) in draft.listings" :key="e.source">
             <summary>{{ e.title }} · {{ e.kind }}</summary>
             <label>Public title<input v-model="e.title" /></label
             ><label>Public details<textarea v-model="e.details" /></label>
             <label>More information URL<input v-model="e.link" /></label>
-            <label v-if="e.kind === 'events'"
-              >Image<select v-model="e.image">
-                <option :value="null">None</option>
-                <option v-for="img in state.images" :key="img.id" :value="img.id">{{ img.name }}</option>
-              </select></label
-            >
             <button @click="draft.listings.splice(i, 1)">Remove listing</button>
           </details>
         </template>

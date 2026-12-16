@@ -45,7 +45,8 @@ export type Site = {
 export type Draft = Site & {
   mode: 'disabled' | 'hosted' | 'external'
   external: string | null
-  listings: Listing[]
+  eventWindowMonths: number
+  listings: (Listing & { kind: 'services' })[]
   messages: Sermon[]
 }
 export type Schedule = { source: number; day: string; time: string }
@@ -55,7 +56,9 @@ export type Data = {
   services: Omit<Listing & Schedule, 'source'>[]
   sermons: Omit<Sermon, 'source'>[]
 }
+export type EventPreview = Data['events'][number] & { minimumMonths: number }
 export type Editor = {
+  publicEvents: EventPreview[]
   draft: Draft
   revision: number
   mode: Draft['mode']
@@ -66,7 +69,7 @@ export type Editor = {
   sermons: Sermon[]
   history: { version: number; created: string }[]
 }
-export function preview(site: Draft, schedule: Schedule[]) {
+export function preview(site: Draft, schedule: Schedule[], publicEvents: EventPreview[] = []) {
   const active = (slug: string) => site.pages.some((p) => p.enabled && p.slug === slug)
   const entries = schedule.flatMap((s) => {
     const item = site.listings.find((e) => e.source === s.source)
@@ -75,7 +78,7 @@ export function preview(site: Draft, schedule: Schedule[]) {
   return {
     site,
     services: active('visit') ? entries.filter((e) => e.kind === 'services').slice(0, 12) : [],
-    events: active('events') ? entries.filter((e) => e.kind === 'events').slice(0, 30) : [],
+    events: active('events') ? publicEvents.filter((e) => e.minimumMonths <= site.eventWindowMonths) : [],
     sermons: active('sermons')
       ? [...site.messages].sort((a, b) => (b.day || '').localeCompare(a.day || ''))
       : [],

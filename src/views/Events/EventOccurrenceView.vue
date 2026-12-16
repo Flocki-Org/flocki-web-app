@@ -9,6 +9,8 @@ import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   draftFromOccurrence,
+  draftPayload,
+  websitePayload,
   draftFromSeries,
   eventsApi,
   locationPayload,
@@ -115,24 +117,14 @@ const save = async () => {
 
 async function eventsApiUpdateSeries(id: number, value: EventDraft) {
   const { axios } = await import('@/axios')
-  await axios.put(`/events/series/${id}`, {
-    eventTypeId: value.eventTypeId,
-    title: value.title.trim(),
-    description: value.description || null,
-    groupId: value.groupId || null,
-    startDate: value.startDate,
-    startTime: value.allDay ? null : value.startTime || null,
-    endTime: value.allDay ? null : value.endTime || null,
-    allDay: value.allDay,
-    location: locationPayload(value.location),
-    recurrence: recurrencePayload(value.recurrence),
-  })
+  await axios.put(`/events/series/${id}`, draftPayload(value))
 }
 
 function dateChanges(current: Occurrence, value: EventDraft) {
   return {
     title: value.title.trim(),
     description: value.description || null,
+    ...(!current.isRecurring ? websitePayload(value) : {}),
     date: value.startDate === current.date ? undefined : value.startDate,
     startTime: value.startTime || null,
     endTime: value.endTime || null,
@@ -146,6 +138,7 @@ function seriesChanges(value: EventDraft) {
     description: value.description || null,
     eventTypeId: value.eventTypeId,
     groupId: value.groupId || null,
+    ...websitePayload(value),
     allDay: value.allDay,
     startTime: value.allDay ? null : value.startTime || null,
     endTime: value.allDay ? null : value.endTime || null,
@@ -330,7 +323,7 @@ async function loadBookletRequest() {
       </div>
       <p class="mt-2 text-xs text-gray-500">All dates clears matching overrides. This date and following starts a new series.</p>
     </div>
-    <EventForm v-if="draft" v-model="draft" :mode="editing === 'series' ? 'series' : 'occurrence'" />
+    <EventForm v-if="draft" v-model="draft" :once-off="!occurrence?.isRecurring" :mode="editing === 'series' ? 'series' : 'occurrence'" />
     <template #controls>
       <div class="flex items-center">
         <div class="grow"><Button stealth @click="editing = null">Cancel</Button></div>
