@@ -144,6 +144,10 @@ it('offers rotating venues only for grouped recurring series and leaves the meet
   expect(view.get('#event-venue').attributes('required')).toBeUndefined()
   const seriesArrangement = view.findAll('select').find(select => select.text().includes('Rotating venues'))!
   await seriesArrangement.setValue('rotating')
+  await view.setProps({ canEditRotation: true, allowedVenues: [0] })
+  expect(view.get('[aria-label="Possible venues"]').text()).toBe('Church')
+  await view.findAll('button').find(button => button.text() === 'Edit rotation')!.trigger('click')
+  expect(view.emitted('editRotation')).toHaveLength(1)
   await seriesArrangement.setValue('fixed')
   expect(view.get('#event-venue').attributes('required')).toBeDefined()
   expect(draftPayload(view.props('modelValue'))).not.toHaveProperty('requireFixedVenue')
