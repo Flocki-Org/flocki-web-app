@@ -1,7 +1,7 @@
 import { createApp } from 'vue'
 import { resolveApiBaseUrl } from '@/apiOrigin'
 import ChurchSite from './ChurchSite.vue'
-import { visiblePages, type Data } from './site'
+import { readPublicData, singlePage, visiblePages } from './site'
 
 async function openWebsite() {
   document.body.style.margin = '0'
@@ -20,11 +20,15 @@ async function openWebsite() {
       }
       throw Error()
     }
-    const data: Data = await response.json()
+    const data = readPublicData(await response.json())
     const site = data.site
     const slug = location.pathname.replace(/^\/web\/?/, '').replace(/\/$/, '') || 'home'
     const page = visiblePages(data).find((p) => p.slug === slug)
-    if (!page || (site.theme === 'Grace' && slug !== 'home')) {
+    if (page && singlePage(site) && slug !== 'home') {
+      location.replace('/web#' + page.slug)
+      return
+    }
+    if (!page) {
       const home = document.createElement('a')
       home.href = '/web'
       home.textContent = 'Return to ' + site.name

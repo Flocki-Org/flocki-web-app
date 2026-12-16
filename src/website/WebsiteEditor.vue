@@ -4,7 +4,7 @@ import { onBeforeRouteLeave } from 'vue-router'
 import { axios } from '@/axios'
 import { hasPermission } from '@/accessSession'
 import ChurchSite from './ChurchSite.vue'
-import { preview, type Draft, type Editor } from './site'
+import { menuState, preview, singlePage, type Draft, type Editor } from './site'
 
 const state = ref<Editor>()
 const draft = computed(() => state.value?.draft)
@@ -18,9 +18,24 @@ const busy = ref(false),
 const tabs = ['Settings', 'Design', 'Pages', 'Calendar', 'Sermons', 'Media', 'History']
 const tab = ref(tabs[0])
 const themeOptions = [
-  { name: 'Grace', style: 'One page · panoramic', primary: '#193550', accent: '#d8eaff' },
-  { name: 'Foundation', style: 'Multi-page · editorial', primary: '#202e3b', accent: '#e8e2d5' },
-  { name: 'Gather', style: 'Multi-page · modern', primary: '#162e45', accent: '#b9def8' },
+  {
+    name: 'Grace',
+    style: 'Warm · understated',
+    primary: '#193550',
+    accent: '#d8eaff',
+  },
+  {
+    name: 'Foundation',
+    style: 'Editorial · serif',
+    primary: '#202e3b',
+    accent: '#e8e2d5',
+  },
+  {
+    name: 'Gather',
+    style: 'Modern · rounded',
+    primary: '#162e45',
+    accent: '#b9def8',
+  },
 ] as const
 const selected = ref('home'),
   target = ref('home')
@@ -57,7 +72,9 @@ async function loadImage(id: number) {
   if (!id || image(id) || pending.has(id)) return
   pending.add(id)
   try {
-    const res = await axios.get('/website/images/' + id, { responseType: 'blob' })
+    const res = await axios.get('/website/images/' + id, {
+      responseType: 'blob',
+    })
     if (!disposed) assets.value[id] = URL.createObjectURL(res.data)
   } catch {
     error.value = 'An image could not be loaded.'
@@ -94,8 +111,13 @@ async function run(action: () => Promise<void>) {
   try {
     await action()
   } catch (err) {
-    const detail = (err as { response?: { data?: { detail?: string | { loc: string[]; msg: string }[] } } })
-      .response?.data?.detail
+    const detail = (
+      err as {
+        response?: {
+          data?: { detail?: string | { loc: string[]; msg: string }[] }
+        }
+      }
+    ).response?.data?.detail
     error.value = Array.isArray(detail)
       ? detail.map((e) => e.loc.slice(1).join(' ') + ' – ' + e.msg).join('. ')
       : detail || 'Could not reach the website editor. Please retry.'
@@ -122,7 +144,9 @@ async function save() {
     m.day ||= null
   })
   payload.social = payload.social.filter(Boolean)
-  const { data } = await axios.put('/website', payload, { params: { revision: state.value.revision } })
+  const { data } = await axios.put('/website', payload, {
+    params: { revision: state.value.revision },
+  })
   state.value.revision = data.revision
   before.value = JSON.stringify(draft.value)
   notice.value = 'Draft saved. Your live site is unchanged.'
@@ -200,7 +224,10 @@ function upload(e: Event) {
     const { data } = await axios.post('/website/images', body)
     state.value.images.unshift(data)
     await loadImage(data.id)
-    if (tab.value === 'Pages') page.value.image = data.id
+    if (tab.value === 'Pages') {
+      page.value.image = data.id
+      if (page.value.slug === 'home') draft.value.heroStyle ??= 'panoramic'
+    }
     if (tab.value === 'Design') draft.value.logo = data.id
     notice.value = 'Image added to website media.'
   })
@@ -215,8 +242,20 @@ function restore(version: number) {
   })
 }
 function applyTheme(t: (typeof themeOptions)[number]) {
-  Object.assign(draft.value, { theme: t.name, primary: t.primary, accent: t.accent, font: 'Theme' })
+  draft.value.layout ??= singlePage(draft.value) ? 'single' : 'pages'
+  Object.assign(draft.value, {
+    theme: t.name,
+    primary: t.primary,
+    accent: t.accent,
+    font: 'Theme',
+  })
   navigate('home')
+}
+function changeLayout(event: Event) {
+  const value = (event.target as HTMLSelectElement).value
+  if (value !== 'single' && value !== 'pages') return
+  draft.value.layout = value
+  void navigate('home')
 }
 function selectPage(p: Draft['pages'][number]) {
   selected.value = p.slug
@@ -253,7 +292,9 @@ function selectPage(p: Draft['pages'][number]) {
       </div>
     </div>
     <p v-if="error" role="alert">{{ error }} <button v-if="!draft" @click="run(load)">Retry</button></p>
-    <p v-else-if="busy || notice" role="status">{{ busy ? 'Working…' : notice }}</p>
+    <p v-else-if="busy || notice" role="status">
+      {{ busy ? 'Working…' : notice }}
+    </p>
     <div v-if="draft" class="work" :class="{ wide: large || draft.mode !== 'hosted' }">
       <fieldset v-show="!large" :disabled="busy" class="settings">
         <div class="row tabs">
@@ -303,7 +344,8 @@ function selectPage(p: Draft['pages'][number]) {
             :aria-pressed="draft.theme === t.name"
             @click="applyTheme(t)"
           >
-            <i :style="{ background: t.primary, borderColor: t.accent }" /><b>{{ t.name }}</b> {{ t.style }}
+            <i :style="{ background: t.primary, borderColor: t.accent }" /><b>{{ t.name }}</b>
+            {{ t.style }}
           </button>
           <div class="row">
             <label>Primary<input v-model="draft.primary" type="color" /></label
@@ -331,7 +373,9 @@ function selectPage(p: Draft['pages'][number]) {
           <label
             >Logo and favicon<select v-model="draft.logo">
               <option :value="null">No logo</option>
-              <option v-for="img in state.images" :key="img.id" :value="img.id">{{ img.name }}</option>
+              <option v-for="img in state.images" :key="img.id" :value="img.id">
+                {{ img.name }}
+              </option>
             </select></label
           >
           <label v-if="draft.logo"
@@ -340,7 +384,17 @@ function selectPage(p: Draft['pages'][number]) {
         </template>
         <template v-if="tab === 'Pages'">
           <h2>Pages and navigation</h2>
-          <p>Tick a page to show it. Select its name to edit.</p>
+          <p>Choose what visitors can see and what appears in the top menu. Use the arrows to reorder.</p>
+          <label
+            >Site structure
+            <select
+              :value="singlePage(draft) ? 'single' : 'pages'"
+              @change="changeLayout"
+            >
+              <option value="single">One page (menu jumps to sections)</option>
+              <option value="pages">Multiple pages (menu opens separate pages)</option>
+            </select>
+          </label>
           <div v-for="(p, i) in draft.pages" :key="p.slug" class="row order">
             <input
               v-model="p.enabled"
@@ -350,7 +404,8 @@ function selectPage(p: Draft['pages'][number]) {
               @change="navigate(p.enabled ? p.slug : 'home')"
             />
             <button :aria-pressed="selected === p.slug" @click="selectPage(p)">
-              {{ p.label || p.slug }}
+              <span>{{ p.label || p.slug }}</span>
+              <small>{{ menuState(p, example) }}</small>
             </button>
             <button v-if="i" :disabled="i === 1" :aria-label="'Move ' + p.label + ' up'" @click="move(i, -1)">
               ↑
@@ -364,24 +419,61 @@ function selectPage(p: Draft['pages'][number]) {
               ↓
             </button>
           </div>
-          <h2>{{ page.slug }} {{ page.enabled ? '' : '(hidden)' }}</h2>
+          <h2>{{ page.label || page.slug }}</h2>
+          <label>
+            <input
+              type="checkbox"
+              :checked="page.showInMenu !== false"
+              :disabled="!page.enabled"
+              @change="page.showInMenu = ($event.target as HTMLInputElement).checked"
+            />
+            Show in top menu
+          </label>
+          <p v-if="page.enabled && page.showInMenu === false">
+            Visitors can still reach this
+            {{ singlePage(draft) ? 'section' : 'page' }} through other links.
+          </p>
+          <p v-if="menuState(page, example) === 'Needs content'">
+            Add content or an approved feed before this page can appear.
+          </p>
           <label>Menu label<input v-model="page.label" /></label
           ><label>Heading<input v-model="page.heading" /></label>
           <label>Text<textarea v-model="page.body" rows="6" maxlength="10000" /></label>
           <label>Button text<input v-model="page.button" /></label
           ><label>Button URL<input v-model="page.link" placeholder="https://…" /></label>
           <label
-            >Page image<select v-model="page.image">
+            >{{ page.slug === 'home' ? 'Header image' : 'Page image'
+            }}<select v-model="page.image">
               <option :value="null">No image</option>
-              <option v-for="img in state.images" :key="img.id" :value="img.id">{{ img.name }}</option>
+              <option v-for="img in state.images" :key="img.id" :value="img.id">
+                {{ img.name }}
+              </option>
             </select></label
           >
+          <template v-if="page.slug === 'home'">
+            <label
+              >Header layout
+              <select
+                :value="draft.heroStyle || 'theme'"
+                @change="draft.heroStyle = ($event.target as HTMLSelectElement).value as Draft['heroStyle']"
+              >
+                <option value="theme">Theme default</option>
+                <option value="panoramic">Full-width panoramic</option>
+              </select>
+            </label>
+            <p v-if="draft.heroStyle === 'panoramic'">
+              Use a wide photo with space around the subject. Check the mobile crop in Preview.
+            </p>
+          </template>
           <label v-if="page.image">Image description<input v-model="page.alt" /></label>
         </template>
         <template v-if="tab === 'Calendar'">
           <h2>Upcoming events</h2>
-          <label v-if="eventsPage"><input v-model="eventsPage.enabled" type="checkbox" /> Show Events page</label>
-          <label>Show events for the next
+          <label v-if="eventsPage"
+            ><input v-model="eventsPage.enabled" type="checkbox" /> Show Events page</label
+          >
+          <label
+            >Show events for the next
             <select v-model.number="draft.eventWindowMonths">
               <option v-for="months in 12" :key="months" :value="months">
                 {{ months }} {{ months === 1 ? 'month' : 'months' }}
@@ -397,7 +489,8 @@ function selectPage(p: Draft['pages'][number]) {
           </button>
           <p v-else-if="eventsPage?.enabled">No public events to show yet.</p>
           <h2>Visit page · service times</h2>
-          <label>Service series
+          <label
+            >Service series
             <select v-model="serviceId">
               <option :value="0">Choose a service</option>
               <option v-for="e in services" :key="e.source" :value="e.source">
@@ -466,7 +559,9 @@ function selectPage(p: Draft['pages'][number]) {
           <b>Preview</b
           ><button :aria-pressed="mobile" @click="mobile = !mobile">
             {{ mobile ? 'Desktop' : 'Mobile' }}</button
-          ><button @click="large = !large">{{ large ? 'Edit' : 'Expand' }}</button>
+          ><button @click="large = !large">
+            {{ large ? 'Edit' : 'Expand' }}
+          </button>
         </div>
         <div ref="panel" class="screen" :class="{ mobile }">
           <ChurchSite :data="example" :image="image" :slug="target" previewing @navigate="navigate" />
@@ -601,6 +696,12 @@ label {
   flex: 1;
   text-align: left;
   overflow-wrap: anywhere;
+}
+.order button:first-of-type small {
+  display: block;
+  color: inherit;
+  opacity: 0.83;
+  margin-top: 2px;
 }
 .order input {
   width: 18px;

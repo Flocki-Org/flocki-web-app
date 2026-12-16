@@ -4,12 +4,18 @@ import '@fontsource-variable/manrope'
 import '@fontsource-variable/newsreader'
 import '@fontsource-variable/plus-jakarta-sans'
 import { computed, ref } from 'vue'
-import { href, ink, visiblePages, youtube, type Data } from './site'
-const props = defineProps<{ data: Data; slug: string; image: (id: number) => string; previewing?: boolean }>()
+import { href, ink, singlePage, visiblePages, youtube, type Data } from './site'
+const props = defineProps<{
+  data: Data
+  slug: string
+  image: (id: number) => string
+  previewing?: boolean
+}>()
 const emit = defineEmits<{ navigate: [slug: string] }>()
 const site = computed(() => props.data.site)
-const single = computed(() => site.value.theme === 'Grace')
+const single = computed(() => singlePage(site.value))
 const pages = computed(() => visiblePages(props.data))
+const menuPages = computed(() => pages.value.filter((p) => p.showInMenu !== false))
 const sections = computed(() => {
   if (single.value) return pages.value
   return [pages.value.find((p) => p.slug === props.slug) || pages.value[0]]
@@ -44,7 +50,10 @@ const playing = ref('')
 const visit = computed(() => pages.value.find((p) => p.slug === 'visit'))
 const nextService = computed(() => props.data.services[0])
 const dayLabel = (day: string) =>
-  new Date(day + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+  new Date(day + 'T12:00:00').toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+  })
 const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
 </script>
 <template>
@@ -79,15 +88,21 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
         />
         <span v-if="!site.lockup || !site.logo || !image(site.logo)" class="wordmark">{{ site.name }}</span>
       </a>
-      <button class="toggle" type="button" :aria-expanded="menu" @click="menu = !menu">
+      <button
+        v-if="menuPages.length"
+        class="toggle"
+        type="button"
+        :aria-expanded="menu"
+        @click="menu = !menu"
+      >
         {{ menu ? 'Close' : 'Menu' }}
       </button>
       <nav :class="{ open: menu }" aria-label="Church pages">
         <a
-          v-for="p in pages"
+          v-for="p in menuPages"
           :key="p.slug"
           :href="url(p.slug)"
-          :aria-current="p.slug === slug ? 'page' : undefined"
+          :aria-current="p.slug === slug ? (single ? 'location' : 'page') : undefined"
           @click="go($event, p.slug)"
           >{{ p.label }}</a
         >
@@ -95,7 +110,13 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
     </header>
     <main>
       <section v-for="p in sections" :id="p.slug" :key="p.slug" :class="{ hero: p.slug === 'home' }">
-        <div class="intro" :class="{ photo: p.image }">
+        <div
+          class="intro"
+          :class="{
+            photo: p.image && image(p.image),
+            panorama: p.slug === 'home' && site.heroStyle === 'panoramic' && p.image && image(p.image),
+          }"
+        >
           <img
             v-if="p.image && image(p.image)"
             :src="image(p.image)"
@@ -787,6 +808,40 @@ footer strong {
   }
   .Foundation .event-date b {
     font-size: 1.65em;
+  }
+}
+/* The panoramic treatment is independent of the theme and page layout. */
+.church .hero .intro.panorama {
+  margin: 0;
+  border-radius: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  min-height: clamp(340px, 39cqw, 620px);
+  padding: clamp(48px, 7cqw, 100px) var(--page);
+  background: #162b3d;
+  color: #fff;
+  text-align: start;
+}
+.church .hero .intro.panorama img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  border-radius: 0;
+  z-index: -2;
+}
+.church .hero .intro.panorama::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, #081624ed, #081624c4 47%, #08162426 95%);
+  z-index: -1;
+}
+@container (max-width: 660px) {
+  .church .hero .intro.panorama::before {
+    background: linear-gradient(0deg, #081624f5, #081624a8 72%, #08162435);
   }
 }
 </style>
