@@ -69,7 +69,7 @@ const routePermissions: Record<string, string[]> = {
   songs: ['songs.view'], song: ['songs.view'], 'ccli-report': ['song_usage.export'],
   'song-booklet-builder': ['song_sheets.view'], 'worship-group': ['groups.view'],
   'users-and-access': ['users.view', 'users.invite', 'roles.view', 'roles.assign', 'audit.view'],
-  giving: [], website: [],
+  giving: [], website: ['website.edit'],
 }
 
 export function canOpenRoute(name: unknown): boolean {
