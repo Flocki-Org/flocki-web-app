@@ -28,3 +28,15 @@ On the web origin, check that `GET /browser-auth/status` returns
 `{"browser_session":"cookie"}`. Then verify sign-in persists across a reopen
 and sign-out clears the cookie. Without the rewrite, the tab-based sign-in
 still works but the trusted-device option is hidden.
+
+## Church website
+
+Deploy the matching API with revision 023 first. The authenticated editor is at `/website`. Grant website editing and publishing permissions under Users & Access. Give global event and sermon view permissions to editors selecting those records.
+
+The public entry point at `/web` and its subpages requires the same SPA fallback as other routes. It skips session restoration, admin routing and notification polling. Visitors fetch only `/website-api/website` and its published images. The default API origin comes from the existing runtime/build settings. Set `VITE_WEBSITE_API_BASE_URL` to a separate visitor service origin at build time to isolate traffic. Omit the /website-api suffix. Configure CORS for the actual web origin.
+
+When proxying on the web host, route `/website-api/*` to the API before the static SPA fallback, preserving the path. Keep `/web/*` on the web app. Do not cache private drafts or published data beyond the server's cache directives. No tenant headers are sent by browser code.
+
+After deployment, test publishing on a test church, open /web in a signed-out window, follow a multi-page link and refresh it, then unpublish and verify that the data and image URLs return 404. In external mode the selected URL is for outgoing links. The hosted site stays offline.
+
+Page titles and descriptions are set in the browser. A crawler that does not execute JavaScript will see the static shell. Server-rendered link previews require additional hosting integration.

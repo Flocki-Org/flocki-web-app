@@ -1,0 +1,631 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
+import { onBeforeRouteLeave } from 'vue-router'
+import { axios } from '@/axios'
+import { hasPermission } from '@/accessSession'
+import ChurchSite from './ChurchSite.vue'
+import { preview, type Draft, type Editor, type Listing } from './site'
+
+const state = ref<Editor>()
+const draft = computed(() => state.value?.draft)
+const before = ref('')
+const dirty = computed(() => !!draft.value && before.value !== JSON.stringify(draft.value))
+const busy = ref(false),
+  error = ref(''),
+  notice = ref(''),
+  mobile = ref(false),
+  large = ref(false)
+const tabs = ['Settings', 'Design', 'Pages', 'Calendar', 'Sermons', 'Media', 'History']
+const tab = ref(tabs[0])
+const themeOptions = [
+  { name: 'Grace', style: 'One page · flowing sections', primary: '#174d42', accent: '#f1ca88' },
+  { name: 'Foundation', style: 'Multi-page · traditional', primary: '#283750', accent: '#e2c18b' },
+  { name: 'Gather', style: 'Multi-page · bold', primary: '#432c56', accent: '#f7b898' },
+] as const
+const selected = ref('home'),
+  target = ref('home')
+const page = computed(() => draft.value?.pages.find((p) => p.slug === selected.value))
+const panel = ref<HTMLElement>()
+const eventId = ref(0),
+  sermonId = ref(0)
+const kind = ref<Listing['kind']>('services')
+const assets = ref<Record<number, string>>({})
+const image = (id: number) => assets.value[id]
+const canPublish = computed(() => hasPermission('website.publish'))
+const example = computed(() => {
+  const data = preview(draft.value, state.value.schedule)
+  if (hasPermission('sermons.view'))
+    data.sermons = data.sermons.filter((s) => state.value.sermons.some((m) => m.source === s.source))
+  return data
+})
+const live = computed(() =>
+  state.value.mode === 'hosted'
+    ? location.origin + '/web'
+    : state.value.mode === 'external'
+      ? state.value.external
+      : null,
+)
+const events = computed(() =>
+  state.value.events.filter((e) => !draft.value.listings.some((x) => x.source === e.source)),
+)
+const sermons = computed(() =>
+  state.value.sermons.filter((e) => !draft.value.messages.some((x) => x.source === e.source)),
+)
+const pending = new Set<number>()
+let disposed = false
+async function loadImage(id: number) {
+  if (!id || image(id) || pending.has(id)) return
+  pending.add(id)
+  try {
+    const res = await axios.get('/website/images/' + id, { responseType: 'blob' })
+    if (!disposed) assets.value[id] = URL.createObjectURL(res.data)
+  } catch {
+    error.value = 'An image could not be loaded.'
+  } finally {
+    pending.delete(id)
+  }
+}
+watch(
+  () =>
+    draft.value
+      ? [
+          draft.value.logo,
+          ...draft.value.pages.map((p) => p.image),
+          ...draft.value.listings.map((e) => e.image),
+        ]
+      : [],
+  (ids) => ids.forEach((id) => void loadImage(id)),
+)
+function prevent(e: BeforeUnloadEvent) {
+  if (dirty.value) e.preventDefault()
+}
+onUnmounted(() => {
+  disposed = true
+  window.removeEventListener('beforeunload', prevent)
+  Object.values(assets.value).forEach((url) => URL.revokeObjectURL(url))
+})
+onBeforeRouteLeave(() => !dirty.value || confirm('Discard your unsaved website edits?'))
+
+async function run(action: () => Promise<void>) {
+  if (busy.value) return
+  busy.value = true
+  error.value = ''
+  notice.value = ''
+  try {
+    await action()
+  } catch (err) {
+    const detail = (err as { response?: { data?: { detail?: string | { loc: string[]; msg: string }[] } } })
+      .response?.data?.detail
+    error.value = Array.isArray(detail)
+      ? detail.map((e) => e.loc.slice(1).join(' ') + ' – ' + e.msg).join('. ')
+      : detail || 'Could not reach the website editor. Please retry.'
+  } finally {
+    busy.value = false
+  }
+}
+async function load() {
+  const { data } = await axios.get<Editor>('/website')
+  state.value = data
+  before.value = JSON.stringify(data.draft)
+}
+onMounted(() => {
+  window.addEventListener('beforeunload', prevent)
+  void run(load)
+})
+async function save() {
+  const payload = JSON.parse(JSON.stringify(draft.value)) as Draft
+  payload.external ||= null
+  payload.pages.forEach((p) => (p.link ||= null))
+  payload.listings.forEach((e) => (e.link ||= null))
+  payload.messages.forEach((m) => {
+    m.video ||= null
+    m.day ||= null
+  })
+  payload.social = payload.social.filter(Boolean)
+  const { data } = await axios.put('/website', payload, { params: { revision: state.value.revision } })
+  state.value.revision = data.revision
+  before.value = JSON.stringify(draft.value)
+  notice.value = 'Draft saved. Your live site is unchanged.'
+}
+function publish(disable = false) {
+  if (
+    !confirm(
+      disable
+        ? 'Remove the live website link and take the hosted site offline? Your draft will be kept.'
+        : draft.value.mode === 'external'
+          ? 'Use this external link and take any hosted site offline?'
+          : 'Publish the visible pages, selected listings and images for everyone?',
+    )
+  )
+    return
+  void run(async () => {
+    if (!disable || draft.value.mode === 'disabled') await save()
+    const { data } = await axios.post('/website/' + (disable ? 'unpublish' : 'publish'), null, {
+      params: { revision: state.value.revision },
+    })
+    state.value.revision = data.revision
+    state.value.mode = disable ? 'disabled' : draft.value.mode
+    state.value.external = draft.value.external
+    if (!dirty.value) await load()
+    notice.value = disable ? 'Website offline.' : 'Website published.'
+  })
+}
+async function navigate(slug: string) {
+  target.value = slug
+  await nextTick()
+  const el = panel.value?.querySelector<HTMLElement>('section[id="' + slug + '"]')
+  if (panel.value)
+    panel.value.scrollTop = el
+      ? el.getBoundingClientRect().top - panel.value.getBoundingClientRect().top + panel.value.scrollTop
+      : 0
+  if (slug === 'home' && panel.value) panel.value.scrollTop = 0
+}
+function enable(slug: string) {
+  draft.value.pages.find((p) => p.slug === slug)!.enabled = true
+  void navigate(slug)
+}
+function move(i: number, offset: number) {
+  const list = draft.value.pages
+  list.splice(i + offset, 0, ...list.splice(i, 1))
+}
+function addEvent() {
+  const e = events.value.find((x) => x.source === eventId.value)
+  if (!e) return
+  draft.value.listings.push({
+    source: e.source,
+    title: e.title,
+    kind: kind.value,
+    details: '',
+    link: null,
+    image: null,
+  })
+  enable(kind.value === 'services' ? 'visit' : 'events')
+  eventId.value = 0
+}
+function addSermon() {
+  const m = sermons.value.find((x) => x.source === sermonId.value)
+  if (!m) return
+  draft.value.messages.unshift({ ...m })
+  sermonId.value = 0
+  enable('sermons')
+}
+function upload(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  const body = new FormData()
+  body.append('file', file)
+  input.value = ''
+  void run(async () => {
+    const { data } = await axios.post('/website/images', body)
+    state.value.images.unshift(data)
+    await loadImage(data.id)
+    if (tab.value === 'Pages') page.value.image = data.id
+    if (tab.value === 'Design') draft.value.logo = data.id
+    notice.value = 'Image added to website media.'
+  })
+}
+function restore(version: number) {
+  if (dirty.value && !confirm('Replace unsaved edits with this version?')) return
+  void run(async () => {
+    state.value.draft = (await axios.get('/website/history/' + version)).data
+    selected.value = target.value = 'home'
+    tab.value = 'Settings'
+    notice.value = 'Loaded a previous version into the editor. Save or publish when ready.'
+  })
+}
+function applyTheme(t: (typeof themeOptions)[number]) {
+  Object.assign(draft.value, { theme: t.name, primary: t.primary, accent: t.accent, font: 'Theme' })
+  navigate('home')
+}
+function selectPage(p: Draft['pages'][number]) {
+  selected.value = p.slug
+  navigate(p.enabled ? p.slug : 'home')
+}
+</script>
+<template>
+  <main class="app-page px-main-lr builder">
+    <div class="row top">
+      <div>
+        <h1>Website</h1>
+        <a v-if="state && live" :href="live" target="_blank" rel="noopener">{{ live }} ↗</a
+        ><span v-else-if="state">Offline</span>
+      </div>
+      <div v-if="draft" class="row">
+        <small v-if="dirty">Unsaved edits</small>
+        <button :disabled="busy" @click="run(save)">Save draft</button>
+        <button
+          v-if="canPublish && live && draft.mode !== 'disabled'"
+          :disabled="busy"
+          @click="publish(true)"
+        >
+          Unpublish
+        </button>
+        <button v-if="canPublish" class="solid" :disabled="busy" @click="publish(draft.mode === 'disabled')">
+          {{
+            draft.mode === 'disabled'
+              ? 'Disable website'
+              : draft.mode === 'external'
+                ? 'Use external link'
+                : 'Publish'
+          }}
+        </button>
+      </div>
+    </div>
+    <p v-if="error" role="alert">{{ error }} <button v-if="!draft" @click="run(load)">Retry</button></p>
+    <p v-else-if="busy || notice" role="status">{{ busy ? 'Working…' : notice }}</p>
+    <div v-if="draft" class="work" :class="{ wide: large || draft.mode !== 'hosted' }">
+      <fieldset v-show="!large" :disabled="busy" class="settings">
+        <div class="row tabs">
+          <button
+            v-for="item in tabs.filter((t) => draft.mode === 'hosted' || ['Settings', 'History'].includes(t))"
+            :key="item"
+            :aria-pressed="item === tab"
+            @click="tab = item"
+          >
+            {{ item }}
+          </button>
+        </div>
+        <template v-if="tab === 'Settings'">
+          <h2>Church website</h2>
+          <label
+            >Website type<select v-model="draft.mode">
+              <option value="disabled">No website</option>
+              <option value="external">Use an existing website</option>
+              <option value="hosted">Build with Flocki</option>
+            </select></label
+          >
+          <label v-if="draft.mode === 'external'"
+            >Website URL<input v-model="draft.external" type="url" placeholder="https://example.org"
+          /></label>
+          <p v-if="draft.mode !== 'hosted'">
+            Your Flocki pages and images will be kept. Saving a draft does not change the live website.
+          </p>
+          <template v-else>
+            <label>Church name<input v-model="draft.name" maxlength="180" /></label>
+            <label>Search description<textarea v-model="draft.description" maxlength="180" /></label>
+            <label>Public address · Visit and Contact<input v-model="draft.address" /></label>
+            <label>Public phone<input v-model="draft.phone" /></label>
+            <label>Public email<input v-model="draft.email" type="email" /></label>
+            <label v-for="(_, i) in draft.social" :key="i"
+              >Social link {{ i + 1 }}<input v-model="draft.social[i]" placeholder="https://…"
+            /></label>
+            <button v-if="draft.social.length < 6" @click="draft.social.push('')">Add social link</button>
+            <p>Only share contact details intended for everyone. Empty pages are hidden automatically.</p>
+          </template></template
+        >
+        <template v-if="tab === 'Design'">
+          <h2>Choose a theme</h2>
+          <button
+            v-for="t in themeOptions"
+            :key="t.name"
+            class="theme"
+            :aria-pressed="draft.theme === t.name"
+            @click="applyTheme(t)"
+          >
+            <i :style="{ background: t.primary, borderColor: t.accent }" /><b>{{ t.name }}</b> {{ t.style }}
+          </button>
+          <div class="row">
+            <label>Primary<input v-model="draft.primary" type="color" /></label
+            ><label>Accent<input v-model="draft.accent" type="color" /></label>
+          </div>
+          <label
+            >Heading font<select v-model="draft.font">
+              <option v-for="f in ['Theme', 'Georgia', 'Arial', 'Verdana']" :key="f">{{ f }}</option>
+            </select></label
+          >
+          <label
+            >Logo and favicon<select v-model="draft.logo">
+              <option :value="null">No logo</option>
+              <option v-for="img in state.images" :key="img.id" :value="img.id">{{ img.name }}</option>
+            </select></label
+          >
+        </template>
+        <template v-if="tab === 'Pages'">
+          <h2>Pages and navigation</h2>
+          <p>Tick a page to show it. Select its name to edit.</p>
+          <div v-for="(p, i) in draft.pages" :key="p.slug" class="row order">
+            <input
+              v-model="p.enabled"
+              :aria-label="'Show ' + p.label"
+              type="checkbox"
+              :disabled="!i"
+              @change="navigate(p.enabled ? p.slug : 'home')"
+            />
+            <button :aria-pressed="selected === p.slug" @click="selectPage(p)">
+              {{ p.label || p.slug }}
+            </button>
+            <button v-if="i" :disabled="i === 1" :aria-label="'Move ' + p.label + ' up'" @click="move(i, -1)">
+              ↑
+            </button>
+            <button
+              v-if="i"
+              :disabled="i === draft.pages.length - 1"
+              :aria-label="'Move ' + p.label + ' down'"
+              @click="move(i, 1)"
+            >
+              ↓
+            </button>
+          </div>
+          <h2>{{ page.slug }} {{ page.enabled ? '' : '(hidden)' }}</h2>
+          <label>Menu label<input v-model="page.label" /></label
+          ><label>Heading<input v-model="page.heading" /></label>
+          <label>Text<textarea v-model="page.body" rows="6" maxlength="10000" /></label>
+          <label>Button text<input v-model="page.button" /></label
+          ><label>Button URL<input v-model="page.link" placeholder="https://…" /></label>
+          <label
+            >Page image<select v-model="page.image">
+              <option :value="null">No image</option>
+              <option v-for="img in state.images" :key="img.id" :value="img.id">{{ img.name }}</option>
+            </select></label
+          >
+          <label v-if="page.image">Image description<input v-model="page.alt" /></label>
+        </template>
+        <template v-if="tab === 'Calendar'">
+          <h2>Public calendar</h2>
+          <p>
+            Select a whole series. Dates, times and cancellations update automatically for the next 180 days.
+            Edit the public text below. Use the Visit page text for manual times.
+          </p>
+          <label
+            >Display on<select v-model="kind">
+              <option value="services">Visit · service times</option>
+              <option value="events">Events</option>
+            </select></label
+          >
+          <label
+            >Calendar entry<select v-model="eventId">
+              <option :value="0">Choose an event</option>
+              <option v-for="e in events" :key="e.source" :value="e.source">
+                {{ e.title }} · {{ e.start }} {{ e.recurring ? '↻' : '' }}
+              </option>
+            </select></label
+          >
+          <button :disabled="!eventId" @click="addEvent">Add to draft and show page</button>
+          <details v-for="(e, i) in draft.listings" :key="e.source">
+            <summary>{{ e.title }} · {{ e.kind }}</summary>
+            <label>Public title<input v-model="e.title" /></label
+            ><label>Public details<textarea v-model="e.details" /></label>
+            <label>More information URL<input v-model="e.link" /></label>
+            <label v-if="e.kind === 'events'"
+              >Image<select v-model="e.image">
+                <option :value="null">None</option>
+                <option v-for="img in state.images" :key="img.id" :value="img.id">{{ img.name }}</option>
+              </select></label
+            >
+            <button @click="draft.listings.splice(i, 1)">Remove listing</button>
+          </details>
+        </template>
+        <template v-if="tab === 'Sermons'">
+          <h2>Sermon archive</h2>
+          <p>
+            Choose a sermon marked ready to share. Review the public copy before publishing. Moving it back to
+            draft in the library hides it automatically.
+          </p>
+          <label
+            >Ready to share<select v-model="sermonId">
+              <option :value="0">Choose a sermon</option>
+              <option v-for="s in sermons" :key="s.source" :value="s.source">
+                {{ s.title }} · {{ s.day || s.speaker }}
+              </option>
+            </select></label
+          >
+          <button :disabled="!sermonId" @click="addSermon">Add to draft and show page</button>
+          <details v-for="(m, i) in draft.messages" :key="m.source">
+            <summary>{{ m.title }}</summary>
+            <label>Title<input v-model="m.title" /></label
+            ><label>Preacher<input v-model="m.speaker" /></label>
+            <label>Passage<input v-model="m.passage" /></label
+            ><label>Series<input v-model="m.series" /></label>
+            <label>Date<input v-model="m.day" type="date" /></label
+            ><label>Summary<textarea v-model="m.summary" /></label>
+            <label>Video URL<input v-model="m.video" /></label
+            ><button @click="draft.messages.splice(i, 1)">Remove sermon</button>
+          </details>
+        </template>
+        <template v-if="['Media', 'Design', 'Pages'].includes(tab)">
+          <label
+            >Upload {{ tab === 'Design' ? 'logo' : tab === 'Pages' ? 'page image' : 'image'
+            }}<input type="file" accept="image/jpeg,image/png,image/webp" @change="upload"
+          /></label>
+          <p>JPEG, PNG or WebP · up to 6 MB. Only use images cleared for publication.</p>
+          <div v-if="tab === 'Media'" class="row">
+            <button v-for="img in state.images" :key="img.id" class="thumb" @click="loadImage(img.id)">
+              <img v-if="image(img.id)" :src="image(img.id)" alt="" />{{ img.name }}
+            </button>
+          </div>
+        </template>
+        <template v-if="tab === 'History'"
+          ><h2>Published versions</h2>
+          <p v-if="!state.history.length">No publications yet.</p>
+          <button v-for="v in state.history" :key="v.version" class="theme" @click="restore(v.version)">
+            Restore {{ new Date(v.created + 'Z').toLocaleString() }}
+          </button></template
+        >
+      </fieldset>
+      <div v-if="draft.mode === 'hosted'" class="stage">
+        <div class="row tools">
+          <b>Preview</b
+          ><button :aria-pressed="mobile" @click="mobile = !mobile">
+            {{ mobile ? 'Desktop' : 'Mobile' }}</button
+          ><button @click="large = !large">{{ large ? 'Edit' : 'Expand' }}</button>
+        </div>
+        <div ref="panel" class="screen" :class="{ mobile }">
+          <ChurchSite :data="example" :image="image" :slug="target" previewing @navigate="navigate" />
+        </div>
+      </div>
+    </div>
+  </main>
+</template>
+<style scoped>
+.builder {
+  color: #23344b;
+  font-size: 14px;
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.top {
+  justify-content: space-between;
+  margin-bottom: 16px;
+}
+h1 {
+  font-size: 26px;
+  font-weight: 700;
+}
+h2 {
+  font-weight: 650;
+  font-size: 18px;
+  margin: 16px 0 10px;
+}
+.top a {
+  color: #056394;
+  text-decoration: underline;
+}
+.work {
+  display: grid;
+  grid-template-columns: minmax(310px, 360px) minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.work.wide {
+  grid-template-columns: 1fr;
+}
+.settings,
+.stage {
+  background: white;
+  border: 1px solid #dbe1ea;
+  border-radius: 14px;
+  padding: 18px;
+  min-width: 0;
+}
+.settings {
+  max-width: 720px;
+  width: 100%;
+}
+.stage {
+  position: sticky;
+  top: 78px;
+  background: #e7edf3;
+  padding: 12px;
+}
+.tools {
+  margin-bottom: 12px;
+  justify-content: flex-end;
+}
+.tools b {
+  margin-right: auto;
+}
+.screen {
+  height: calc(100dvh - 240px);
+  min-height: 390px;
+  overflow: auto;
+  background: white;
+  margin: auto;
+  border-radius: 6px;
+}
+.mobile {
+  max-width: 390px;
+}
+.builder :is(.settings, .tools, .top, [role='alert']) button {
+  border: 1px solid #ced9e6;
+  font-weight: 550;
+  color: #334662;
+  background: white;
+  border-radius: 8px;
+  padding: 7px 11px;
+  cursor: pointer;
+}
+.builder :is(.settings, .tools, .top) button:is(:hover, [aria-pressed='true'], .solid) {
+  background: #145e83;
+  color: white;
+}
+.builder button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+label {
+  display: block;
+  font-weight: 600;
+  margin: 12px 0;
+}
+.settings :is(input:not([type='checkbox']), select, textarea) {
+  display: block;
+  border: 1px solid #cdd7e1;
+  padding: 9px;
+  border-radius: 7px;
+  width: 100%;
+  margin-top: 4px;
+  font: inherit;
+  font-weight: 400;
+}
+.settings input[type='color'] {
+  height: 48px;
+  min-width: 105px;
+}
+.settings p,
+[role] {
+  margin: 10px 0;
+  color: #53647a;
+}
+[role='alert'] {
+  color: #a52a22;
+}
+.tabs,
+.order {
+  gap: 4px;
+  margin-bottom: 4px;
+}
+.order button:first-of-type {
+  flex: 1;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.order input {
+  width: 18px;
+  height: 18px;
+  margin-right: 6px;
+}
+.theme {
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+}
+.theme i {
+  display: inline-block;
+  vertical-align: middle;
+  width: 24px;
+  height: 24px;
+  border-bottom: 6px solid;
+  margin-right: 6px;
+  border-radius: 4px;
+}
+.thumb {
+  width: 46%;
+  overflow-wrap: anywhere;
+}
+details {
+  margin: 14px 0;
+  border-top: 1px solid #ddd;
+  padding-top: 10px;
+}
+summary {
+  cursor: pointer;
+  font-weight: bold;
+}
+@media (max-width: 950px) {
+  .work {
+    grid-template-columns: 1fr;
+  }
+  .stage {
+    position: static;
+  }
+  .settings {
+    max-width: none;
+  }
+}
+</style>

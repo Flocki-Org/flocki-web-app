@@ -1,3 +1,4 @@
+import { resolveApiBaseUrl } from './apiOrigin'
 import axios from 'axios'
 import { profileAvatarScope } from '@/profileAvatarCache'
 import { camelCase, isArray, isObject, isPlainObject, snakeCase } from 'lodash-es'
@@ -20,25 +21,6 @@ const transformData = (data: unknown, func: (key: string) => string): unknown =>
   }
 
   return data
-}
-
-function resolveApiBaseUrl() {
-  const runtime = window._env_
-
-  if (runtime?.APP_API_URL && runtime.APP_API_PROTOCOL) {
-    const port = runtime.APP_API_PORT?.trim()
-    return `${runtime.APP_API_PROTOCOL}://${runtime.APP_API_URL}${port ? `:${port}` : ''}`
-  }
-
-  if (import.meta.env.VITE_API_BASE_URL) {
-    return import.meta.env.VITE_API_BASE_URL
-  }
-
-  if (import.meta.env.DEV) {
-    return 'http://localhost:8001'
-  }
-
-  return 'https://flocki-api.onrender.com'
 }
 
 axios.defaults.baseURL = resolveApiBaseUrl()

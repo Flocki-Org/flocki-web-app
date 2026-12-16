@@ -1,0 +1,121 @@
+export type Page = {
+  slug: string
+  label: string
+  enabled: boolean
+  heading: string
+  body: string
+  image: number | null
+  alt: string
+  button: string
+  link: string | null
+}
+export type Listing = {
+  source: number
+  kind: 'events' | 'services'
+  title: string
+  details: string
+  link: string | null
+  image: number | null
+}
+export type Sermon = {
+  source: number
+  title: string
+  speaker: string
+  passage: string
+  series: string
+  day: string | null
+  summary: string
+  video: string | null
+}
+export type Site = {
+  name: string
+  description: string
+  theme: 'Grace' | 'Foundation' | 'Gather'
+  primary: string
+  accent: string
+  font: string
+  address: string
+  email: string
+  phone: string
+  logo: number | null
+  social: string[]
+  pages: Page[]
+}
+export type Draft = Site & {
+  mode: 'disabled' | 'hosted' | 'external'
+  external: string | null
+  listings: Listing[]
+  messages: Sermon[]
+}
+export type Schedule = { source: number; day: string; time: string }
+export type Data = {
+  site: Site
+  events: Omit<Listing & Schedule, 'source'>[]
+  services: Omit<Listing & Schedule, 'source'>[]
+  sermons: Omit<Sermon, 'source'>[]
+}
+export type Editor = {
+  draft: Draft
+  revision: number
+  mode: Draft['mode']
+  external: string | null
+  images: { id: number; name: string }[]
+  schedule: Schedule[]
+  events: { source: number; title: string; recurring: boolean; start: string }[]
+  sermons: Sermon[]
+  history: { version: number; created: string }[]
+}
+export function preview(site: Draft, schedule: Schedule[]) {
+  const active = (slug: string) => site.pages.some((p) => p.enabled && p.slug === slug)
+  const entries = schedule.flatMap((s) => {
+    const item = site.listings.find((e) => e.source === s.source)
+    return item ? [{ ...item, ...s }] : []
+  })
+  return {
+    site,
+    services: active('visit') ? entries.filter((e) => e.kind === 'services').slice(0, 12) : [],
+    events: active('events') ? entries.filter((e) => e.kind === 'events').slice(0, 30) : [],
+    sermons: active('sermons')
+      ? [...site.messages].sort((a, b) => (b.day || '').localeCompare(a.day || ''))
+      : [],
+  }
+}
+export function href(value?: string | null) {
+  try {
+    const url = new URL(value || '')
+    if (/^https?:$/.test(url.protocol)) return url.href
+  } catch {
+    /* Incomplete URL while typing. */
+  }
+  return undefined
+}
+export function youtube(value: string) {
+  if (!href(value)) return
+  const url = new URL(value)
+  const id =
+    url.hostname === 'youtu.be'
+      ? url.pathname.slice(1)
+      : /^(www\.|m\.)?youtube\.com$/.test(url.hostname)
+        ? url.searchParams.get('v') || url.pathname.match(/^\/(?:live|embed|shorts)\/([^/]+)/)?.[1]
+        : ''
+  return id && /^[\w-]{11}$/.test(id) ? 'https://www.youtube-nocookie.com/embed/' + id : undefined
+}
+export function ink(hex: string) {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4))
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000' : '#fff'
+}
+
+export function visiblePages(data: Data) {
+  return data.site.pages.filter((p) => {
+    if (!p.enabled) return false
+    if (p.heading || p.body || p.image || p.button) return true
+    if (p.slug === 'events') return !!data.events.length
+    if (p.slug === 'sermons') return !!data.sermons.length
+    if (p.slug === 'visit') return !!(data.services.length || data.site.address)
+    if (p.slug === 'contact')
+      return !!(data.site.address || data.site.email || data.site.phone || data.site.social.length)
+    return p.slug === 'home'
+  })
+}

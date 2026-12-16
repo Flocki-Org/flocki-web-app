@@ -246,7 +246,7 @@ const router = createRouter({
         {
           path: 'website',
           name: 'website',
-          component: () => import('@/views/EmptyView.vue'),
+          component: () => import('@/website/WebsiteEditor.vue'),
         },
       ],
     },
