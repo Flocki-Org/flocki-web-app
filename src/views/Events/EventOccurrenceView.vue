@@ -291,7 +291,11 @@ async function loadBookletRequest() {
           <p v-if="occurrence.groupName" class="mt-2 text-sm text-gray-600">{{ occurrence.groupName }}</p>
           <section v-if="occurrence.venueMode === 'rotating'" aria-label="Rotating venues" class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
             <p class="font-medium">{{ occurrence.venue ? 'Confirmed venue: ' + locationLine(occurrence.location, occurrence.venue) : 'No venue confirmed' }}</p>
-            <p class="mt-2 text-xs font-semibold text-slate-600">Possible venues</p>
+            <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-slate-600">Possible venues</p>
+              <button v-if="occurrence.isRecurring && series.venueMode === 'rotating'" type="button" class="app-link-btn"
+                @click="startEdit('series'); scope = 'rotation'">Edit rotation</button>
+            </div>
             <ul aria-label="Possible venues" class="mt-1 flex flex-wrap gap-1.5">
               <li v-for="venue in occurrence.possibleVenues" :key="venue.id" class="rounded-full bg-white px-2 py-1">{{ venue.name }}</li>
             </ul>
@@ -377,7 +381,10 @@ async function loadBookletRequest() {
       <p v-if="edits.some(r => !r.included)" class="text-sm text-amber-800">Removing a venue clears its confirmations from the selected date until it rejoins.</p>
       <p v-if="error" role="alert">{{ error }}</p>
     </fieldset>
-    <EventForm v-else-if="draft" :allowed-venues="editing === 'date' && occurrence?.venueMode === 'rotating' ? occurrence.possibleVenues?.map(v => v.id) : undefined" v-model="draft" :once-off="!occurrence?.isRecurring" :mode="editing === 'series' ? 'series' : 'occurrence'" />
+    <EventForm v-else-if="draft"
+      :can-edit-rotation="editing === 'series' && series?.venueMode === 'rotating' && draft.groupId === series.groupId"
+      @edit-rotation="scope = 'rotation'"
+      :allowed-venues="draft.venueMode === 'rotating' && draft.groupId === series?.groupId && occurrence?.venueMode === 'rotating' ? occurrence.possibleVenues?.map(v => v.id) : undefined" v-model="draft" :once-off="!occurrence?.isRecurring" :mode="editing === 'series' ? 'series' : 'occurrence'" />
     <template #controls>
       <div class="flex items-center">
         <div class="grow"><Button stealth @click="editing = null">Cancel</Button></div>
