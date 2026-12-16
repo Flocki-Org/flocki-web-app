@@ -79,9 +79,9 @@ function choosePicture(event: Event) {
   pictureInvalid.value = false
   error.value = ''
   if (!file) return
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 6 * 1024 * 1024) {
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
     pictureInvalid.value = true
-    error.value = 'Choose a PNG, JPEG or WebP picture up to 6 MB.'
+    error.value = 'Choose a PNG, JPEG or WebP picture up to 4 MB.'
     return
   }
   picture.value = file
@@ -161,7 +161,7 @@ async function save() {
       </label>
       <label class="block"
         ><span class="app-label">Venue name</span
-        ><input v-model="name" class="app-field" maxlength="180" placeholder="e.g. The Nkosi home"
+        ><input v-model="name" class="app-field" maxlength="120" placeholder="e.g. The Nkosi home"
       /></label>
       <label v-if="source === 'manual'" class="block"
         ><span class="app-label">Street address</span
