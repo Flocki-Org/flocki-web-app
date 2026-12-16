@@ -20,6 +20,7 @@ function draft(): Draft {
     social: [],
     messages: [],
     listings: [],
+    eventWindowMonths: 1,
     pages: ['home', 'visit', 'events', 'contact'].map((slug) => ({
       slug,
       enabled: slug !== 'contact',
@@ -63,4 +64,27 @@ it('keeps unsafe links and non-YouTube hosts out of embeds', () => {
   expect(youtube('https://youtube.com.example.org/watch?v=12345678901')).toBeUndefined()
   expect(youtube('https://youtu.be/12345678901')).toBe('https://www.youtube-nocookie.com/embed/12345678901')
   expect(ink('#174d42')).toBe('#fff')
+})
+
+it('previews the selected window and renders every eligible event', () => {
+  const site = draft()
+  const events = Array.from({ length: 34 }, (_, i) => ({
+    kind: 'events' as const,
+    title: 'Meeting ' + i,
+    day: '2027-02-01',
+    time: '10:00',
+    image: null,
+    link: null,
+    details: '',
+    minimumMonths: i === 33 ? 0 : i === 32 ? 3 : 1,
+  }))
+  const data = preview(site, [], events)
+  const view = mount(ChurchSite, { props: { data, slug: 'home', image: () => '' } })
+  expect(view.findAll('#events article')).toHaveLength(33)
+  expect(view.get('#events').text()).toContain('Meeting 33')
+  expect(view.get('#events').text()).not.toContain('Meeting 32')
+  site.eventWindowMonths = 3
+  expect(preview(site, [], events).events).toHaveLength(34)
+  site.pages[2].enabled = false
+  expect(preview(site, [], events).events).toHaveLength(0)
 })

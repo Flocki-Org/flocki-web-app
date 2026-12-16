@@ -193,7 +193,7 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
             <a :href="url('events')" @click="go($event, 'events')">All events →</a>
           </div>
           <div class="cards">
-            <article v-for="(e, i) in data.events.slice(0, p.slug === 'home' ? 3 : 30)" :key="i">
+            <article v-for="(e, i) in p.slug === 'home' ? data.events.slice(0, 3) : data.events" :key="i">
               <img v-if="e.image && image(e.image)" :src="image(e.image)" alt="" loading="lazy" />
               <div class="event-date">
                 <b>{{ dayLabel(e.day) }}</b

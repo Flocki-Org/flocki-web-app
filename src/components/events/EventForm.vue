@@ -11,6 +11,7 @@ const props = defineProps<{
   modelValue: EventDraft
   mode?: 'create' | 'occurrence' | 'series'
   serviceOnly?: boolean
+  onceOff?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -30,6 +31,10 @@ const selectedType = computed(() => types.value.find((type) => type.id === props
 
 const patch = (partial: Partial<EventDraft>) => {
   emit('update:modelValue', { ...props.modelValue, ...partial })
+}
+
+function setWebsitePublic(enabled: boolean) {
+  patch({ websitePublic: enabled, websiteImmediate: enabled && !!props.modelValue.websiteImmediate })
 }
 
 const addressLine = (address: Address) =>
@@ -97,6 +102,27 @@ const saveAddress = async () => {
       <label class="app-label" for="event-description">Description</label>
       <textarea id="event-description" class="app-field min-h-20" :value="modelValue.description ?? ''" @input="patch({ description: ($event.target as HTMLTextAreaElement).value })" />
     </div>
+
+    <fieldset v-if="seriesFields || onceOff" class="space-y-2 rounded-lg border border-slate-200 p-4 text-sm">
+      <legend class="app-label px-1">Church website</legend>
+      <label class="flex items-center gap-2 font-medium">
+        <input type="checkbox" :checked="modelValue.websitePublic" @change="setWebsitePublic(($event.target as HTMLInputElement).checked)" />
+        Show on the public Events page
+      </label>
+      <p class="text-xs text-slate-600">Visitors see the title, date, time and public details. The description above stays private.</p>
+      <label class="flex items-center gap-2" :class="{ 'text-slate-400': !modelValue.websitePublic }">
+        <input type="checkbox" :disabled="!modelValue.websitePublic" :checked="modelValue.websiteImmediate"
+          @change="patch({ websiteImmediate: ($event.target as HTMLInputElement).checked })" />
+        Show immediately, even outside the website’s date range
+      </label>
+      <div v-if="modelValue.websitePublic">
+        <label class="app-label" for="website-details">Public details (optional)</label>
+        <textarea id="website-details" class="app-field min-h-20" maxlength="10000" :value="modelValue.websiteDetails ?? ''"
+          @input="patch({ websiteDetails: ($event.target as HTMLTextAreaElement).value })" />
+        <p v-if="modelValue.recurrence" class="text-xs text-slate-600">Only the next available date appears on the website.</p>
+      </div>
+    </fieldset>
+    <p v-else class="text-sm text-slate-600">Edit the series to change website visibility.</p>
 
     <div class="grid gap-3 sm:grid-cols-3">
       <div>
