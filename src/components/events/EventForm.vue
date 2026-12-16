@@ -9,6 +9,7 @@ import { CHURCH_VENUE_ID, ONLINE_VENUE_ID, readVenueId, type Venue } from '@/api
 import RecurrenceEditor from '@/components/events/RecurrenceEditor.vue'
 
 const props = defineProps<{
+  canEditRotation?: boolean
   allowedVenues?: number[]
   modelValue: EventDraft
   mode?: 'create' | 'occurrence' | 'series'
@@ -17,6 +18,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'editRotation': []
   'update:modelValue': [EventDraft]
 }>()
 
@@ -32,7 +34,7 @@ const canRotate = computed(() => props.mode !== 'occurrence' && props.modelValue
 const rotating = computed(() => props.modelValue.venueMode === 'rotating')
 const rotatingSeries = computed(() => rotating.value && props.mode !== 'occurrence')
 function changeRecurrence(recurrence: EventDraft['recurrence']) {
-  patch({ recurrence, ...(!recurrence && rotating.value ? { venueMode: 'fixed', requireFixedVenue: true } : {}) })
+  patch({ recurrence, ...(!recurrence && rotating.value ? { venueMode: 'fixed', excludedVenueIds: [], requireFixedVenue: true } : {}) })
 }
 const inheritedVenue = computed(() => props.mode === 'occurrence' && !!props.modelValue.venueName && props.modelValue.venueId === undefined)
 const savedVenue = computed(() => props.modelValue.venueId != null)
@@ -65,8 +67,15 @@ watch([() => props.modelValue.groupId, retryVenues], ([groupId], _previous, onCl
     })
 }, { immediate: true })
 
+const excluded = computed(() => props.modelValue.excludedVenueIds ?? [])
+function toggleInitialVenue(id: number) {
+  patch({ excludedVenueIds: excluded.value.includes(id)
+    ? excluded.value.filter(value => value !== id)
+    : [...excluded.value, id] })
+}
+
 function chooseGroup(groupId: number | null) {
-  patch({ groupId, ...(!groupId && rotating.value ? { venueMode: 'fixed' } : {}), ...(savedVenue.value && props.modelValue.venueId !== CHURCH_VENUE_ID ? { venueId: null, venueName: null } : {}) })
+  patch({ groupId, excludedVenueIds: [], ...(!groupId && rotating.value ? { venueMode: 'fixed' } : {}), ...(savedVenue.value && props.modelValue.venueId !== CHURCH_VENUE_ID ? { venueId: null, venueName: null } : {}) })
 }
 
 function chooseVenue(value: string) {
@@ -219,15 +228,25 @@ const saveAddress = async () => {
       <label v-if="canRotate" class="block">
         <span class="app-label">Venue arrangement</span>
         <select class="app-field" :value="modelValue.venueMode ?? 'fixed'"
-          @change="patch(($event.target as HTMLSelectElement).value === 'rotating' ? { venueMode: 'rotating', venueId: null, venueName: null, location: { useChurchAddress: false } } : { venueMode: 'fixed', requireFixedVenue: true })">
+          @change="patch(($event.target as HTMLSelectElement).value === 'rotating' ? { venueMode: 'rotating', venueId: null, venueName: null, location: { useChurchAddress: false } } : { venueMode: 'fixed', excludedVenueIds: [], requireFixedVenue: true })">
           <option value="fixed">Fixed venue</option>
           <option value="rotating">Rotating venues</option>
         </select>
       </label>
       <div v-if="rotatingSeries" class="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
-        <p>Each meeting can use one of these venues. There’s no need to confirm one in advance.</p>
+        <button v-if="canEditRotation" type="button" class="app-link-btn mb-2" @click="emit('editRotation')">Edit rotation</button>
+        <p v-if="canEditRotation">Each meeting can use one of these venues. There’s no need to confirm one in advance.</p>
+        <p v-else>Choose the venues for this rotation. Keep at least one selected. You can confirm each meeting later.</p>
         <ul v-if="venuesReady" aria-label="Possible venues" class="mt-2 space-y-1">
-          <li v-for="venue in venues" :key="venue.id">{{ venue.name }}</li>
+          <li v-for="venue in venues.filter(v => !allowedVenues || allowedVenues.includes(v.id))" :key="venue.id">
+            <span v-if="canEditRotation">{{ venue.name }}</span>
+            <label v-else class="flex items-center gap-2 py-1">
+              <input type="checkbox" :checked="!excluded.includes(venue.id)"
+                :disabled="!excluded.includes(venue.id) && venues.length - excluded.length <= 1"
+                @change="toggleInitialVenue(venue.id)" />
+              {{ venue.name }}
+            </label>
+          </li>
         </ul>
       </div>
       <div v-else-if="venuesReady" class="space-y-1">
