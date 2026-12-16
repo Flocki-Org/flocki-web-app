@@ -53,10 +53,18 @@ export type Draft = Site & {
   messages: Sermon[]
 }
 export type Schedule = { source: number; day: string; time: string }
+export type RegularHours = {
+  dayLabel: string
+  startTime: string | null
+  endTime: string | null
+}
+export type RegularService = RegularHours & Pick<Listing, 'title' | 'details' | 'link'>
+export type RegularServiceOption = RegularHours & { source: number }
 export type Data = {
   site: Site
   events: Omit<Listing & Schedule, 'source'>[]
   services: Omit<Listing & Schedule, 'source'>[]
+  regularServices?: RegularService[]
   sermons: Omit<Sermon, 'source'>[]
 }
 export type EventPreview = Data['events'][number] & { minimumMonths: number }
@@ -68,6 +76,7 @@ export type Editor = {
   external: string | null
   images: { id: number; name: string }[]
   schedule: Schedule[]
+  regularServices?: RegularServiceOption[]
   events: {
     source: number
     title: string
@@ -77,7 +86,12 @@ export type Editor = {
   sermons: Sermon[]
   history: { version: number; created: string }[]
 }
-export function preview(site: Draft, schedule: Schedule[], publicEvents: EventPreview[] = []) {
+export function preview(
+  site: Draft,
+  schedule: Schedule[],
+  publicEvents: EventPreview[] = [],
+  regularServiceOptions: RegularServiceOption[] = [],
+) {
   const active = (slug: string) => site.pages.some((p) => p.enabled && p.slug === slug)
   const entries = schedule.flatMap((s) => {
     const item = site.listings.find((e) => e.source === s.source)
@@ -85,6 +99,12 @@ export function preview(site: Draft, schedule: Schedule[], publicEvents: EventPr
   })
   return {
     site,
+    regularServices: active('visit')
+      ? regularServiceOptions.flatMap(({ source, ...hours }) => {
+          const item = site.listings.find((e) => e.source === source)
+          return item ? [{ title: item.title, details: item.details, link: item.link, ...hours }] : []
+        })
+      : [],
     services: active('visit') ? entries.filter((e) => e.kind === 'services').slice(0, 12) : [],
     events: active('events') ? publicEvents.filter((e) => e.minimumMonths <= site.eventWindowMonths) : [],
     sermons: active('sermons')
@@ -125,7 +145,7 @@ export function visiblePages(data: Data) {
     if (p.heading || p.body || p.image || p.button) return true
     if (p.slug === 'events') return !!data.events.length
     if (p.slug === 'sermons') return !!data.sermons.length
-    if (p.slug === 'visit') return !!(data.services.length || data.site.address)
+    if (p.slug === 'visit') return !!(data.regularServices?.length || data.site.address)
     if (p.slug === 'contact')
       return !!(data.site.address || data.site.email || data.site.phone || data.site.social.length)
     return p.slug === 'home'
@@ -143,6 +163,11 @@ export function menuState(page: Page, data: Data) {
 }
 
 type PublicWireData = Omit<Data, 'site'> & {
+  regular_services?: (Pick<RegularService, 'title' | 'details' | 'link'> & {
+    day_label: string
+    start_time: string | null
+    end_time: string | null
+  })[]
   site: Omit<Site, 'pages'> & {
     hero_style?: Site['heroStyle']
     pages: (Page & { show_in_menu?: Page['showInMenu'] })[]
@@ -153,6 +178,13 @@ export function readPublicData(data: PublicWireData): Data {
   const { site } = data
   return {
     ...data,
+    regularServices:
+      data.regular_services?.map(({ day_label, start_time, end_time, ...service }) => ({
+        ...service,
+        dayLabel: day_label,
+        startTime: start_time,
+        endTime: end_time,
+      })) ?? data.regularServices,
     site: {
       ...site,
       heroStyle: site.hero_style ?? site.heroStyle,
