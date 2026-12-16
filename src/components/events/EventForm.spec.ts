@@ -152,3 +152,22 @@ it('offers rotating venues only for grouped recurring series and leaves the meet
   expect(view.text()).not.toContain('Rotating venues')
   expect(view.get('#event-venue').attributes('required')).toBeDefined()
 })
+
+it('limits confirmation to the venues eligible for that date', async () => {
+  const view = mount(EventForm, {
+    props: {
+      modelValue: { ...emptyDraft('2029-02-11'), groupId: 2, venueMode: 'rotating' as const },
+      mode: 'occurrence' as const, allowedVenues: [0],
+    },
+    global: {
+      provide: { axios: { get: vi.fn().mockResolvedValue({ data: [{ id: 0, name: 'Church' }, { id: 4, name: 'Former host' }] }) } },
+      stubs: { DatePickerField: true, RecurrenceEditor: true },
+    },
+  })
+  await flushPromises()
+  const options = () => view.findAll('option').map(o => o.text())
+  expect(options()).toContain('Church')
+  expect(options()).not.toContain('Former host')
+  await view.setProps({ allowedVenues: [0, 4] })
+  expect(options()).toContain('Former host')
+})
