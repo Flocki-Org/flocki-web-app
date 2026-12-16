@@ -2,6 +2,7 @@ export type Page = {
   slug: string
   label: string
   enabled: boolean
+  showInMenu?: boolean | null
   heading: string
   body: string
   image: number | null
@@ -31,6 +32,8 @@ export type Site = {
   name: string
   description: string
   theme: 'Grace' | 'Foundation' | 'Gather'
+  layout?: 'single' | 'pages' | null
+  heroStyle?: 'panoramic' | 'theme' | null
   primary: string
   accent: string
   font: string
@@ -65,7 +68,12 @@ export type Editor = {
   external: string | null
   images: { id: number; name: string }[]
   schedule: Schedule[]
-  events: { source: number; title: string; recurring: boolean; start: string }[]
+  events: {
+    source: number
+    title: string
+    recurring: boolean
+    start: string
+  }[]
   sermons: Sermon[]
   history: { version: number; created: string }[]
 }
@@ -122,4 +130,33 @@ export function visiblePages(data: Data) {
       return !!(data.site.address || data.site.email || data.site.phone || data.site.social.length)
     return p.slug === 'home'
   })
+}
+
+export function singlePage(site: Site) {
+  return site.layout ? site.layout === 'single' : site.theme === 'Grace'
+}
+
+export function menuState(page: Page, data: Data) {
+  if (!page.enabled) return 'Hidden'
+  if (!visiblePages(data).some((p) => p.slug === page.slug)) return 'Needs content'
+  return page.showInMenu === false ? 'Not in menu' : 'In menu'
+}
+
+type PublicWireData = Omit<Data, 'site'> & {
+  site: Omit<Site, 'pages'> & {
+    hero_style?: Site['heroStyle']
+    pages: (Page & { show_in_menu?: Page['showInMenu'] })[]
+  }
+}
+
+export function readPublicData(data: PublicWireData): Data {
+  const { site } = data
+  return {
+    ...data,
+    site: {
+      ...site,
+      heroStyle: site.hero_style ?? site.heroStyle,
+      pages: site.pages.map((page) => ({ ...page, showInMenu: page.show_in_menu ?? page.showInMenu })),
+    },
+  }
 }
