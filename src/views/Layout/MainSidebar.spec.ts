@@ -5,10 +5,10 @@ import { provideNavigationMenu } from '@/composables/useNavigationMenu'
 import { RouterLinkStub } from '@vue/test-utils'
 import MainSidebar from './MainSidebar.vue'
 
-const { get } = vi.hoisted(() => ({ get: vi.fn() }))
+const { get, close } = vi.hoisted(() => ({ get: vi.fn(), close: vi.fn() }))
 vi.mock('@/axios', () => ({ axios: { get } }))
 vi.mock('@/accessSession', () => ({ accessIdentity: ref({ user: { id: 1 } }), canOpenRoute: () => true }))
-vi.mock('@/composables/useSidebar', () => ({ useSidebar: () => ({ isOpen: ref(false), close: vi.fn() }) }))
+vi.mock('@/composables/useSidebar', () => ({ useSidebar: () => ({ isOpen: ref(true), close }) }))
 vi.mock('@/imageUtils', () => ({ getFullImageUrl: () => '/demo-logo.png' }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ name: 'songs', path: '/worship', params: {} }) }))
 
@@ -21,14 +21,42 @@ it('keeps the ministry Groups and Roster links under Worship without the old Wor
   await flushPromises()
   const worship = view.findAll('li').find(row => row.find('[aria-expanded="true"]').exists() && row.get('[aria-expanded="true"]').text() === 'Worship')
   expect(worship).toBeDefined()
-  expect(view.get('ul[aria-label="Main navigation"] > li:first-child > a').text()).toBe('Worship')
+  expect(view.get('ul[aria-label="Main navigation"] > li:first-child > button').text()).toBe('Worship')
   const links = worship!.findAllComponents(RouterLinkStub).map(link => ({ text: link.text(), to: link.props('to') }))
-  expect(links[1]?.text).toBe('Roster')
+  expect(links[0]?.text).toBe('Roster')
   expect(links.filter(link => link.text === 'Groups')).toEqual([{
     text: 'Groups', to: { name: 'ministry-groups', params: { ministryId: 12 } },
   }])
   expect(links.find(link => link.text === 'Roster')?.to).toEqual({ name: 'ministry-schedule', params: { id: 12 } })
   expect(links.some(link => link.text === 'Song library')).toBe(true)
   expect(links.some(link => /worship group/i.test(link.text))).toBe(false)
+  view.unmount()
+})
+
+it('toggles section buttons without closing the drawer, and keeps Venues only under Events', async () => {
+  close.mockClear()
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith('menu-order')
+    ? { sections: [{ key: 'settings', links: ['venue-settings', 'menu-order'] }] }
+    : [{ id: 12, name: 'Worship', worship: true, groups: [] }] }))
+  const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
+  const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
+  await flushPromises()
+  const sections = view.findAll('ul[aria-label="Main navigation"] > li')
+  const section = (title: string) => sections.find(row => row.find('button').exists() && row.get('button').text() === title)!
+  for (const name of ['People', 'Worship', 'Ministries', 'Events', 'Services', 'Settings']) {
+    const heading = section(name).get('button')
+    const expanded = heading.attributes('aria-expanded')
+    expect(heading.attributes()).not.toHaveProperty('to')
+    await heading.trigger('click')
+    expect(heading.attributes('aria-expanded')).toBe(expanded === 'true' ? 'false' : 'true')
+    if (expanded === 'true') await heading.trigger('click')
+  }
+  expect(close).not.toHaveBeenCalled()
+  expect(section('Settings').text()).not.toContain('Venues')
+  const venues = section('Events').findAllComponents(RouterLinkStub).find(link => link.text() === 'Venues')!
+  expect(venues.props('to')).toEqual({ name: 'venue-settings' })
+  await venues.trigger('click')
+  expect(close).toHaveBeenCalledTimes(1)
+  expect(view.findAllComponents(RouterLinkStub).some(link => link.text() === 'Dashboard')).toBe(true)
   view.unmount()
 })

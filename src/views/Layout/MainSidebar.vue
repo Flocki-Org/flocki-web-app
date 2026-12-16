@@ -48,10 +48,10 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
     ul.flex.flex-col.mt-4.pb-8(v-if="menuReady" aria-label="Main navigation")
       li(v-for="item in visibleMenu" :key="menuKey(item)")
         component(
-          :is="item.to && menuKey(item) !== 'settings' ? 'router-link' : 'button'"
-          :type="!item.to || menuKey(item) === 'settings' ? 'button' : undefined"
+          :is="item.subMenu || !item.to ? 'button' : 'router-link'"
+          :type="item.subMenu || !item.to ? 'button' : undefined"
           :class="menuItemClass"
-          :to="item.to ? item.to : ''"
+          :to="item.subMenu ? undefined : item.to"
           :exact-active-class="item.subMenu ? '' : '!text-sky-700 bg-sky-50'"
           :aria-expanded="item.subMenu ? isSubmenuOpen(item) : undefined"
           @click="onPrimaryItemClick(item)"
@@ -69,6 +69,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
           span.ml-2.flex-1.text-left {{ item.name }}
           svg.h-6.w-6(
             v-if="item.subMenu"
+            aria-hidden="true"
             :class="isSubmenuOpen(item) ? 'rotate-180' : ''"
             viewBox="0 0 24 24"
           )
