@@ -94,6 +94,10 @@ export interface EventSeries extends WebsiteVisibility {
   status: string
 }
 
+export type CreatedEventSeries = EventSeries & {
+  firstOccurrenceDate?: string | null
+}
+
 export interface Occurrence extends WebsiteVisibility {
   key: string
   id?: number | null
@@ -335,7 +339,7 @@ export const eventsApi = {
       .then((r) => r.data),
   upcomingServices: (days = 28) =>
     axios.get<Occurrence[]>('/services/upcoming', { params: { days } }).then((r) => r.data),
-  create: (draft: EventDraft) => axios.post<EventSeries>('/events', draftPayload(draft)).then((r) => r.data),
+  create: (draft: EventDraft) => axios.post<CreatedEventSeries>('/events', draftPayload(draft)).then((r) => r.data),
 
   seriesList: (params: { groupId?: number; typeId?: number; includeArchived?: boolean } = {}) =>
     axios
