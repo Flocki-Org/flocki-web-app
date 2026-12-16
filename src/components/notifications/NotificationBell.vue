@@ -30,6 +30,7 @@ const ready = ref(false)
 const subscriptionsReady = ref(false)
 const requestError = ref('')
 const saving = ref<string | null>(null)
+const notificationPollIntervalMs = 5 * 60_000
 let timer: number
 let generation = 0
 let accountGeneration = 0
@@ -139,14 +140,12 @@ watch(() => accessIdentity.value?.user.id, () => {
 })
 onMounted(() => {
   refresh()
-  timer = window.setInterval(refresh, 60_000)
-  document.addEventListener('visibilitychange', refresh)
+  timer = window.setInterval(refresh, notificationPollIntervalMs)
 })
 onUnmounted(() => {
   ++accountGeneration
   ++generation
   window.clearInterval(timer)
-  document.removeEventListener('visibilitychange', refresh)
 })
 </script>
 
