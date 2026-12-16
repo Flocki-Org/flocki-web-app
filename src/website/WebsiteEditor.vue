@@ -48,7 +48,12 @@ const assets = ref<Record<number, string>>({})
 const image = (id: number) => assets.value[id]
 const canPublish = computed(() => hasPermission('website.publish'))
 const example = computed(() => {
-  const data = preview(draft.value, state.value.schedule, state.value.publicEvents)
+  const data = preview(
+    draft.value,
+    state.value.schedule,
+    state.value.publicEvents,
+    state.value.regularServices,
+  )
   if (hasPermission('sermons.view'))
     data.sermons = data.sermons.filter((s) => state.value.sermons.some((m) => m.source === s.source))
   return data
@@ -387,10 +392,7 @@ function selectPage(p: Draft['pages'][number]) {
           <p>Choose what visitors can see and what appears in the top menu. Use the arrows to reorder.</p>
           <label
             >Site structure
-            <select
-              :value="singlePage(draft) ? 'single' : 'pages'"
-              @change="changeLayout"
-            >
+            <select :value="singlePage(draft) ? 'single' : 'pages'" @change="changeLayout">
               <option value="single">One page (menu jumps to sections)</option>
               <option value="pages">Multiple pages (menu opens separate pages)</option>
             </select>
@@ -488,7 +490,8 @@ function selectPage(p: Draft['pages'][number]) {
             Preview events ({{ example.events.length }})
           </button>
           <p v-else-if="eventsPage?.enabled">No public events to show yet.</p>
-          <h2>Visit page · service times</h2>
+          <h2>Visit page · regular service times</h2>
+          <p>Recurring services show their usual days and times on Visit, not a list of dates.</p>
           <label
             >Service series
             <select v-model="serviceId">

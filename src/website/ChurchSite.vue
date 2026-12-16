@@ -49,6 +49,10 @@ const sermons = computed(() =>
 const playing = ref('')
 const visit = computed(() => pages.value.find((p) => p.slug === 'visit'))
 const nextService = computed(() => props.data.services[0])
+const regularServices = computed(() => props.data.regularServices ?? [])
+function regularTime(start: string | null, end: string | null) {
+  return start && end ? `${start}–${end}` : start
+}
 const dayLabel = (day: string) =>
   new Date(day + 'T12:00:00').toLocaleDateString('en-GB', {
     day: 'numeric',
@@ -162,8 +166,22 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
             :href="'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(site.address)"
             target="_blank"
             rel="noopener noreferrer"
-            >{{ site.address }}</a
+            class="directions"
           >
+            <svg
+              aria-hidden="true"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.7"
+            >
+              <path d="M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 1 1 16 0Z" />
+              <circle cx="12" cy="10" r="2.5" />
+            </svg>
+            {{ site.address }}
+          </a>
         </div>
         <div v-if="p.slug === 'contact'" class="links">
           <a v-if="site.phone" :href="'tel:' + site.phone">{{ site.phone }}</a>
@@ -200,13 +218,20 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
           </div>
           <a v-if="visit" :href="url('visit')" @click="go($event, 'visit')">Visitor information</a>
         </aside>
-        <div v-if="p.slug === 'visit' && data.services.length" class="cards">
-          <article v-for="(e, i) in data.services" :key="i">
-            <small>{{ date(e.day) }} · {{ e.time || 'All day' }}</small>
-            <h3>{{ e.title }}</h3>
-            <p>{{ e.details }}</p>
-            <a v-if="href(e.link)" :href="href(e.link)">More information</a>
-          </article>
+        <div v-if="p.slug === 'visit' && regularServices.length" class="service-hours">
+          <h3>Regular service times</h3>
+          <div class="cards">
+            <article v-for="(service, i) in regularServices" :key="i">
+              <small>{{
+                [service.dayLabel, regularTime(service.startTime, service.endTime)]
+                  .filter(Boolean)
+                  .join(' · ')
+              }}</small>
+              <h4>{{ service.title }}</h4>
+              <p v-if="service.details">{{ service.details }}</p>
+              <a v-if="href(service.link)" :href="href(service.link)">More information</a>
+            </article>
+          </div>
         </div>
         <template v-if="p.slug === 'events' || (!single && p.slug === 'home' && data.events.length)">
           <div v-if="p.slug === 'home'" class="section-title">
@@ -541,8 +566,22 @@ small {
   font-weight: 600;
 }
 .links,
-.address {
+.address,
+.service-hours {
   margin-top: 1.5em;
+}
+.directions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+.directions svg {
+  flex: none;
+}
+.service-hours h4 {
+  color: var(--primary);
+  font: 650 1.25em/1.25 var(--heading);
+  margin: 0.45em 0 0;
 }
 .hero > .cards,
 .hero > .section-title,
