@@ -73,6 +73,8 @@ interface WebsiteVisibility {
   websiteDetails?: string | null
 }
 
+export type VenueMode = 'fixed' | 'rotating'
+
 export interface EventSeries extends WebsiteVisibility {
   id: number
   title: string
@@ -83,6 +85,8 @@ export interface EventSeries extends WebsiteVisibility {
   imageId?: number | null
   venueId?: number | null
   venue?: Venue | null
+  venueMode?: VenueMode
+  possibleVenues?: Venue[]
   location: EventLocation
   startDate: string
   startTime?: string | null
@@ -111,6 +115,8 @@ export interface Occurrence extends WebsiteVisibility {
   imageId?: number | null
   venueId?: number | null
   venue?: Venue | null
+  venueMode?: VenueMode
+  possibleVenues?: Venue[]
   location: EventLocation
   venueOverride?: boolean
   isRecurring: boolean
@@ -209,6 +215,7 @@ export interface EventDraft extends WebsiteVisibility {
   allDay: boolean
   venueId?: number | null
   venueName?: string | null
+  venueMode?: VenueMode
   location: LocationInput
   recurrence: Recurrence | null
 }
@@ -260,6 +267,7 @@ export function draftFromSeries(series: EventSeries, date?: string): EventDraft 
     ...websitePayload(series),
     venueId: series.venueId ?? undefined,
     venueName: series.venue?.name,
+    venueMode: series.venueMode,
     location: {
       useChurchAddress: series.location.useChurchAddress,
       addressId: series.location.address?.id ?? null,
@@ -291,6 +299,7 @@ export function draftFromOccurrence(occurrence: Occurrence): EventDraft {
     ...websitePayload(occurrence),
     venueId: occurrence.venueOverride || !occurrence.isRecurring ? occurrence.venueId ?? undefined : undefined,
     venueName: occurrence.venue?.name,
+    venueMode: occurrence.venueMode,
     location: {
       useChurchAddress: occurrence.location.useChurchAddress,
       addressId: occurrence.location.address?.id ?? null,
@@ -464,8 +473,9 @@ export function draftPayload(draft: EventDraft) {
     endTime: draft.allDay ? null : draft.endTime || null,
     allDay: draft.allDay,
     ...websitePayload(draft),
-    venueId: draft.venueId,
-    location: locationPayload(draft.location),
+    ...(draft.venueMode ? { venueMode: draft.venueMode } : {}),
+    venueId: draft.venueMode === 'rotating' ? null : draft.venueId,
+    ...(draft.venueMode !== 'rotating' ? { location: locationPayload(draft.location) } : {}),
     recurrence: recurrencePayload(draft.recurrence),
   }
 }

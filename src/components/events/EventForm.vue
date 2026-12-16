@@ -27,11 +27,17 @@ const venues = ref<Venue[]>([])
 const venuesReady = ref(false)
 const venueLoadError = ref(false)
 const retryVenues = ref(0)
+const canRotate = computed(() => props.mode !== 'occurrence' && props.modelValue.groupId != null && !!props.modelValue.recurrence)
+const rotating = computed(() => props.modelValue.venueMode === 'rotating')
+const rotatingSeries = computed(() => rotating.value && props.mode !== 'occurrence')
+function changeRecurrence(recurrence: EventDraft['recurrence']) {
+  patch({ recurrence, ...(!recurrence && rotating.value ? { venueMode: 'fixed' } : {}) })
+}
 const inheritedVenue = computed(() => props.mode === 'occurrence' && !!props.modelValue.venueName && props.modelValue.venueId === undefined)
 const savedVenue = computed(() => props.modelValue.venueId != null)
-const requiresVenue = computed(() => props.mode === 'create' && props.modelValue.groupId != null && venuesReady.value)
+const requiresVenue = computed(() => (props.mode === 'create' || (props.mode === 'series' && props.modelValue.venueMode === 'fixed')) && props.modelValue.groupId != null && venuesReady.value)
 const showLegacyLocation = computed(() => {
-  if (savedVenue.value || inheritedVenue.value || requiresVenue.value) return false
+  if (rotating.value || savedVenue.value || inheritedVenue.value || requiresVenue.value) return false
   if (props.mode !== 'occurrence' || props.onceOff || !venuesReady.value) return true
   const legacy = props.modelValue.location
   return props.modelValue.venueId === undefined && !!(legacy.useChurchAddress || legacy.addressId || legacy.venue)
@@ -48,7 +54,7 @@ watch([() => props.modelValue.groupId, retryVenues], ([groupId], _previous, onCl
       if (controller.signal.aborted || !Array.isArray(data)) return
       venues.value = data
       venuesReady.value = true
-      if (props.mode === 'create' && props.modelValue.venueId === undefined &&
+      if (props.mode === 'create' && !rotating.value && props.modelValue.venueId === undefined &&
           props.modelValue.location.useChurchAddress && data.some(v => v.id === CHURCH_VENUE_ID)) {
         patch({ venueId: CHURCH_VENUE_ID })
       }
@@ -59,12 +65,17 @@ watch([() => props.modelValue.groupId, retryVenues], ([groupId], _previous, onCl
 }, { immediate: true })
 
 function chooseGroup(groupId: number | null) {
-  patch({ groupId, ...(savedVenue.value && props.modelValue.venueId !== CHURCH_VENUE_ID ? { venueId: null, venueName: null } : {}) })
+  patch({ groupId, ...(!groupId && rotating.value ? { venueMode: 'fixed' } : {}), ...(savedVenue.value && props.modelValue.venueId !== CHURCH_VENUE_ID ? { venueId: null, venueName: null } : {}) })
 }
 
 function chooseVenue(value: string) {
   const venueId = readVenueId(value)
-  patch({ venueId, venueName: venues.value.find(v => v.id === venueId)?.name ?? null })
+  patch({
+    venueId,
+    venueName: venues.value.find(v => v.id === venueId)?.name ?? null,
+    ...(rotating.value && venueId !== ONLINE_VENUE_ID
+      ? { location: { useChurchAddress: false } } : {}),
+  })
 }
 const addingAddress = ref(false)
 const addressError = ref('')
@@ -102,7 +113,7 @@ const chooseType = (id: number) => {
   const type = types.value.find((entry) => entry.id === id)
   patch({
     eventTypeId: id,
-    ...(props.mode === 'create' && props.modelValue.venueId === undefined &&
+    ...(props.mode === 'create' && !rotating.value && props.modelValue.venueId === undefined &&
       type?.defaultLocation === 'church' && venues.value.some(v => v.id === CHURCH_VENUE_ID)
       ? { venueId: CHURCH_VENUE_ID } : {}),
     location: {
@@ -200,12 +211,28 @@ const saveAddress = async () => {
       <p class="mt-1 text-xs text-gray-500">Group members are the expected attendees.</p>
     </div>
 
+    <RecurrenceEditor v-if="seriesFields" :start-date="modelValue.startDate" :model-value="modelValue.recurrence" @update:model-value="changeRecurrence" />
+
     <fieldset class="space-y-3">
       <legend class="app-label">Location</legend>
-      <div v-if="venuesReady" class="space-y-1">
+      <label v-if="canRotate" class="block">
+        <span class="app-label">Venue arrangement</span>
+        <select class="app-field" :value="modelValue.venueMode ?? 'fixed'"
+          @change="patch(($event.target as HTMLSelectElement).value === 'rotating' ? { venueMode: 'rotating', venueId: null, venueName: null, location: { useChurchAddress: false } } : { venueMode: 'fixed' })">
+          <option value="fixed">Fixed venue</option>
+          <option value="rotating">Rotating venues</option>
+        </select>
+      </label>
+      <div v-if="rotatingSeries" class="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+        <p>Each meeting can use one of these venues. There’s no need to confirm one in advance.</p>
+        <ul v-if="venuesReady" aria-label="Possible venues" class="mt-2 space-y-1">
+          <li v-for="venue in venues" :key="venue.id">{{ venue.name }}</li>
+        </ul>
+      </div>
+      <div v-else-if="venuesReady" class="space-y-1">
         <label class="app-label" for="event-venue">Venue</label>
         <select id="event-venue" class="app-field" :required="requiresVenue" :value="modelValue.venueId ?? ''" @change="chooseVenue(($event.target as HTMLSelectElement).value)">
-          <option value="">{{ mode === 'occurrence' && !onceOff ? 'Use the series venue' : requiresVenue ? 'Choose a venue' : 'No saved venue' }}</option>
+          <option value="">{{ mode === 'occurrence' && !onceOff ? rotating ? 'No venue confirmed' : 'Use the series venue' : requiresVenue ? 'Choose a venue' : 'No saved venue' }}</option>
           <option v-if="savedVenue && !selectedVenue" :value="modelValue.venueId" disabled>{{ modelValue.venueName || 'Current venue' }}</option>
           <option v-for="venue in venues" :key="venue.id" :value="venue.id">{{ venue.name }}</option>
         </select>
@@ -252,6 +279,7 @@ const saveAddress = async () => {
       <input
         class="app-field"
         type="url"
+        v-if="!rotating || (!rotatingSeries && modelValue.venueId === ONLINE_VENUE_ID)"
         aria-label="Online meeting link"
         placeholder="Online link"
         :value="modelValue.location.onlineUrl ?? ''"
@@ -260,6 +288,5 @@ const saveAddress = async () => {
       <p v-if="modelValue.venueId === ONLINE_VENUE_ID" class="text-xs text-slate-600">This link is for this event. You can set a different link for another meeting.</p>
     </fieldset>
 
-    <RecurrenceEditor v-if="seriesFields" :start-date="modelValue.startDate" :model-value="modelValue.recurrence" @update:model-value="patch({ recurrence: $event })" />
   </div>
 </template>

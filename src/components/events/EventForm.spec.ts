@@ -109,3 +109,38 @@ it('requires a single approved venue instead of a new free-text address on a new
   ])
   expect(view.find('input[placeholder="Venue, such as Main auditorium"]').exists()).toBe(false)
 })
+
+it('offers rotating venues only for grouped recurring series and leaves the meeting unconfirmed', async () => {
+  const modelValue: EventDraft = {
+    ...emptyDraft('2027-01-01'), groupId: 7, venueId: 0,
+    recurrence: { frequency: 'weekly', interval: 1, weekdays: ['FR'], positions: [] },
+  }
+  const view = mount(EventForm, {
+    props: { modelValue, mode: 'create' as 'create' | 'occurrence', 'onUpdate:modelValue': (value: EventDraft) => view.setProps({ modelValue: value }) },
+    global: {
+      provide: { axios: { get: vi.fn((path: string) => Promise.resolve({ data: path === '/venues'
+        ? [{ id: 0, name: 'Church' }, { id: 3, name: 'The Example home' }] : [] })) } },
+      stubs: { DatePickerField: true, RecurrenceEditor: true },
+    },
+  })
+  await flushPromises()
+  const arrangement = view.findAll('select').find(select => select.text().includes('Rotating venues'))!
+  await arrangement.setValue('rotating')
+  expect(view.get('[aria-label="Possible venues"]').findAll('li').map(li => li.text())).toEqual(['Church', 'The Example home'])
+  expect(view.find('#event-venue').exists()).toBe(false)
+  const payload = draftPayload(view.props('modelValue'))
+  expect(payload).toMatchObject({ venueMode: 'rotating', venueId: null })
+  expect(payload).not.toHaveProperty('location')
+
+  await view.setProps({ mode: 'occurrence' })
+  expect(view.get('#event-venue').findAll('option').map(option => option.text())).toEqual([
+    'No venue confirmed', 'Church', 'The Example home',
+  ])
+  await view.get('#event-venue').setValue('3')
+  expect(view.props('modelValue').venueId).toBe(3)
+  await view.get('#event-venue').setValue('')
+  expect(view.props('modelValue').venueId).toBeNull()
+  await view.setProps({ mode: 'create', modelValue: { ...modelValue, recurrence: null } })
+  expect(view.text()).not.toContain('Rotating venues')
+  expect(view.get('#event-venue').attributes('required')).toBeDefined()
+})

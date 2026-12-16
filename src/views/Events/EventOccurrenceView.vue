@@ -143,8 +143,9 @@ function seriesChanges(value: EventDraft) {
     allDay: value.allDay,
     startTime: value.allDay ? null : value.startTime || null,
     endTime: value.allDay ? null : value.endTime || null,
-    venueId: value.venueId,
-    location: locationPayload(value.location),
+    ...(value.venueMode ? { venueMode: value.venueMode } : {}),
+    venueId: value.venueMode === 'rotating' ? null : value.venueId,
+    ...(value.venueMode !== 'rotating' ? { location: locationPayload(value.location) } : {}),
     recurrence: recurrencePayload(value.recurrence),
   }
 }
@@ -261,7 +262,14 @@ async function loadBookletRequest() {
           <p class="mt-1 text-lg font-medium text-gray-900">{{ timeRange(occurrence) }}</p>
           <p class="mt-2 text-sm text-gray-600">{{ occurrence.scheduleLabel }}</p>
           <p v-if="occurrence.groupName" class="mt-2 text-sm text-gray-600">{{ occurrence.groupName }}</p>
-          <p v-if="locationLine(occurrence.location, occurrence.venue)" class="mt-2 text-sm text-gray-700">{{ locationLine(occurrence.location, occurrence.venue) }}</p>
+          <section v-if="occurrence.venueMode === 'rotating'" aria-label="Rotating venues" class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+            <p class="font-medium">{{ occurrence.venue ? 'Confirmed venue: ' + locationLine(occurrence.location, occurrence.venue) : 'No venue confirmed' }}</p>
+            <p class="mt-2 text-xs font-semibold text-slate-600">Possible venues</p>
+            <ul aria-label="Possible venues" class="mt-1 flex flex-wrap gap-1.5">
+              <li v-for="venue in occurrence.possibleVenues" :key="venue.id" class="rounded-full bg-white px-2 py-1">{{ venue.name }}</li>
+            </ul>
+          </section>
+          <p v-else-if="locationLine(occurrence.location, occurrence.venue)" class="mt-2 text-sm text-gray-700">{{ locationLine(occurrence.location, occurrence.venue) }}</p>
           <a v-if="occurrence.location.onlineUrl" class="mt-1 block text-sm" :href="occurrence.location.onlineUrl">{{ occurrence.location.onlineUrl }}</a>
           <p v-if="occurrence.description" class="mt-4 text-sm leading-6 text-gray-700">{{ occurrence.description }}</p>
           <p v-if="occurrence.status === 'cancelled'" class="mt-4 text-sm font-medium text-red-700">
