@@ -26,6 +26,7 @@ const occurrences = ref<Occurrence[]>([])
 const loading = ref(true)
 const loadFailed = ref(false)
 const error = ref('')
+const createNotice = ref('')
 const showCreate = ref(false)
 const creating = ref(false)
 const draft = ref<EventDraft>(emptyDraft(isoDate(dayjs())))
@@ -102,6 +103,7 @@ const toggleType = (id: number) => {
 }
 
 const openCreate = (date?: string) => {
+  createNotice.value = ''
   const next = emptyDraft(date || isoDate(cursor.value))
   if (groupId.value) next.groupId = Number(groupId.value)
   draft.value = next
@@ -122,6 +124,7 @@ onMounted(() => {
 })
 
 const createEvent = async () => {
+  if (creating.value) return
   if (!draft.value.title.trim() || !draft.value.eventTypeId || !draft.value.startDate) {
     error.value = 'An event needs a type, title and date.'
     return
@@ -130,7 +133,17 @@ const createEvent = async () => {
   try {
     const series = await eventsApi.create(draft.value)
     showCreate.value = false
-    await router.push({ name: 'event-occurrence', params: { seriesId: series.id, date: series.startDate } })
+    // The start of a recurrence window need not be a scheduled meeting.
+    // Keep working against older API deployments that only return nextDate.
+    const first = series.firstOccurrenceDate === undefined
+      ? (series.recurrence ? series.nextDate : series.startDate)
+      : series.firstOccurrenceDate
+    if (first) {
+      await router.push(occurrenceRoute({ seriesId: series.id, originalDate: first }))
+    } else {
+      createNotice.value = 'Event saved, but there is no scheduled date to open.'
+      await load()
+    }
   } catch (err: unknown) {
     error.value = messageOf(err)
   } finally {
@@ -154,6 +167,7 @@ function messageOf(err: unknown) {
     </div>
 
     <div class="app-page-section space-y-4">
+      <p v-if="createNotice" class="rounded-lg border border-sky-100 bg-sky-50 px-3 py-2 text-sm text-sky-800" role="status">{{ createNotice }}</p>
       <div class="flex flex-wrap items-center gap-2">
         <div class="app-segmented">
           <button type="button" :class="{ 'is-active': mode === 'month' }" @click="mode = 'month'">Month</button>
