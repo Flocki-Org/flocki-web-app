@@ -18,9 +18,9 @@ const busy = ref(false),
 const tabs = ['Settings', 'Design', 'Pages', 'Calendar', 'Sermons', 'Media', 'History']
 const tab = ref(tabs[0])
 const themeOptions = [
-  { name: 'Grace', style: 'One page · flowing sections', primary: '#174d42', accent: '#f1ca88' },
-  { name: 'Foundation', style: 'Multi-page · traditional', primary: '#283750', accent: '#e2c18b' },
-  { name: 'Gather', style: 'Multi-page · bold', primary: '#432c56', accent: '#f7b898' },
+  { name: 'Grace', style: 'One page · panoramic', primary: '#193550', accent: '#d8eaff' },
+  { name: 'Foundation', style: 'Multi-page · editorial', primary: '#202e3b', accent: '#e8e2d5' },
+  { name: 'Gather', style: 'Multi-page · modern', primary: '#162e45', accent: '#b9def8' },
 ] as const
 const selected = ref('home'),
   target = ref('home')
@@ -311,7 +311,21 @@ function selectPage(p: Draft['pages'][number]) {
           </div>
           <label
             >Heading font<select v-model="draft.font">
-              <option v-for="f in ['Theme', 'Georgia', 'Arial', 'Verdana']" :key="f">{{ f }}</option>
+              <option
+                v-for="f in [
+                  'Theme',
+                  'Manrope',
+                  'DM Sans',
+                  'Newsreader',
+                  'Plus Jakarta Sans',
+                  'Georgia',
+                  'Arial',
+                  'Verdana',
+                ]"
+                :key="f"
+              >
+                {{ f }}
+              </option>
             </select></label
           >
           <label
@@ -319,6 +333,9 @@ function selectPage(p: Draft['pages'][number]) {
               <option :value="null">No logo</option>
               <option v-for="img in state.images" :key="img.id" :value="img.id">{{ img.name }}</option>
             </select></label
+          >
+          <label v-if="draft.logo"
+            ><input type="checkbox" v-model="draft.lockup" /> Logo already includes the church name</label
           >
         </template>
         <template v-if="tab === 'Pages'">

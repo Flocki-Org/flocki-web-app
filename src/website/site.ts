@@ -37,6 +37,7 @@ export type Site = {
   address: string
   email: string
   phone: string
+  lockup?: boolean
   logo: number | null
   social: string[]
   pages: Page[]
