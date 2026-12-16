@@ -9,6 +9,7 @@ import { CHURCH_VENUE_ID, ONLINE_VENUE_ID, readVenueId, type Venue } from '@/api
 import RecurrenceEditor from '@/components/events/RecurrenceEditor.vue'
 
 const props = defineProps<{
+  canEditRotation?: boolean
   allowedVenues?: number[]
   modelValue: EventDraft
   mode?: 'create' | 'occurrence' | 'series'
@@ -17,6 +18,7 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
+  'editRotation': []
   'update:modelValue': [EventDraft]
 }>()
 
@@ -225,9 +227,10 @@ const saveAddress = async () => {
         </select>
       </label>
       <div v-if="rotatingSeries" class="rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+        <button v-if="canEditRotation" type="button" class="app-link-btn mb-2" @click="emit('editRotation')">Edit rotation</button>
         <p>Each meeting can use one of these venues. There’s no need to confirm one in advance.</p>
         <ul v-if="venuesReady" aria-label="Possible venues" class="mt-2 space-y-1">
-          <li v-for="venue in venues" :key="venue.id">{{ venue.name }}</li>
+          <li v-for="venue in venues.filter(v => !allowedVenues || allowedVenues.includes(v.id))" :key="venue.id">{{ venue.name }}</li>
         </ul>
       </div>
       <div v-else-if="venuesReady" class="space-y-1">
