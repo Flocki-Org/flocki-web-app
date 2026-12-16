@@ -11,6 +11,8 @@ import PersonSearch, { type PersonHit } from '@/components/people/PersonSearch.v
 import Toaster from '@/components/Widgets/Toaster.vue'
 import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
+import VenueEditor from '@/components/venues/VenueEditor.vue'
+import { CHURCH_VENUE_ID, type Venue } from '@/api/venues'
 import { eventsApi, type EventSeries } from '@/api/events'
 
 const axios = inject<AxiosInstance>('axios')!
@@ -47,6 +49,52 @@ const renamingAdmin = ref(false)
 const pickedAdmin = ref<PersonHit | null>(null)
 const addingAdmin = ref(false)
 const editing = ref(false)
+const venues = ref<Venue[]>([])
+const venuesReady = ref(false)
+const venuesLoading = ref(false)
+const venuesFailed = ref(false)
+const groupVenueIds = ref<number[]>([])
+const approvedVenues = ref<Venue[]>([])
+const creatingVenue = ref(false)
+const canCreateVenue = computed(() => Boolean(group.value && (
+  hasPermission('groups.edit') || ledStudy.value ||
+  accessIdentity.value?.administeredGroupIds?.includes(Number(group.value.id))
+)))
+async function loadApprovedVenues(id: number) {
+  approvedVenues.value = []
+  try {
+    const { data } = await axios.get<Venue[]>('/venues', { params: { group_id: id } })
+    if (Number(route.params.id) === Number(id)) approvedVenues.value = Array.isArray(data) ? data : []
+  } catch { /* Existing group detail remains usable. */ }
+}
+function groupVenueCreated(venue: Venue) {
+  creatingVenue.value = false
+  group.value.venueIds = [...new Set([...(group.value.venueIds ?? []), venue.id])]
+  groupVenueIds.value = [...new Set([...groupVenueIds.value, venue.id])]
+  if (!venues.value.some(v => v.id === venue.id)) venues.value = [...venues.value, venue]
+  if (!approvedVenues.value.some(v => v.id === venue.id)) approvedVenues.value = [...approvedVenues.value, venue]
+  notice.value = `${venue.name} added to this group.`
+}
+async function loadVenues() {
+  venuesLoading.value = true
+  venuesReady.value = false
+  venuesFailed.value = false
+  try {
+    const id = group.value?.id
+    const [all, approved] = await Promise.all([
+      axios.get<Venue[]>('/venues'),
+      id ? axios.get<Venue[]>('/venues', { params: { group_id: id } }).catch(() => ({ data: [] })) : { data: [] },
+    ])
+    if (id !== group.value?.id) return
+    venues.value = [...new Map([...approved.data, ...all.data].map(venue => [venue.id, venue])).values()]
+      .filter(venue => venue.id !== CHURCH_VENUE_ID)
+    venuesReady.value = true
+  } catch {
+    venuesFailed.value = true
+  } finally {
+    venuesLoading.value = false
+  }
+}
 const saving = ref(false)
 const adding = ref(false)
 const roleName = ref(hasPermission('groups.edit') ? 'Member' : 'Leader')
@@ -71,6 +119,7 @@ const loadGroup = (id) => {
     .then((response) => {
       group.value = response.data
       adminName.value = response.data.administratorRoleName || 'Group Administrator'
+      void loadApprovedVenues(Number(id))
       isLoading.value = false
     })
     .catch(() => {
@@ -121,7 +170,9 @@ const openEdit = () => {
     contactEmail: group.value.contactEmail || '',
     contactPhone: group.value.contactPhone || '',
   }
+  groupVenueIds.value = [...(group.value.venueIds ?? [])]
   editing.value = true
+  void loadVenues()
 }
 
 const saveGroup = async () => {
@@ -132,6 +183,7 @@ const saveGroup = async () => {
   saving.value = true
   try {
     const response = await axios.patch(`/groups/${group.value.id}`, {
+      ...(venuesReady.value ? { venueIds: groupVenueIds.value } : {}),
       name: draft.value.name.trim(),
       description: draft.value.description.trim() || null,
       categoryId: draft.value.categoryId ? Number(draft.value.categoryId) : null,
@@ -142,6 +194,7 @@ const saveGroup = async () => {
     group.value = { ...response.data, members: group.value.members }
     editing.value = false
     notice.value = 'Group saved.'
+    void loadApprovedVenues(group.value.id)
   } catch (err) {
     actionError.value = messageOf(err, "Couldn't save this group.")
   } finally {
@@ -382,6 +435,16 @@ const addEvent = () => {
             <Button :show-loader="addingAdmin" :disabled="!pickedAdmin" @click="addAdministrator">Add administrator</Button>
           </div>
         </div>
+        <section class="app-panel app-panel-pad space-y-3 py-6" aria-label="Group venues">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2>Venues</h2>
+            <Button v-if="canCreateVenue" stealth @click="creatingVenue = true">Create venue</Button>
+          </div>
+          <p class="text-sm text-gray-600">Each meeting uses one of these places. The church is always available.</p>
+          <ul v-if="approvedVenues.length" class="space-y-2 text-sm font-medium text-slate-800">
+            <li v-for="venue in approvedVenues" :key="venue.id">{{ venue.name }}</li>
+          </ul>
+        </section>
         <div class="app-panel app-panel-pad py-6">
           <h2>About</h2>
           <p v-if="group.category" class="mt-3 text-sm text-gray-600">{{ group.category.name }}</p>
@@ -412,6 +475,18 @@ const addEvent = () => {
           <option value="archived">Archived</option>
         </select>
       </label>
+      <fieldset class="space-y-2 rounded-lg border border-slate-200 p-3">
+        <legend class="app-label px-1">Approved venues</legend>
+        <p class="text-xs text-slate-600">Choose the places this group can meet. Each meeting picks one. The church is always available.</p>
+        <p v-if="venuesLoading" role="status" class="text-sm">Loading venues…</p>
+        <p v-else-if="venuesFailed" class="text-sm text-rose-700" role="alert">Could not load venues. <button type="button" class="underline" @click="loadVenues">Try again</button></p>
+        <div v-else class="grid gap-2">
+          <label v-for="venue in venues" :key="venue.id" class="flex items-center gap-2 text-sm text-slate-800">
+            <input v-model="groupVenueIds" type="checkbox" :value="venue.id" /> {{ venue.name }}
+          </label>
+          <p v-if="venues.length === 0" class="text-xs text-slate-600">No additional venues available. Add them in Settings → Venues.</p>
+        </div>
+      </fieldset>
       <label class="block text-sm"><span class="app-label">Contact email</span><input v-model="draft.contactEmail" type="email" class="app-field" /></label>
       <label class="block text-sm"><span class="app-label">Contact phone</span><input v-model="draft.contactPhone" class="app-field" /></label>
     </div>
@@ -422,5 +497,6 @@ const addEvent = () => {
       </div>
     </template>
   </Dialog>
-  <MemberHomeAddress v-if="addressMember" :key="addressMember.id" :member="addressMember" :editable="!!ledStudy || hasPermission('addresses.edit')" @close="addressMember = null" />
+  <VenueEditor v-if="creatingVenue && group" :group-id="group.id" @close="creatingVenue = false" @saved="groupVenueCreated" />
+  <MemberHomeAddress v-if="addressMember"  :key="addressMember.id" :member="addressMember" :editable="!!ledStudy || hasPermission('addresses.edit')" @close="addressMember = null" />
 </template>

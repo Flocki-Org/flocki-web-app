@@ -23,7 +23,7 @@ const primarySermon = computed(() => {
   return sermons.find(item => clean(item.title) || clean(item.scriptureReference))
     ?? sermons.find(item => person(item))
 })
-const venue = computed(() => locationLine(props.occurrence?.location))
+const venue = computed(() => locationLine(props.occurrence?.location, props.occurrence?.venue))
 const time = computed(() => props.occurrence ? timeRange(props.occurrence) : '')
 const duration = computed(() => props.items.reduce((total, item) => total + scheduledMinutes(item), 0))
 const scheduled = computed(() => Boolean(props.starts[0]))

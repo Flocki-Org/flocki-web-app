@@ -128,6 +128,7 @@ function dateChanges(current: Occurrence, value: EventDraft) {
     date: value.startDate === current.date ? undefined : value.startDate,
     startTime: value.startTime || null,
     endTime: value.endTime || null,
+    venueId: value.venueId,
     location: locationPayload(value.location),
   }
 }
@@ -142,6 +143,7 @@ function seriesChanges(value: EventDraft) {
     allDay: value.allDay,
     startTime: value.allDay ? null : value.startTime || null,
     endTime: value.allDay ? null : value.endTime || null,
+    venueId: value.venueId,
     location: locationPayload(value.location),
     recurrence: recurrencePayload(value.recurrence),
   }
@@ -259,7 +261,7 @@ async function loadBookletRequest() {
           <p class="mt-1 text-lg font-medium text-gray-900">{{ timeRange(occurrence) }}</p>
           <p class="mt-2 text-sm text-gray-600">{{ occurrence.scheduleLabel }}</p>
           <p v-if="occurrence.groupName" class="mt-2 text-sm text-gray-600">{{ occurrence.groupName }}</p>
-          <p v-if="locationLine(occurrence.location)" class="mt-2 text-sm text-gray-700">{{ locationLine(occurrence.location) }}</p>
+          <p v-if="locationLine(occurrence.location, occurrence.venue)" class="mt-2 text-sm text-gray-700">{{ locationLine(occurrence.location, occurrence.venue) }}</p>
           <a v-if="occurrence.location.onlineUrl" class="mt-1 block text-sm" :href="occurrence.location.onlineUrl">{{ occurrence.location.onlineUrl }}</a>
           <p v-if="occurrence.description" class="mt-4 text-sm leading-6 text-gray-700">{{ occurrence.description }}</p>
           <p v-if="occurrence.status === 'cancelled'" class="mt-4 text-sm font-medium text-red-700">

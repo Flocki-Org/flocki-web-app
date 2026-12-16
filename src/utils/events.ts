@@ -130,7 +130,8 @@ export function groupByDate<T extends { date: string }>(items: T[]) {
   return groups
 }
 
-export function locationLine(location?: Occurrence['location'] | null) {
+export function locationLine(location?: Occurrence['location'] | null, venue?: Occurrence['venue']) {
+  if (venue) return [venue.name, venue.address].filter(Boolean).join(' · ')
   if (!location) return ''
   const address = location.address
   const addressText = address

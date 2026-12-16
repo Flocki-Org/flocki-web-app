@@ -1,3 +1,4 @@
+import type { Venue } from '@/api/venues'
 import type { PlanDuty } from '@/api/rosters'
 import { axios } from '@/axios'
 
@@ -80,6 +81,8 @@ export interface EventSeries extends WebsiteVisibility {
   groupId?: number | null
   groupName?: string | null
   imageId?: number | null
+  venueId?: number | null
+  venue?: Venue | null
   location: EventLocation
   startDate: string
   startTime?: string | null
@@ -106,7 +109,10 @@ export interface Occurrence extends WebsiteVisibility {
   groupId?: number | null
   groupName?: string | null
   imageId?: number | null
+  venueId?: number | null
+  venue?: Venue | null
   location: EventLocation
+  venueOverride?: boolean
   isRecurring: boolean
   scheduleLabel: string
   status: 'scheduled' | 'cancelled'
@@ -201,6 +207,8 @@ export interface EventDraft extends WebsiteVisibility {
   startTime?: string | null
   endTime?: string | null
   allDay: boolean
+  venueId?: number | null
+  venueName?: string | null
   location: LocationInput
   recurrence: Recurrence | null
 }
@@ -250,6 +258,8 @@ export function draftFromSeries(series: EventSeries, date?: string): EventDraft 
     endTime: series.endTime?.slice(0, 5) ?? '',
     allDay: series.allDay,
     ...websitePayload(series),
+    venueId: series.venueId ?? undefined,
+    venueName: series.venue?.name,
     location: {
       useChurchAddress: series.location.useChurchAddress,
       addressId: series.location.address?.id ?? null,
@@ -279,6 +289,8 @@ export function draftFromOccurrence(occurrence: Occurrence): EventDraft {
     endTime: occurrence.endTime?.slice(0, 5) ?? '',
     allDay: occurrence.allDay,
     ...websitePayload(occurrence),
+    venueId: occurrence.venueOverride || !occurrence.isRecurring ? occurrence.venueId ?? undefined : undefined,
+    venueName: occurrence.venue?.name,
     location: {
       useChurchAddress: occurrence.location.useChurchAddress,
       addressId: occurrence.location.address?.id ?? null,
@@ -452,6 +464,7 @@ export function draftPayload(draft: EventDraft) {
     endTime: draft.allDay ? null : draft.endTime || null,
     allDay: draft.allDay,
     ...websitePayload(draft),
+    venueId: draft.venueId,
     location: locationPayload(draft.location),
     recurrence: recurrencePayload(draft.recurrence),
   }
