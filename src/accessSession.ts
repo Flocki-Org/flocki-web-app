@@ -68,6 +68,7 @@ const routePermissions: Record<string, string[]> = {
   'named-service-template': ['service_templates.view'], 'new-service-template': ['service_templates.create'],
   songs: ['songs.view'], song: ['songs.view'], 'ccli-report': ['song_usage.export'],
   'song-booklet-builder': ['song_sheets.view'], 'worship-group': ['groups.view'],
+  'church-settings': ['church.view'],
   'users-and-access': ['users.view', 'users.invite', 'roles.view', 'roles.assign', 'audit.view'],
   giving: [], website: ['website.edit'],
 }

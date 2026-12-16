@@ -95,14 +95,15 @@ import { sectionKey as menuKey } from '@/utils/sidebarMenu'
 import { useNavigationMenu } from '@/composables/useNavigationMenu'
 import { accessIdentity } from '@/accessSession'
 import { useRoute } from 'vue-router'
-import { getFullImageUrl } from '@/imageUtils'
+import { churchLogo } from '@/churchLogo'
 import { useSidebar } from '@/composables/useSidebar'
 import flockiLogo from '@/assets/flocki_logo.jpg'
 
 const route = useRoute()
 const { isOpen, close } = useSidebar()
 const openSubmenus = ref(new Map())
-const logoSrc = ref(getFullImageUrl('/church/logo'))
+const logoSrc = ref(churchLogo.value)
+watch(churchLogo, url => { logoSrc.value = url })
 const useFallbackLogo = () => {
   logoSrc.value = flockiLogo
 }
