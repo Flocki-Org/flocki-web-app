@@ -2,7 +2,7 @@
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
-import { ref, reactive, inject, computed} from 'vue'
+import { ref, reactive, inject, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRepo } from 'pinia-orm'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
@@ -33,6 +33,20 @@ const total = ref(0)
 const totalPages = ref(0)
 const searchTerm = ref('')
 const statusFilter = ref('')
+const resultsPanel = ref<HTMLElement | null>(null)
+const showDesktopTable = ref(false)
+watch(resultsPanel, (panel, _, onCleanup) => {
+  if (!panel) return
+  // Match the Song Library breakpoint against the available space (after sidebar and gutters).
+  const threshold = 53 * (Number.parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
+  showDesktopTable.value = panel.clientWidth >= threshold
+  const observer = new ResizeObserver(([entry]) => {
+    if (entry) showDesktopTable.value = entry.contentRect.width >= threshold
+  })
+  observer.observe(panel)
+  onCleanup(() => observer.disconnect())
+})
+
 const selectedIds = ref<number[]>([])
 const actionError = ref('')
 const actionNotice = ref('')
@@ -54,6 +68,8 @@ const newPerson = reactive({
 const people = computed(() => {
   return useRepo(Person).all()
 })
+
+const displayStatus = (value: string) => value.replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase())
 
 const compactDate = (value?: string | null) => (value ? dayjs(value).format("D MMM YYYY") : '')
 
@@ -249,7 +265,7 @@ const createPerson = () => {
       </div>
     </div>
     <div class="app-page-section" v-if="!isLoadingPeople && !loadFailed && (people.length > 0 || searchTerm.trim() || statusFilter)">
-      <div class="app-panel">
+      <div ref="resultsPanel" class="app-panel">
         <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:px-6">
           <div class="flex grow flex-wrap gap-1.5">
             <button type="button" class="app-toolbar-btn" aria-label="Archive selected" @click="archiveSelected">
@@ -302,7 +318,43 @@ const createPerson = () => {
           </div>
         </div>
         <p v-if="people.length === 0" class="px-4 py-8 text-center text-sm text-gray-500 sm:px-6">No people match these filters.</p>
-        <div class="app-table-wrap" v-else>
+        <div v-else-if="!showDesktopTable" class="people-results-compact">
+          <label class="flex min-h-11 items-center gap-2.5 border-b border-gray-100 px-4 text-sm text-gray-600">
+            <input type="checkbox" class="size-4 shrink-0 accent-sky-600"
+              :checked="allOnPageSelected" @change="togglePage(($event.target as HTMLInputElement).checked)">
+            Select all on this page
+          </label>
+          <ul role="list" aria-label="People" class="divide-y divide-gray-100">
+            <li v-for="person in people" :key="person.id" class="flex items-start px-3 py-2">
+              <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center">
+                <span class="sr-only">Select {{ person.displayName }}</span>
+                <input type="checkbox" class="size-4 accent-sky-600"
+                  :checked="selectedIds.includes(person.id)" @change="togglePerson(person.id, ($event.target as HTMLInputElement).checked)">
+              </label>
+              <router-link
+                :to="{ name: 'person', params: { id: person.id } }"
+                class="flex min-w-0 flex-1 items-start gap-2.5 rounded-md py-2 pr-1 no-underline hover:bg-gray-50 focus-visible:outline-2 focus-visible:outline-sky-600"
+              >
+                <PersonAvatar :person="person" />
+                <div class="min-w-0 flex-1">
+                  <span class="block wrap-anywhere text-sm font-semibold leading-5 text-gray-900">{{ person.displayName }}</span>
+                  <p v-if="person.preferredName && person.preferredName !== person.firstName" class="wrap-anywhere text-xs text-gray-500">
+                    {{ person.firstName }}
+                  </p>
+                  <p v-if="person.email || person.mobileNumber || person.lifecycleStatus" class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600">
+                    <span v-if="person.lifecycleStatus" class="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-700">{{ displayStatus(person.lifecycleStatus) }}</span>
+                    <span v-if="person.email" class="min-w-0 wrap-anywhere">{{ person.email }}</span>
+                    <span v-if="person.mobileNumber">{{ person.mobileNumber }}</span>
+                  </p>
+                </div>
+                <svg aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-gray-400" viewBox="0 0 20 20" fill="none">
+                  <path d="m8 5 5 5-5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </router-link>
+            </li>
+          </ul>
+        </div>
+        <div v-else class="app-table-wrap">
           <table class="app-data-table table-fixed [&_td]:overflow-hidden [&_th]:overflow-hidden [&_td]:px-2.5 [&_th]:px-2.5 sm:[&_td]:px-2.5 sm:[&_th]:px-2.5">
             <colgroup>
               <col class="w-[5%]" />
@@ -334,7 +386,7 @@ const createPerson = () => {
               <tr class="group" v-for="person in people" :key="person.id">
                 <td class="w-12">
                   <div class="flex items-center justify-center">
-                    <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" :checked="selectedIds.includes(person.id)" :aria-label="`Select ${person.firstName}`" @change="togglePerson(person.id, ($event.target as HTMLInputElement).checked)">
+                    <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" :checked="selectedIds.includes(person.id)" :aria-label="`Select ${person.displayName}`" @change="togglePerson(person.id, ($event.target as HTMLInputElement).checked)">
                   </div>
                 </td>
                 <td class="overflow-hidden">
