@@ -43,6 +43,11 @@ const router = createRouter({
           component: () => import('@/views/ChurchSettingsView.vue'),
         },
         {
+          path: 'settings/venues',
+          name: 'venue-settings',
+          component: () => import('@/views/VenuesSettingsView.vue'),
+        },
+        {
           path: 'settings/menu',
           name: 'menu-order',
           component: () => import('@/views/Layout/MenuOrderView.vue'),

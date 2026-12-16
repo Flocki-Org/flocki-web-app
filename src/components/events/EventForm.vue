@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import type { AxiosInstance } from 'axios'
-import { computed, inject, onMounted, ref } from 'vue'
+import { computed, inject, onMounted, ref, watch } from 'vue'
 import type { Address, EventDraft, EventType } from '@/api/events'
 import AddressEntry from '@/components/AddressEntry.vue'
 import { addressProblem, emptyAddress } from '@/addressForm'
+import { CHURCH_VENUE_ID, ONLINE_VENUE_ID, readVenueId, type Venue } from '@/api/venues'
 import RecurrenceEditor from '@/components/events/RecurrenceEditor.vue'
 
 const props = defineProps<{
@@ -22,6 +23,49 @@ const axios = inject<AxiosInstance>('axios')!
 const types = ref<EventType[]>([])
 const groups = ref<{ id: number; name: string }[]>([])
 const addresses = ref<Address[]>([])
+const venues = ref<Venue[]>([])
+const venuesReady = ref(false)
+const venueLoadError = ref(false)
+const retryVenues = ref(0)
+const inheritedVenue = computed(() => props.mode === 'occurrence' && !!props.modelValue.venueName && props.modelValue.venueId === undefined)
+const savedVenue = computed(() => props.modelValue.venueId != null)
+const requiresVenue = computed(() => props.mode === 'create' && props.modelValue.groupId != null && venuesReady.value)
+const showLegacyLocation = computed(() => {
+  if (savedVenue.value || inheritedVenue.value || requiresVenue.value) return false
+  if (props.mode !== 'occurrence' || props.onceOff || !venuesReady.value) return true
+  const legacy = props.modelValue.location
+  return props.modelValue.venueId === undefined && !!(legacy.useChurchAddress || legacy.addressId || legacy.venue)
+})
+const selectedVenue = computed(() => venues.value.find(v => v.id === props.modelValue.venueId))
+watch([() => props.modelValue.groupId, retryVenues], ([groupId], _previous, onCleanup) => {
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  venues.value = []
+  venuesReady.value = false
+  venueLoadError.value = false
+  void axios.get<Venue[]>('/venues', { params: groupId != null ? { group_id: groupId } : {}, signal: controller.signal })
+    .then(({ data }) => {
+      if (controller.signal.aborted || !Array.isArray(data)) return
+      venues.value = data
+      venuesReady.value = true
+      if (props.mode === 'create' && props.modelValue.venueId === undefined &&
+          props.modelValue.location.useChurchAddress && data.some(v => v.id === CHURCH_VENUE_ID)) {
+        patch({ venueId: CHURCH_VENUE_ID })
+      }
+    })
+    .catch(err => {
+      if (!controller.signal.aborted && err?.response?.status !== 404) venueLoadError.value = true
+    })
+}, { immediate: true })
+
+function chooseGroup(groupId: number | null) {
+  patch({ groupId, ...(savedVenue.value && props.modelValue.venueId !== CHURCH_VENUE_ID ? { venueId: null, venueName: null } : {}) })
+}
+
+function chooseVenue(value: string) {
+  const venueId = readVenueId(value)
+  patch({ venueId, venueName: venues.value.find(v => v.id === venueId)?.name ?? null })
+}
 const addingAddress = ref(false)
 const addressError = ref('')
 const newAddress = ref(emptyAddress())
@@ -43,8 +87,8 @@ const addressLine = (address: Address) =>
 onMounted(async () => {
   const [typeResponse, groupResponse, addressResponse] = await Promise.all([
     axios.get<EventType[]>('/events/types'),
-    axios.get('/groups', { params: { page: 1, page_size: 100 } }),
-    axios.get<Address[]>('/addresses'),
+    axios.get('/groups', { params: { page: 1, page_size: 100 } }).catch(() => ({ data: { items: [] } })),
+    axios.get<Address[]>('/addresses').catch(() => ({ data: [] })),
   ])
   types.value = props.serviceOnly ? typeResponse.data.filter(type => type.hasOrderOfService) : typeResponse.data
   groups.value = groupResponse.data.items ?? []
@@ -58,6 +102,9 @@ const chooseType = (id: number) => {
   const type = types.value.find((entry) => entry.id === id)
   patch({
     eventTypeId: id,
+    ...(props.mode === 'create' && props.modelValue.venueId === undefined &&
+      type?.defaultLocation === 'church' && venues.value.some(v => v.id === CHURCH_VENUE_ID)
+      ? { venueId: CHURCH_VENUE_ID } : {}),
     location: {
       ...props.modelValue.location,
       useChurchAddress: type ? type.defaultLocation === 'church' : props.modelValue.location.useChurchAddress,
@@ -146,7 +193,7 @@ const saveAddress = async () => {
 
     <div v-if="seriesFields">
       <label class="app-label" for="event-group">Group</label>
-      <select id="event-group" class="app-field" :value="modelValue.groupId ?? ''" @change="patch({ groupId: Number(($event.target as HTMLSelectElement).value) || null })">
+      <select id="event-group" class="app-field" :value="modelValue.groupId ?? ''" @change="chooseGroup(Number(($event.target as HTMLSelectElement).value) || null)">
         <option value="">No group</option>
         <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
       </select>
@@ -155,6 +202,19 @@ const saveAddress = async () => {
 
     <fieldset class="space-y-3">
       <legend class="app-label">Location</legend>
+      <div v-if="venuesReady" class="space-y-1">
+        <label class="app-label" for="event-venue">Venue</label>
+        <select id="event-venue" class="app-field" :required="requiresVenue" :value="modelValue.venueId ?? ''" @change="chooseVenue(($event.target as HTMLSelectElement).value)">
+          <option value="">{{ mode === 'occurrence' && !onceOff ? 'Use the series venue' : requiresVenue ? 'Choose a venue' : 'No saved venue' }}</option>
+          <option v-if="savedVenue && !selectedVenue" :value="modelValue.venueId" disabled>{{ modelValue.venueName || 'Current venue' }}</option>
+          <option v-for="venue in venues" :key="venue.id" :value="venue.id">{{ venue.name }}</option>
+        </select>
+        <p v-if="selectedVenue?.address" class="text-xs text-slate-600">{{ selectedVenue.address }}</p>
+        <p v-else-if="inheritedVenue" class="text-xs text-slate-600">Current venue: {{ modelValue.venueName }}</p>
+        <p v-else-if="modelValue.groupId" class="text-xs text-slate-600">Choose one of this group’s approved venues, or the church.</p>
+      </div>
+      <p v-if="venueLoadError" class="text-xs text-rose-700" role="alert">Could not load saved venues. <button type="button" class="underline" @click="retryVenues++">Try again</button></p>
+      <template v-if="showLegacyLocation">
       <label class="inline-flex items-center gap-2 text-sm text-gray-700">
         <input
           type="checkbox"
@@ -188,13 +248,16 @@ const saveAddress = async () => {
         :value="modelValue.location.venue ?? ''"
         @input="patch({ location: { ...modelValue.location, venue: ($event.target as HTMLInputElement).value } })"
       />
+      </template>
       <input
         class="app-field"
         type="url"
+        aria-label="Online meeting link"
         placeholder="Online link"
         :value="modelValue.location.onlineUrl ?? ''"
         @input="patch({ location: { ...modelValue.location, onlineUrl: ($event.target as HTMLInputElement).value } })"
       />
+      <p v-if="modelValue.venueId === ONLINE_VENUE_ID" class="text-xs text-slate-600">This link is for this event. You can set a different link for another meeting.</p>
     </fieldset>
 
     <RecurrenceEditor v-if="seriesFields" :start-date="modelValue.startDate" :model-value="modelValue.recurrence" @update:model-value="patch({ recurrence: $event })" />
