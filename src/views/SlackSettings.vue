@@ -32,8 +32,12 @@ async function run(op:string, payload:object={}){
       const {data}=await axios.post(url+'/settings/'+op,payload)
       if(op==='connect' || op==='reconnect'){sessionStorage.setItem('slack-state',new URL(data).searchParams.get('state')!);location.assign(data);return}
       if(op==='review'){
-        note.value=['missing','extra','unlinked'].map(k=>k+' · '+(data[k].map((id:string)=>
+        const labels={missing:'Eligible but not in channel',extra:'Channel members outside the eligible audience',unlinked:'Eligible but not linked to Slack'}
+        note.value=(Object.keys(labels) as (keyof typeof labels)[]).map(k=>labels[k]+' · '+(data[k].map((id:string)=>
           k==='unlinked'?state.value?.users[id]||id:directory.value.members[id]||id).join(', ')||'none')).join(' / ')
+        if((payload as {kind?:string}).kind==='task'){
+          note.value+=' / '+(data.extra.length?'Delivery blocked: everyone in the channel must be linked to an eligible account.':'No outside channel members. Missing or unlinked Flocki assignees do not block delivery.')
+        }
         return
       }
       if(op==='test'){note.value='Test message sent.';return}
@@ -153,7 +157,7 @@ onMounted(async()=>{
           <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{name}}</option></select>
         <button :disabled="!channel" @click="run('test',{channel})">Send test</button>
         <h2>Delivery rules</h2>
-        <p>Invite the bot to each destination. Tasks require a private channel with matching membership.</p>
+        <p>Invite the bot to each destination. Each person in a private task channel must be linked to an eligible Flocki account. Flocki assignees don't have to join Slack.</p>
         <article v-for="(r,i) in state.routes" :key="i">
           <select v-model="r.owner" aria-label="Group or role"><option value="">Choose group or role</option>
             <option v-for="(name,id) in state.owners" :key="id" :value="id">{{name}}</option></select>
