@@ -8,7 +8,10 @@ import {
   ref,
   watch,
 } from "vue";
-import { useRoute } from "vue-router";
+import FlowEditor from "./FlowEditor.vue";
+import FlowOptions from "./FlowOptions.vue";
+import Icon from "./FlowIcon.vue";
+import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import type { AxiosInstance } from "axios";
 import { hasPermission } from "@/accessSession";
 import CachedImage from "@/components/CachedImage.vue";
@@ -39,14 +42,27 @@ const root = "/people-flows";
 const flows = ref<Flow[]>([]),
   draft = ref<Flow>(),
   defaults = ref<Options>();
-const fields: Record<keyof Options, string> = {
-  flexible: "Allow credit for later steps out of order",
-  repeat: "Allow a new run after completion or withdrawal",
-  corrections: "Allow managers to undo the last credit with a reason",
-  notifyActor: "Include the operator if selected as a recipient",
+const loading = ref(true),
+  finding = ref(false),
+  warning = ref(false),
+  hasMore = ref(false);
+const states = computed(() =>
+  manage.value ? ["published", "draft", "archived"] : ["published", "archived"],
+);
+const listed = computed(() =>
+  flows.value.filter((f) => f.state === filter.value),
+);
+const filters: Record<string, string> = {
+  published: "Published",
+  draft: "Drafts",
+  archived: "Archived",
 };
-const options = computed(() =>
-  settings.value ? defaults.value : draft.value?.options,
+const total = computed(() =>
+  columns.value.reduce((sum, c) => sum + c.count, 0),
+);
+const savedOptions = ref("");
+const changed = computed(
+  () => defaults.value && JSON.stringify(defaults.value) !== savedOptions.value,
 );
 const flow = computed(() =>
   flows.value.find((f) => f.id === Number(route.params.flowId)),
@@ -65,7 +81,6 @@ const selected = ref<number>(),
   message = ref(""),
   error = ref("");
 const dragging = ref<Card>(),
-  index = ref(-1),
   adding = ref(false),
   failed = ref<number[]>([]);
 const available = computed(() =>
@@ -80,7 +95,10 @@ async function refresh() {
   error.value = "";
   try {
     if (settings.value) {
-      defaults.value = (await http.get(root + "/settings")).data;
+      const { data } = await http.get(root + "/settings");
+      if (stamp !== generation) return;
+      defaults.value = data;
+      savedOptions.value = JSON.stringify(data);
       return;
     }
     const list: Flow[] = (await http.get(root)).data;
@@ -92,6 +110,7 @@ async function refresh() {
         list.some((f) => f.id === c.flow),
       );
       history.value = data.history;
+      hasMore.value = data.history.length === 25;
     } else if (route.params.flowId) {
       const current = list.find((f) => f.id === Number(route.params.flowId));
       if (!current || !view.value) throw Error();
@@ -102,7 +121,9 @@ async function refresh() {
       if (data.revision !== current.revision) throw Error();
       columns.value = data.columns;
       if (!selected.value && route.query.card) {
-        selected.value = columns.value.find(col => col.cards.some(card => String(card.id) === route.query.card))?.step;
+        selected.value = columns.value.find((col) =>
+          col.cards.some((card) => String(card.id) === route.query.card),
+        )?.step;
       }
       if (!current.steps.some((s) => s.id === selected.value))
         selected.value = current.steps[0].id;
@@ -121,6 +142,8 @@ async function refresh() {
       columns.value = [];
       error.value = "Could not load People Flows.";
     }
+  } finally {
+    if (stamp === generation) loading.value = false;
   }
 }
 async function more(step?: number) {
@@ -136,23 +159,72 @@ async function more(step?: number) {
       const { data } = await http.get("/people/" + props.personId + "/flows", {
         params: { cursor: history.value.length },
       });
-      if (stamp === generation) history.value.push(...data.history);
+      if (stamp === generation) {
+        history.value.push(...data.history);
+        hasMore.value = data.history.length === 25;
+      }
     }
   } catch {
     error.value = "Could not load more results.";
   }
 }
 function focus() {
-  if (!busy.value && !draft.value && !settings.value) refresh();
+  if (!busy.value && !draft.value && !settings.value && !pending.value)
+    refresh();
 }
 onMounted(() => window.addEventListener("focus", focus));
 onUnmounted(() => {
   generation++;
+  clearTimeout(timer);
+  clearTimeout(personTimer);
   window.removeEventListener("focus", focus);
 });
+function discardSettings() {
+  return (
+    !settings.value ||
+    !changed.value ||
+    confirm("Discard your changes to the flow defaults?")
+  );
+}
+onBeforeRouteLeave(discardSettings);
+onBeforeRouteUpdate(discardSettings);
+const dialog = ref<HTMLDialogElement>();
+const pending = ref<{
+  title: string;
+  detail: string;
+  button: string;
+  reason: boolean;
+  run: (reason: string) => void;
+}>();
+const reason = ref("");
+async function ask(
+  title: string,
+  detail: string,
+  button: string,
+  run: (reason: string) => void,
+  correction = false,
+) {
+  reason.value = "";
+  pending.value = { title, detail, button, reason: correction, run };
+  await nextTick();
+  dialog.value?.showModal();
+}
+function confirmAction() {
+  const action = pending.value;
+  if (!action || (action.reason && !reason.value.trim())) return;
+  dialog.value?.close();
+  pending.value = undefined;
+  action.run(reason.value.trim());
+}
 watch(
   () => route.fullPath,
   () => {
+    loading.value = true;
+    query.value = "";
+    active.value = [];
+    history.value = [];
+    pending.value = undefined;
+    defaults.value = undefined;
     selected.value = undefined;
     draft.value = undefined;
     search.value = "";
@@ -168,15 +240,24 @@ watch(search, () => {
   clearTimeout(timer);
   timer = setTimeout(refresh, 250);
 });
-watch(query, async (q) => {
+let personTimer: ReturnType<typeof setTimeout>;
+watch(query, (q) => {
+  clearTimeout(personTimer);
   candidates.value = [];
-  if (!q.trim()) return;
-  try {
-    const { data } = await http.get(root + "/candidates", { params: { q } });
-    if (q === query.value) candidates.value = data;
-  } catch {
-    error.value = "Search failed.";
-  }
+  finding.value = !!q.trim();
+  if (!finding.value) return;
+  personTimer = setTimeout(async () => {
+    try {
+      const { data } = await http.get(root + "/candidates", {
+        params: { q: q.trim() },
+      });
+      if (q === query.value) candidates.value = data;
+    } catch {
+      if (q === query.value) error.value = "Could not search for people.";
+    } finally {
+      if (q === query.value) finding.value = false;
+    }
+  }, 220);
 });
 async function submit(save: () => Promise<any>, success: string) {
   if (busy.value) return;
@@ -185,16 +266,21 @@ async function submit(save: () => Promise<any>, success: string) {
   message.value = "";
   try {
     const result = await save();
-    message.value = result?.data?.warning
+    warning.value = !!result?.data?.warning;
+    message.value = warning.value
       ? "Progress saved. No eligible recipient could be notified."
       : success;
+    if (draft.value) filter.value = draft.value.state || "draft";
     draft.value = undefined;
     adding.value = false;
     query.value = "";
     await refresh();
   } catch (e: any) {
     const detail = e.response?.data?.detail;
-    if (e.response?.status === 409) {
+    if (e.response?.status === 409 && draft.value) {
+      error.value =
+        "The flow has changed. Your edits are still here. Reopen the flow before making further changes.";
+    } else if (e.response?.status === 409) {
       await refresh();
       error.value =
         (typeof detail === "string" ? detail : "Progress changed.") +
@@ -218,58 +304,83 @@ function command(
 ) {
   const dest = c ? nextStep(f, c) : f.steps[0];
   const op = operation || (c ? (dest ? "advance" : "complete") : "enrol");
-  let reason = "";
-  if (op === "correct_previous") {
-    reason = window.prompt("Reason for correction")?.trim() || "";
-    if (!reason) return;
-  }
+  const name = c?.name || candidates.value.find((p) => p.id === person)?.name;
   const title =
     op === "withdraw"
       ? "Withdraw from " + f.name
       : op === "credit"
         ? "Record credit for " + credit?.name
-        : reason
-          ? "Undo last credit"
+        : op === "correct_previous"
+          ? "Undo the last credit"
           : c
             ? actionLabel(f, c)
-            : "Enter " + f.name + " · " + dest.name;
+            : "Join " + f.name + " at " + dest.name;
   const audience = ["enrol", "advance"].includes(op)
-    ? dest?.audience.join(", ")
+    ? dest?.audience
+        .map(
+          (k) =>
+            ({ user: "accounts", role: "access roles", group: "groups" })[k] ||
+            k,
+        )
+        .join(", ")
     : "";
-  if (
-    !window.confirm(
-      title +
-        "?\n" +
-        (audience
-          ? "Notify configured recipients by " + audience + "."
-          : "No notifications will be sent."),
-    )
-  )
-    return;
-  const shared = { command: crypto.randomUUID(), revision: f.revision };
-  submit(
-    () =>
-      c
-        ? http.post("/people-flow-enrolments/" + c.id + "/transitions", {
-            ...shared,
-            version: c.version,
-            operation: op,
-            reason,
-            credit: credit?.id,
-          })
-        : http.post(root + "/" + f.id + "/enrolments", { ...shared, person }),
-    "Progress saved.",
+  dragging.value = undefined;
+  ask(
+    title + "?",
+    (name ? name + " · " : "") +
+      f.name +
+      "\n" +
+      (audience
+        ? "Notify eligible recipients from the selected " + audience + "."
+        : "No notifications will be sent."),
+    op === "withdraw"
+      ? "Withdraw"
+      : op === "enrol"
+        ? "Add to flow"
+        : op === "complete"
+          ? "Complete flow"
+          : "Confirm",
+    (reason) => {
+      const shared = { command: crypto.randomUUID(), revision: f.revision };
+      submit(
+        () =>
+          c
+            ? http.post("/people-flow-enrolments/" + c.id + "/transitions", {
+                ...shared,
+                version: c.version,
+                operation: op,
+                reason,
+                credit: credit?.id,
+              })
+            : http.post(root + "/" + f.id + "/enrolments", {
+                ...shared,
+                person,
+              }),
+        op === "withdraw"
+          ? "Withdrawn from " + f.name + "."
+          : op === "complete"
+            ? f.name + " completed."
+            : op === "advance" || op === "enrol"
+              ? (name || "Person") + " is now in " + dest.name + "."
+              : "Progress updated.",
+      );
+    },
+    op === "correct_previous",
   );
 }
 function blank(): Step {
   return { name: "", instructions: "", actions: [], audience: [] };
 }
 async function edit(f?: Flow) {
+  const stamp = generation;
+  busy.value = true;
+  error.value = "";
   try {
     const [opts, people] = await Promise.all([
       http.get(root + "/settings"),
       http.get(root + "/targets"),
     ]);
+    if (stamp !== generation) return;
     targets.value = people.data;
     draft.value = f
       ? JSON.parse(JSON.stringify(f))
@@ -283,61 +394,76 @@ async function edit(f?: Flow) {
     message.value = "";
   } catch {
     error.value = "Unable to load the editor.";
+  } finally {
+    busy.value = false;
   }
 }
-function reorder(from: number, to: number) {
-  const steps = draft.value!.steps;
-  if (from >= 0 && to >= 0 && to < steps.length && !draft.value!.locked)
-    steps.splice(to, 0, steps.splice(from, 1)[0]);
-}
 function lifecycle(f: Flow, action: string) {
-  if (
-    action === "publish" &&
-    !window.confirm(
-      "Publish " +
-        f.name +
-        "?\n" +
-        f.steps
-          .map(
-            (s) =>
-              s.name + " · " + (s.audience.join(", ") || "No notifications"),
+  const run = () => {
+    submit(
+      () =>
+        http
+          .post(
+            root + "/" + f.id + "/" + action,
+            {},
+            { params: { revision: f.revision } },
           )
-          .join("\n"),
-    )
-  )
-    return;
-  if (
-    action === "archive" &&
-    !window.confirm("Stop new enrolments? Active runs can still finish.")
-  )
-    return;
-  submit(
-    () =>
-      http
-        .post(
-          root + "/" + f.id + "/" + action,
-          {},
-          { params: { revision: f.revision } },
+          .then((r) => {
+            filter.value = r.data.state;
+            return r;
+          }),
+      action === "duplicate"
+        ? "Copy created in Drafts."
+        : action === "archive"
+          ? "Flow archived."
+          : "Flow published.",
+    );
+  };
+  if (action === "duplicate") return run();
+  if (action === "publish")
+    return ask(
+      "Publish " + f.name + "?",
+      f.steps
+        .map(
+          (s, i) =>
+            i +
+            1 +
+            ". " +
+            s.name +
+            " · " +
+            (s.audience.length
+              ? "Notify by " + s.audience.join(", ")
+              : "No notifications"),
         )
-        .then((r) => {
-          filter.value = r.data.state;
-          return r;
-        }),
-    "Flow saved.",
+        .join("\n"),
+      "Publish",
+      run,
+    );
+  ask(
+    "Archive " + f.name + "?",
+    "New enrolments will stop. Active participants can still finish.",
+    "Archive",
+    run,
   );
 }
 function save() {
   const f = draft.value;
+  if (!f) return;
   submit(
     () =>
-      settings.value
-        ? http.put(root + "/settings", defaults.value)
-        : f!.id
-          ? http.put(root + "/" + f!.id, definition(f!))
-          : http.post(root, definition(f!)),
-    "Settings and changes saved.",
+      f.id
+        ? http.put(root + "/" + f.id, definition(f))
+        : http.post(root, definition(f)),
+    f.state === "published"
+      ? "Changes saved."
+      : "Draft saved. Publish it when ready.",
   );
-  if (f) filter.value = f.state || "draft";
+}
+function saveDefaults() {
+  submit(
+    () => http.put(root + "/settings", defaults.value),
+    "Defaults saved for new flows.",
+  );
 }
 function date(value: string) {
   return new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" });
@@ -346,50 +472,66 @@ const days = (c: Card) =>
   Math.floor((Date.now() - Date.parse(c.entered)) / 86400000);
 </script>
 <template>
-  <section class="flows" :class="{ panel: personId }">
-    <div class="line">
-      <h2>
-        {{
-          personId
-            ? "Active flows"
-            : settings
-              ? "People Flows · Settings"
-              : draft
-                ? "Flow editor"
-                : flow?.name || "People Flows"
-        }}
-      </h2>
-      <RouterLink v-if="flow" to="/people/flows">All flows</RouterLink>
-      <button v-if="personId && progress" @click="adding = !adding">
-        Add to flow
-      </button>
-    </div>
-    <p role="status" v-if="message">{{ message }}</p>
+  <section
+    class="flows"
+    :class="{ panel: personId, compact: settings || draft }"
+  >
+    <p role="status" v-if="message" :class="{ warn: warning }">{{ message }}</p>
     <p role="alert" v-if="error">
-      {{ error }} <button @click="refresh">Reload</button>
+      {{ error }} <button v-if="!draft" @click="refresh">Reload</button>
     </p>
-    <fieldset :disabled="busy">
+    <p v-if="loading" role="status">Loading flows…</p>
+    <fieldset v-else :disabled="busy">
       <template v-if="personId">
-        <div v-if="adding">
+        <header class="row split">
+          <h3 class="row">
+            <Icon name="flow" />Active flows
+            <span class="count">{{ active.length }}</span>
+          </h3>
+          <button class="link" v-if="progress" @click="adding = !adding">
+            <Icon :name="adding ? 'close' : 'plus'" />{{
+              adding ? "Cancel" : "Add to flow"
+            }}
+          </button>
+        </header>
+        <div v-if="adding" class="chooser">
+          <p v-if="!available.length">
+            No other published flows are available.
+          </p>
           <button
             v-for="f in available"
             :key="f.id"
             @click="command(f, personId)"
           >
-            {{ f.name }}
+            {{ f.name }} <Icon name="arrow" /> {{ f.steps[0].name }}
           </button>
-          <p v-if="!available.length">No published flows available.</p>
         </div>
-        <p v-if="!active.length && !error">No active flows</p>
-        <article v-for="c in active" :key="c.id" class="line">
-          <RouterLink :to="'/people/flows/' + c.flow + '?card=' + c.id">{{
-            byId(c.flow).name
-          }}</RouterLink>
-          <span
-            >{{ byId(c.flow).steps.find((s) => s.id === c.step)?.name }} ·
-            {{ c.credits.length + 1 }} of {{ byId(c.flow).steps.length }} ·
-            {{ date(c.entered) }}</span
-          >
+        <p v-if="!active.length && !error && !adding">
+          This person has no active flows.
+        </p>
+        <article v-for="c in active" :key="c.id" class="progressRow row split">
+          <div>
+            <RouterLink
+              :to="'/people/flows/' + c.flow + '?card=' + c.id"
+              class="row"
+              >{{ byId(c.flow).name }}<Icon name="arrow"
+            /></RouterLink>
+            <p>
+              {{ byId(c.flow).steps.find((s) => s.id === c.step)?.name }} ·
+              {{ c.credits.length + 1 }} of {{ byId(c.flow).steps.length }} ·
+              Since {{ date(c.entered) }}
+            </p>
+            <div class="meter" aria-hidden="true">
+              <span
+                v-for="s in byId(c.flow).steps"
+                :key="s.id"
+                :class="{
+                  done: c.credits.includes(s.id!),
+                  now: s.id === c.step,
+                }"
+              />
+            </div>
+          </div>
           <button v-if="progress" @click="command(byId(c.flow), personId, c)">
             {{ actionLabel(byId(c.flow), c) }}
           </button>
@@ -399,202 +541,132 @@ const days = (c: Card) =>
           <p v-for="c in history" :key="c.id">
             {{ byId(c.flow)?.name }} · {{ c.status }} · {{ date(c.ended!) }}
           </p>
-          <button v-if="history.length % 25 === 0" @click="more()">
-            Load more
-          </button>
+          <button v-if="hasMore" @click="more()">Load more</button>
         </details>
       </template>
-      <form v-else-if="settings || draft" @submit.prevent="save">
-        <p v-if="settings">
-          Defaults for new flows. Existing flows keep their settings.
+      <form v-else-if="settings && defaults" @submit.prevent="saveDefaults">
+        <RouterLink class="row crumb" to="/people/flows"
+          ><Icon name="back" />People Flows</RouterLink
+        >
+        <h2>Flow settings</h2>
+        <p class="intro">
+          These defaults apply to new flows. You can change them in each flow’s
+          editor.
         </p>
-        <template v-if="draft"
-          ><label
-            >Flow name
-            <input required maxlength="120" v-model.trim="draft.name"
-          /></label>
-          <label>Description <textarea v-model="draft.description" /></label
-        ></template>
-        <div v-if="options" class="choices">
-          <label v-for="(title, key) in fields" :key="key"
-            ><input
-              type="checkbox"
-              :disabled="key === 'flexible' && draft?.locked"
-              v-model="options[key]"
-            />
-            {{ title }}</label
-          >
+        <div class="surface">
+          <FlowOptions v-model:options="defaults" />
+          <div class="row end">
+            <button
+              type="button"
+              :disabled="!changed"
+              @click="defaults = JSON.parse(savedOptions)"
+            >
+              Reset changes</button
+            ><button class="primary" :disabled="!changed">
+              {{ busy ? "Saving…" : "Save defaults" }}
+            </button>
+          </div>
         </div>
-        <template v-if="draft">
-          <p v-if="draft.locked">
-            Duplicate this flow to change the steps or attendance order.
-          </p>
-          <article
-            v-for="(s, i) in draft.steps"
-            :key="s.id || i"
-            @dragover.prevent
-            @drop.prevent="reorder(index, i)"
-          >
-            <div class="line">
-              <span
-                :draggable="!draft.locked"
-                @dragstart="index = i"
-                @dragend="index = -1"
-                >⠿ Step {{ i + 1 }}</span
-              >
-              <input
-                required
-                maxlength="120"
-                placeholder="Step name"
-                :disabled="draft.locked"
-                v-model.trim="s.name"
-              />
-              <template v-if="!draft.locked">
-                <button
-                  type="button"
-                  aria-label="Move up"
-                  :disabled="!i"
-                  @click="reorder(i, i - 1)"
-                >
-                  ↑
-                </button>
-                <button
-                  type="button"
-                  aria-label="Move down"
-                  :disabled="i === draft.steps.length - 1"
-                  @click="reorder(i, i + 1)"
-                >
-                  ↓
-                </button>
-                <button
-                  type="button"
-                  :disabled="draft.steps.length === 1"
-                  @click="draft.steps.splice(i, 1)"
-                >
-                  Remove
-                </button></template
-              >
-            </div>
-            <textarea
-              v-model="s.instructions"
-              placeholder="Instructions (optional)"
-            />
-            <details>
-              <summary>
-                When someone enters this step ·
-                {{ s.actions.length }} notifications
-              </summary>
-              <div v-for="(a, j) in s.actions" :key="j">
-                <label
-                  ><input type="checkbox" v-model="a.enabled" /> Internal
-                  notification</label
-                >
-                <select
-                  multiple
-                  required
-                  v-model="a.targets"
-                  aria-label="Notification recipients"
-                >
-                  <optgroup
-                    v-for="kind in ['user', 'group', 'role']"
-                    :label="
-                      kind === 'user'
-                        ? 'Accounts'
-                        : kind === 'role'
-                          ? 'Access roles'
-                          : 'Groups'
-                    "
-                    :key="kind"
-                  >
-                    <option
-                      v-for="t in targets.filter((t) =>
-                        t.key.startsWith(kind + ':'),
-                      )"
-                      :key="t.key"
-                      :value="t.key"
-                    >
-                      {{ t.name
-                      }}{{ t.available ? "" : " · no eligible account" }}
-                    </option>
-                  </optgroup>
-                </select>
-                <p
-                  v-if="
-                    a.targets.some(
-                      (k) => !targets.some((t) => t.key === k && t.available),
-                    )
-                  "
-                >
-                  Some recipients are unavailable or have no eligible account.
-                </p>
-                <button type="button" @click="s.actions.splice(j, 1)">
-                  Remove notification
-                </button>
-              </div>
-              <button
-                type="button"
-                @click="
-                  s.actions.push({
-                    enabled: true,
-                    targets: [],
-                    kind: 'internal_notification',
-                  })
-                "
-              >
-                Add notification
-              </button>
-            </details>
-          </article>
-          <button
-            type="button"
-            v-if="!draft.locked"
-            @click="draft.steps.push(blank())"
-          >
-            + Add step
-          </button>
-          <button type="button" @click="draft = undefined">Cancel</button>
-        </template>
-        <button class="primary" :disabled="!options">
-          Save {{ settings ? "defaults" : "flow" }}
-        </button>
       </form>
+      <FlowEditor
+        v-else-if="draft"
+        :draft="draft"
+        :busy="busy"
+        :targets="targets"
+        @cancel="
+          draft = undefined;
+          refresh();
+        "
+        @save="save"
+      />
       <template v-else-if="flow">
-        <p>{{ flow.description }}</p>
-        <div class="line">
-          <input type="search" placeholder="Search board" v-model="search" />
-          <select class="mobile" v-model="selected" aria-label="Current step">
-            <option v-for="s in flow.steps" :key="s.id" :value="s.id">
-              {{ s.name }}
-            </option>
-          </select>
+        <RouterLink to="/people/flows" class="row crumb"
+          ><Icon name="back" />All flows</RouterLink
+        >
+        <header class="row split">
+          <div>
+            <h2>{{ flow.name }}</h2>
+            <p>{{ flow.description }}</p>
+          </div>
+          <div class="row">
+            <button
+              v-if="flow.state !== 'archived' && manage"
+              @click="edit(flow)"
+            >
+              <Icon name="edit" />Edit flow
+            </button>
+            <button
+              class="primary"
+              v-if="progress && flow.state === 'published'"
+              @click="
+                adding = !adding;
+                query = '';
+              "
+            >
+              <Icon :name="adding ? 'close' : 'user'" />{{
+                adding ? "Cancel" : "Add person"
+              }}
+            </button>
+          </div>
+        </header>
+        <p v-if="flow.state === 'archived'" class="warn">
+          Archived · Existing participants can still finish.
+        </p>
+        <div v-if="adding" class="surface chooser">
+          <label
+            >Enrol in {{ flow.steps[0].name
+            }}<input
+              type="search"
+              placeholder="Find a person by name"
+              v-model="query"
+          /></label>
+          <p v-if="finding">Searching…</p>
+          <p v-else-if="query.trim() && !candidates.length">
+            No matching people.
+          </p>
           <button
-            v-if="progress && flow.state === 'published'"
-            @click="adding = !adding"
-          >
-            + Add person
-          </button>
-        </div>
-        <div v-if="adding">
-          <input placeholder="Find a person" v-model="query" /><button
             v-for="p in candidates"
             :key="p.id"
             @click="command(flow, p.id)"
           >
-            {{ p.name }} #{{ p.id }}
+            {{ p.name }} · #{{ p.id }}
           </button>
         </div>
-        <p v-if="dragging">
-          Drop on the next outstanding step only. Use the button to complete the
-          final step.
-        </p>
+        <div class="row split toolbar">
+          <label class="search"
+            ><Icon name="search" /><input
+              type="search"
+              aria-label="Search board"
+              placeholder="Search this board"
+              v-model="search"
+          /></label>
+          <p>
+            {{ total }} {{ search ? "matching" : "active" }} ·
+            {{ flow.steps.length }} steps
+          </p>
+        </div>
+        <select
+          class="narrow selector"
+          v-model="selected"
+          aria-label="Current step"
+        >
+          <option v-for="(s, i) in flow.steps" :key="s.id" :value="s.id">
+            {{ s.name }} ({{ columns[i]?.count }})
+          </option>
+        </select>
+        <div v-if="dragging" class="dragTip" role="status">
+          Move to {{ nextStep(flow, dragging)?.name }} only. Complete earlier
+          steps first.
+        </div>
         <div class="board">
-          <div
+          <section
             class="lane"
             v-for="(col, i) in columns"
             :key="col.step"
             :class="{
               hiddenLane: selected !== col.step,
-              muted: dragging && nextStep(flow, dragging)?.id !== col.step,
+              mutedLane: dragging && nextStep(flow, dragging)?.id !== col.step,
+              drop: dragging && nextStep(flow, dragging)?.id === col.step,
             }"
             @dragover="
               dragging &&
@@ -607,35 +679,63 @@ const days = (c: Card) =>
               command(flow, dragging.person, dragging)
             "
           >
-            <h3>
-              {{ flow.steps[i]?.name }} <small>{{ col.count }}</small>
-            </h3>
-            <p>{{ flow.steps[i]?.instructions }}</p>
+            <header>
+              <div class="row split">
+                <h3 class="row">
+                  <span class="dot" />{{ flow.steps[i]?.name }}
+                </h3>
+                <span class="count">{{ col.count }}</span>
+              </div>
+              <p>{{ flow.steps[i]?.instructions }}</p>
+            </header>
+            <p v-if="!col.count" class="empty">
+              {{ search ? "No matches" : "No one in this step" }}
+            </p>
             <article
               v-for="c in col.cards"
               :key="c.id"
               :id="'run-' + c.id"
+              class="surface card"
               :class="{ highlight: String(c.id) === route.query.card }"
               :draggable="progress && !busy && !!nextStep(flow, c)"
               @dragstart="dragging = c"
               @dragend="dragging = undefined"
             >
-              <RouterLink class="line" :to="'/people/' + c.person"
-                ><CachedImage
+              <RouterLink
+                class="identity"
+                :to="'/people/' + c.person"
+                draggable="false"
+              >
+                <CachedImage
                   v-if="c.image && !failed.includes(c.id)"
                   class="avatar"
                   :src="getPersonImageUrl({ profileImage: { id: c.image } })"
                   @error="failed.push(c.id)"
-                /><span v-else class="avatar">{{ initials(c.name) }}</span
-                >{{ c.name }}</RouterLink
+                /><span v-else class="avatar">{{ initials(c.name) }}</span>
+                <span
+                  >{{ c.name
+                  }}<small class="row" :title="date(c.entered)"
+                    ><Icon name="clock" />{{
+                      days(c) < 1
+                        ? "Entered today"
+                        : days(c) === 1
+                          ? "1 day in step"
+                          : days(c) + " days in step"
+                    }}</small
+                  ></span
+                ></RouterLink
               >
-              <p>
-                {{ days(c) === 0 ? "Today" : days(c) + "d in step" }} ·
-                {{ date(c.entered) }}
-              </p>
               <template v-if="progress">
-                <button @click="command(flow, c.person, c)">
-                  {{ actionLabel(flow, c) }}
+                <button
+                  class="advance"
+                  @click="command(flow, c.person, c)"
+                  :aria-label="actionLabel(flow, c) + ' for ' + c.name"
+                >
+                  {{
+                    nextStep(flow, c)
+                      ? "Move to " + nextStep(flow, c)?.name
+                      : "Complete flow"
+                  }}<Icon :name="nextStep(flow, c) ? 'arrow' : 'check'" />
                 </button>
                 <details>
                   <summary>More actions</summary>
@@ -658,7 +758,10 @@ const days = (c: Card) =>
                   >
                     Undo last credit
                   </button>
-                  <button @click="command(flow, c.person, c, 'withdraw')">
+                  <button
+                    class="danger"
+                    @click="command(flow, c.person, c, 'withdraw')"
+                  >
                     Withdraw
                   </button>
                 </details></template
@@ -667,200 +770,422 @@ const days = (c: Card) =>
             <button v-if="col.count > col.cards.length" @click="more(col.step)">
               Load more
             </button>
-          </div>
+          </section>
         </div>
       </template>
-      <template v-else-if="!route.params.flowId">
-        <div class="line">
-          <select v-model="filter" aria-label="Flow status">
-            <option value="published">Published</option>
-            <option v-if="manage" value="draft">Drafts</option>
-            <option value="archived">Archived</option>
-          </select>
-          <template v-if="manage"
-            ><button class="primary" @click="edit()">+ Create flow</button
-            ><RouterLink to="/settings/people-flows"
-              >Settings</RouterLink
-            ></template
+      <template v-else-if="!route.params.flowId && !settings">
+        <header class="row split">
+          <h2>People Flows</h2>
+          <div v-if="manage" class="row">
+            <RouterLink class="button" to="/settings/people-flows"
+              ><Icon name="sliders" />Settings</RouterLink
+            ><button class="primary" @click="edit()">
+              <Icon name="plus" />Create flow
+            </button>
+          </div>
+        </header>
+        <nav class="filters" aria-label="Flow status">
+          <button
+            v-for="state in states"
+            :key="state"
+            :aria-pressed="filter === state"
+            @click="filter = state"
           >
-        </div>
-        <article
-          v-for="f in flows.filter((f) => f.state === filter)"
-          :key="f.id"
-        >
-          <h3>{{ f.name }}</h3>
+            {{ filters[state] }}
+            <span class="count">{{
+              flows.filter((f) => f.state === state).length
+            }}</span>
+          </button>
+        </nav>
+        <p v-if="!error && !listed.length" class="empty">
+          {{
+            filter === "draft"
+              ? "No drafts yet."
+              : filter === "archived"
+                ? "No archived flows."
+                : "No published flows yet."
+          }}
+        </p>
+        <article class="surface listing" v-for="f in listed" :key="f.id">
+          <div class="row split">
+            <h3>{{ f.name }}</h3>
+            <span class="pill live" v-if="view && f.state !== 'draft'"
+              >{{ f.count }} active</span
+            >
+          </div>
           <p>{{ f.description }}</p>
-          <p>{{ f.steps.map((s) => s.name).join(" → ") }}</p>
-          <RouterLink
-            v-if="view && f.state !== 'draft'"
-            :to="'/people/flows/' + f.id"
-            >Open board · {{ f.count }} active</RouterLink
-          >
-          <template v-if="manage"
-            ><button v-if="f.state !== 'archived'" @click="edit(f)">Edit</button
-            ><button @click="lifecycle(f, 'duplicate')">Duplicate</button
-            ><button
-              v-if="f.state === 'draft'"
+          <div class="row sequence">
+            <span v-for="(s, i) in f.steps" :key="s.id" class="row"
+              ><Icon v-if="i" name="arrow" />{{ s.name }}</span
+            >
+          </div>
+          <div class="row split bottom">
+            <div class="row" v-if="manage">
+              <button
+                class="link"
+                v-if="f.state !== 'archived'"
+                @click="edit(f)"
+              >
+                <Icon name="edit" />Edit</button
+              ><button class="link" @click="lifecycle(f, 'duplicate')">
+                Duplicate</button
+              ><button
+                v-if="f.state !== 'archived'"
+                class="link danger"
+                @click="lifecycle(f, 'archive')"
+              >
+                Archive
+              </button>
+            </div>
+            <button
+              v-if="manage && f.state === 'draft'"
+              class="primary"
               @click="lifecycle(f, 'publish')"
             >
-              Publish</button
-            ><button
-              v-if="f.state !== 'archived'"
-              @click="lifecycle(f, 'archive')"
-            >
-              Archive
-            </button></template
-          >
+              Publish
+            </button>
+            <RouterLink
+              class="button primary"
+              v-if="view && f.state !== 'draft'"
+              :to="'/people/flows/' + f.id"
+              >Open board <Icon name="arrow"
+            /></RouterLink>
+          </div>
         </article>
       </template>
     </fieldset>
+    <dialog
+      ref="dialog"
+      v-if="pending"
+      @cancel="pending = undefined"
+      :aria-label="pending.title"
+    >
+      <form @submit.prevent="confirmAction">
+        <h3>{{ pending.title }}</h3>
+        <p>{{ pending.detail }}</p>
+        <label v-if="pending.reason"
+          >Correction reason<textarea
+            maxlength="500"
+            required
+            v-model="reason"
+          />
+        </label>
+        <div class="row end">
+          <button type="button" @click="pending = undefined">Cancel</button
+          ><button class="primary" :disabled="pending.reason && !reason.trim()">
+            {{ pending.button }}
+          </button>
+        </div>
+      </form>
+    </dialog>
   </section>
 </template>
+<style scoped src="./flows.css"></style>
 <style scoped>
 .flows {
-  color: #20384a;
+  --brand: #076b98;
+  color: #1f3651;
+  padding: 24px;
   min-width: 0;
   font-size: 14px;
-  padding: 16px;
+  line-height: 1.5;
   overflow-wrap: anywhere;
 }
-.panel,
-article,
-form {
+.compact {
+  max-width: 1140px;
+  margin: auto;
+}
+.panel {
   background: white;
-  border: 1px solid #dbe5ed;
+  padding: 16px 20px;
+  border: 1px solid #dee7ef;
   border-radius: 12px;
-  margin: 10px 0;
-  padding: 16px;
+  margin: 14px 0;
 }
-form {
-  max-width: 820px;
+.panel header {
+  margin-bottom: 8px;
 }
-fieldset {
-  min-width: 0;
+.progressRow {
+  padding: 15px 0 6px;
+  border-top: 1px solid #e3eaf1;
 }
-h2,
-h3 {
-  font-weight: 650;
-  font-size: 21px;
-}
-h3,
-.panel h2 {
-  font-size: 16px;
-}
-.line {
+.meter {
   display: flex;
-  gap: 10px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin: 8px 0;
+  gap: 4px;
+  margin: 9px 0;
 }
-a,
-button {
-  color: #07678e;
-  font-weight: 600;
-}
-button,
-input:not([type="checkbox"]),
-select,
-textarea {
-  border: 1px solid #cedee7;
-  padding: 8px 12px;
+.meter span {
+  flex: 1;
+  height: 5px;
   border-radius: 8px;
-  background: white;
-  max-width: 100%;
-  margin: 4px;
+  background: #dae4ee;
 }
-textarea,
-select[multiple] {
-  display: block;
-  width: 98%;
+.meter .done {
+  background: #19856b;
 }
-button:hover,
-.choices {
-  background: #edf7fa;
+.meter .now {
+  background: #2c92c6;
 }
-button.primary {
-  background: #075e82;
-  color: white;
-}
-button:disabled {
-  opacity: 0.48;
-}
-summary,
-button {
-  cursor: pointer;
-}
-summary,
-p {
-  color: #526777;
-  margin: 8px 0;
+.crumb {
+  margin-bottom: 12px;
+  width: fit-content;
   font-size: 13px;
 }
-label {
-  display: block;
-  margin: 8px;
+.intro,
+header p,
+.listing p {
+  margin: 5px 0;
 }
-.choices {
-  padding: 8px;
-  border-radius: 10px;
+.intro {
+  margin-bottom: 22px;
+}
+.end {
+  justify-content: flex-end;
+  margin-top: 18px;
+}
+.chooser {
+  margin: 12px 0;
+  max-height: 320px;
+  overflow: auto;
+}
+.chooser button {
+  margin: 6px 6px 0 0;
+}
+.filters {
+  display: flex;
+  gap: 12px;
+  border-bottom: 1px solid #d8e3ed;
+  margin: 18px 0;
+  overflow-x: auto;
+}
+.filters button {
+  color: #556a81;
+  border-radius: 0;
+  background: none;
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: 11px 4px;
+  flex: none;
+}
+.filters [aria-pressed="true"] {
+  color: var(--brand);
+  border-color: var(--brand);
+}
+.filters [aria-pressed="true"] span {
+  background: #dceef9;
+  color: #005985;
+}
+.listing {
+  margin-bottom: 16px;
+}
+.sequence {
+  margin: 18px 0;
+  color: #385878;
+  font-weight: 550;
+}
+.sequence svg {
+  color: #8b9eb2;
+}
+.bottom {
+  border-top: 1px solid #e4ebf0;
+  padding-top: 14px;
+}
+.toolbar {
+  margin: 20px 0 15px;
+}
+.search {
+  position: relative;
+  width: min(100%, 320px);
+}
+.search svg {
+  position: absolute;
+  top: 13px;
+  left: 13px;
+  color: #62798f;
+}
+.search input[type="search"] {
+  padding-left: 39px;
+  margin: 0;
+}
+.selector {
+  margin-bottom: 14px;
 }
 .board {
   display: flex;
   gap: 14px;
   overflow-x: auto;
   align-items: stretch;
+  padding-bottom: 12px;
 }
 .lane {
-  background: #edf3f7;
+  flex: 1 0 268px;
+  min-height: 310px;
+  background: #ebf1f6;
   padding: 14px;
-  flex: 1 0 265px;
   border-radius: 14px;
-  min-height: 270px;
+  --accent: #1684ae;
 }
-.lane small,
-.avatar {
-  background: #d5e9ed;
-  color: #175962;
-  border-radius: 20px;
-  padding: 4px 9px;
+.lane:nth-child(4n + 2) {
+  --accent: #967025;
+}
+.lane:nth-child(4n + 3) {
+  --accent: #6362b8;
+}
+.lane:nth-child(4n) {
+  --accent: #18866e;
+}
+.lane header {
+  padding: 3px 3px 0;
+  min-height: 84px;
+}
+.lane header p {
+  font-size: 13px;
+}
+.lane .count {
+  background: white;
+}
+.dot {
+  width: 9px;
+  height: 9px;
+  background: var(--accent);
+  border-radius: 50%;
+}
+.card {
+  padding: 15px;
+  margin-bottom: 12px;
+}
+.card[draggable="true"] {
+  cursor: grab;
+}
+.identity {
+  display: flex;
+  align-items: center;
+  color: #1b3552;
+  gap: 11px;
+  font-size: 15px;
+}
+.identity small {
+  gap: 4px;
+  margin-top: 3px;
+}
+.identity svg {
+  width: 14px;
+  height: 14px;
 }
 .avatar {
+  flex: none;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 41px;
+  height: 41px;
+  border-radius: 50%;
+  background: #dff0fa;
+  color: #145e8c;
+  font-size: 14px;
   object-fit: cover;
-  padding: 0;
 }
-.highlight {
+.card:nth-child(odd) .avatar {
+  background: #dff3ed;
+  color: #155f56;
+}
+.advance {
+  width: 100%;
+  background: #ecf6fc;
+  border-color: transparent;
+  color: #086493;
+  margin-top: 15px;
+}
+details {
+  margin-top: 10px;
+}
+details button {
+  margin-top: 6px;
+  width: 100%;
+}
+.card summary {
+  font-size: 13px;
+  color: #536b82;
+  font-weight: 500;
+}
+.dragTip {
+  position: fixed;
+  bottom: 20px;
+  background: #1d3850;
+  color: white;
+  padding: 12px;
+  border-radius: 8px;
+  z-index: 20;
+}
+.highlight,
+.drop {
   outline: 2px solid #138693;
+  outline-offset: -2px;
 }
-.muted {
-  opacity: 0.45;
+.mutedLane {
+  opacity: 0.55;
 }
-.mobile {
-  display: none;
+.empty {
+  text-align: center;
+  padding: 28px 10px;
+  border: 1px dashed #b9cad9;
+  border-radius: 10px;
 }
-[role="alert"] {
-  color: #ad331b;
+dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  background: white;
+  color: inherit;
+  width: min(440px, 92vw);
+  border: none;
+  border-radius: 16px;
+  padding: 24px;
+  box-shadow: 0 12px 70px #1235;
 }
-[role="status"] {
-  color: #08685d;
+dialog::backdrop {
+  background: #11263d66;
 }
-@media (max-width: 700px) {
-  .mobile {
-    display: block;
+dialog p {
+  margin: 12px 0;
+  white-space: pre-line;
+}
+[role="status"]:not(.warn) {
+  margin-bottom: 12px;
+  background: #e2f6ef;
+  color: #12654d;
+  padding: 10px;
+  border-radius: 9px;
+}
+@media (max-width: 760px) {
+  .flows {
+    padding: 14px;
   }
   .hiddenLane {
     display: none;
   }
   .lane {
     flex-basis: 100%;
-    min-width: 0;
   }
-  .flows {
-    padding: 8px;
+  .lane header {
+    min-height: 0;
+    margin-bottom: 14px;
+  }
+  .filters {
+    gap: 6px;
+  }
+  .filters button {
+    font-size: 13px;
+    gap: 3px;
+  }
+  .count {
+    padding: 3px 6px;
+  }
+  .search {
+    width: 100%;
+  }
+  .bottom > .button,
+  .progressRow button {
+    width: 100%;
   }
 }
 </style>
