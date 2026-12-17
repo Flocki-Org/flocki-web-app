@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { axios } from '@/axios'
 
@@ -89,6 +89,7 @@ async function requestAccess() {
 }
 
 watch(receipt, load, { immediate: true })
+onBeforeUnmount(() => { revision++ })
 </script>
 
 <template>
