@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import dayjs from 'dayjs'
+import { hasPermission } from '@/accessSession'
 import { computed, onMounted, ref, watch } from 'vue'
 import { sermonsApi, sermonError, type Sermon, type SermonSeries } from '@/api/sermons'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -16,6 +17,7 @@ const error = ref('')
 const seriesError = ref('')
 const seriesForm = ref<{ id: number | null; name: string; bibleBook: string; description: string } | null>(null)
 const seriesBusy = ref(false)
+const canManageSeries = computed(() => hasPermission('sermon_series.create') || hasPermission('sermon_series.edit'))
 const filtered = computed(() => !!query.value.trim() || !!seriesId.value || missingRecording.value)
 watch([query, seriesId, missingRecording], () => { page.value = 1 }, { flush: 'sync' })
 watch([query, seriesId, missingRecording, page], (_, __, onCleanup) => {
@@ -60,7 +62,7 @@ async function saveSeries() {
   <div class="app-page">
     <header class="app-page-header justify-between">
       <div><h1>Sermons</h1><p class="mt-1 text-sm text-slate-600">Plan sermons, keep them together in series, and share invitations and recordings.</p></div>
-      <RouterLink class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white" :to="{ name: 'sermon-new' }">+ New sermon</RouterLink>
+      <RouterLink v-if="hasPermission('sermons.create')" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white" :to="{ name: 'sermon-new' }">+ New sermon</RouterLink>
     </header>
     <div class="app-page-section mx-auto max-w-6xl space-y-4 pb-10">
       <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4" aria-label="Filter sermons">
@@ -69,10 +71,10 @@ async function saveSeries() {
           <label class="text-sm font-medium">Series<select v-model="seriesId" class="app-field mt-1"><option :value="null">All series</option><option v-for="s in series" :key="s.id" :value="s.id">{{ s.name }}</option></select></label>
           <label class="flex items-center gap-2 py-2 text-sm"><input v-model="missingRecording" type="checkbox" /> Missing recording</label>
         </div>
-        <details class="text-sm"><summary class="cursor-pointer font-semibold text-indigo-800">Manage series</summary>
+        <details v-if="canManageSeries" class="text-sm"><summary class="cursor-pointer font-semibold text-indigo-800">Manage series</summary>
           <div class="mt-3 flex flex-wrap gap-2">
-            <button v-for="s in series" :key="s.id" type="button" class="app-link-btn" @click="openSeries(s)">Edit {{ s.name }}</button>
-            <button type="button" class="app-link-btn" @click="openSeries()">+ New series</button>
+            <template v-if="hasPermission('sermon_series.edit')"><button v-for="s in series" :key="s.id" type="button" class="app-link-btn" @click="openSeries(s)">Edit {{ s.name }}</button></template>
+            <button v-if="hasPermission('sermon_series.create')" type="button" class="app-link-btn" @click="openSeries()">+ New series</button>
           </div>
           <form v-if="seriesForm" class="mt-3 space-y-2 rounded-lg border border-slate-200 p-3" @submit.prevent="saveSeries">
             <label class="block">Series name<input v-model="seriesForm.name" class="app-field mt-1" maxlength="160" required /></label>

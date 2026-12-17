@@ -62,6 +62,7 @@ const routePermissions: Record<string, string[]> = {
   households: ['households.view'], household: ['households.view'],
   groups: ['groups.view'], group: ['groups.view'], ministries: ['departments.view'], ministry: ['departments.view'],
   sermons: ['sermons.view'], 'sermon-new': ['sermons.create'], 'sermon-detail': ['sermons.view'],
+  'sermon-edit': ['sermons.edit', 'sermons.private_edit'],
   events: ['events.view', 'services.view'], 'event-list': ['events.view', 'services.view'],
   'event-types': ['events.view'],
   'event-occurrence': ['events.view', 'services.view'], services: ['services.view'], 'service-plan': ['services.view'],

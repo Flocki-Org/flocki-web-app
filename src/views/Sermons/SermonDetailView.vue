@@ -34,6 +34,8 @@ const autoPreacherId = ref<number | null>(null)
 const serviceKey = (service: SermonServiceOption) => `${service.seriesId}:${service.originalDate}`
 const newService = computed(() => createChoices.value.find(service => serviceKey(service) === createChoice.value))
 const id = computed(() => Number(route.params.id) || null)
+const mayEditDetails = computed(() => !id.value || record.value?.canEdit === true)
+const mayEditNotes = computed(() => record.value?.canViewPrivate && record.value?.canEditPrivate)
 const dirty = computed(() => !!baseline.value && baseline.value !== JSON.stringify(draft.value))
 const privateDirty = computed(() => !!privateBaseline.value && privateBaseline.value !== JSON.stringify(privateNotes.value))
 const caption = computed(() => record.value ? inviteCaption(record.value, churchName.value, publicServiceLink.value) : '')
@@ -67,12 +69,18 @@ async function load() {
   privateOpen.value = false; privateNotes.value = {}; privateBaseline.value = ''; record.value = null
   clergySearch.value = ''; clearImage(); resetDraft(null)
   try {
-    const [existing, groups, settings] = await Promise.all([
-      selected ? sermonsApi.get(selected) : null, sermonsApi.series(), sermonsApi.sharingDefaults(),
-    ])
+    const existing = selected ? await sermonsApi.get(selected) : null
     if (seq !== loadSequence) return
-    record.value = existing; series.value = groups; churchName.value = settings.churchName ?? ''
+    record.value = existing
     resetDraft(existing)
+    if (!mayEditDetails.value && !mayEditNotes.value) {
+      loadError.value = 'You don’t have permission to edit this sermon.'
+      return
+    }
+    if (!mayEditDetails.value) return
+    const [groups, settings] = await Promise.all([sermonsApi.series(), sermonsApi.sharingDefaults()])
+    if (seq !== loadSequence) return
+    series.value = groups; churchName.value = settings.churchName ?? ''
     if (existing?.hasImage) void loadImage(existing).catch(() => {
       if (seq === loadSequence) error.value = 'Could not load the sermon image.'
     })
@@ -149,7 +157,7 @@ async function perform(work: () => Promise<void>, fallback: string) {
   finally { busy.value = false }
 }
 async function save() {
-  if (!draft.value.title.trim() || loadingChoices.value || (createChoices.value.length > 0 && !newService.value)) return
+  if (!mayEditDetails.value || !draft.value.title.trim() || loadingChoices.value || (createChoices.value.length > 0 && !newService.value)) return
   await perform(async () => {
     const service = !id.value && newService.value ? { seriesId: newService.value.seriesId, originalDate: newService.value.originalDate } : undefined
     const useLatest = Boolean(service && autoPreacherId.value && draft.value.preacherId === autoPreacherId.value)
@@ -158,7 +166,7 @@ async function save() {
     const saved = await sermonsApi.save(id.value, data)
     record.value = saved
     resetDraft(saved)
-    if (!id.value) {
+    if (!privateDirty.value) {
       permitNextRoute = true
       try { await router.replace({ name: 'sermon-detail', params: { id: saved.id } }) }
       finally { permitNextRoute = false }
@@ -251,8 +259,10 @@ async function openShare() {
 
 <template>
   <div class="app-page">
-    <header class="app-page-header"><div><RouterLink class="text-sm text-indigo-700" :to="{ name: 'sermons' }">← Sermons</RouterLink>
-      <h1 class="mt-1">{{ record?.title || (id ? 'Sermon details' : 'New sermon') }}</h1></div></header>
+    <header class="app-page-header"><div><RouterLink class="text-sm text-indigo-700"
+      :to="id ? { name: 'sermon-detail', params: { id } } : { name: 'sermons' }">{{ id ? '← View sermon' : '← Sermons' }}</RouterLink>
+      <h1 class="mt-1">{{ id ? (mayEditDetails ? 'Edit sermon' : 'Edit private notes') : 'New sermon' }}</h1>
+      <p v-if="record?.title" class="mt-1 text-sm text-slate-600">{{ record.title }}</p></div></header>
     <div class="app-page-section mx-auto max-w-6xl space-y-4 pb-10">
       <LoadingIndicator v-if="loading" label="Loading sermon…" />
       <p v-else-if="loadError" class="rounded-lg bg-rose-50 p-4 text-rose-800" role="alert">{{ loadError }}</p>
@@ -261,7 +271,7 @@ async function openShare() {
         <p v-if="notice" class="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800" role="status">{{ notice }}</p>
         <div class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.8fr)]">
           <div class="space-y-4">
-            <form class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5" @submit.prevent="save">
+            <form v-if="mayEditDetails" class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5" @submit.prevent="save">
               <h2 class="text-lg font-bold">Sermon details</h2>
               <fieldset :disabled="busy" class="space-y-3">
                 <label class="block text-sm font-medium">Sermon title<input v-model="draft.title" class="app-field mt-1" maxlength="240" required /></label>
@@ -308,7 +318,7 @@ async function openShare() {
             </form>
             <section v-if="record?.canViewPrivate" class="space-y-2 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
               <h2 class="text-lg font-bold">Private preaching notes</h2>
-              <p class="text-sm text-slate-600">Only the Flocki administrator can view or edit them. They are not included in adverts or service printouts.</p>
+              <p class="text-sm text-slate-600">Only people with permission to view private notes can open them. They are not included in adverts or service printouts.</p>
               <button v-if="!privateOpen" class="app-link-btn" type="button" :disabled="busy" @click="showPrivate">Open private notes</button>
               <form v-else class="space-y-2" @submit.prevent="savePrivate">
                 <label class="block text-sm font-medium">Outline<textarea v-model="privateNotes.outline" class="app-field mt-1" rows="4" maxlength="50000" :readonly="!record.canEditPrivate" /></label>
@@ -317,7 +327,7 @@ async function openShare() {
               </form>
             </section>
           </div>
-          <div v-if="record" class="space-y-4">
+          <div v-if="record && mayEditDetails" class="space-y-4">
             <section class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
               <h2 class="text-lg font-bold">Service plan</h2>
               <template v-if="record.service">
