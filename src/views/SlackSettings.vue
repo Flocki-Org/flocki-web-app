@@ -4,12 +4,14 @@ import { axios } from '@/axios'
 import { useRouter, useRoute } from 'vue-router'
 type Names = Record<string,string>
 type Rule = { owner:string; kind:string; channel:string; private:boolean; recipients:number[] }
-type Status = { manage:boolean; workspace?:string; muted:boolean; linked:boolean; enabled:boolean
+type EmailMatch = { uid:number; member:string; person:string; slack_name:string; proof:string }
+type Status = { manage:boolean; email_matching?:boolean; workspace?:string; muted:boolean; linked:boolean; enabled:boolean
   users: Names; owners: Names; accounts: Names; routes: Rule[]; flows: Names; fields:Record<string,string[]>
   jobs:{ id:string; kind:string; created:number; status:string }[] }
 const url='/integrations/slack'
 const state=ref<Status>(), directory=ref<{channels:Names;members:Names}>({channels:{},members:{}})
 const tab=ref('Connection'), busy=ref(false), note=ref(''), uid=ref(''), member=ref(''), code=ref(''), channel=ref('')
+const matches=ref<EmailMatch[] | null>(null), selectedProofs=ref<string[]>([])
 const route=useRoute(), router=useRouter()
 async function load(){
   const {data}=await axios.get<Status>(url)
@@ -28,7 +30,7 @@ async function run(op:string, payload:object={}){
       await axios.put(url,{enabled,routes,fields})
     } else {
       const {data}=await axios.post(url+'/settings/'+op,payload)
-      if(op==='connect'){sessionStorage.setItem('slack-state',new URL(data).searchParams.get('state')!);location.assign(data);return}
+      if(op==='connect' || op==='reconnect'){sessionStorage.setItem('slack-state',new URL(data).searchParams.get('state')!);location.assign(data);return}
       if(op==='review'){
         note.value=['missing','extra','unlinked'].map(k=>k+' · '+(data[k].map((id:string)=>
           k==='unlinked'?state.value?.users[id]||id:directory.value.members[id]||id).join(', ')||'none')).join(' / ')
@@ -43,6 +45,33 @@ async function run(op:string, payload:object={}){
     const detail=(e as {response?:{data?:{detail?:string}}}).response?.data?.detail
     note.value=typeof detail==='string'?detail:'Could not complete this request. Check the connection and retry.'
   } finally {busy.value=false}
+}
+function resetMatches(){
+  matches.value=null
+  selectedProofs.value=[]
+}
+async function reviewEmailMatches(){
+  if(busy.value)return
+  busy.value=true
+  note.value=''
+  resetMatches()
+  try {matches.value=(await axios.get<EmailMatch[]>(url+'/email-matches')).data}
+  catch {note.value='Could not load email matches. Check the Slack connection and try again.'}
+  finally {busy.value=false}
+}
+async function linkEmailMatches(){
+  if(busy.value || !selectedProofs.value.length || selectedProofs.value.length>50)return
+  busy.value=true
+  note.value=''
+  try {
+    const {data}=await axios.post<{linked:number}>(url+'/email-matches',{proofs:selectedProofs.value})
+    resetMatches()
+    note.value=`Linked ${data.linked} ${data.linked===1?'account':'accounts'}.`
+    await load().catch(()=>{note.value+=' Refresh to see the updated list.'})
+  }catch{
+    resetMatches()
+    note.value='Could not link those accounts. Reload and review the matches again.'
+  }finally{busy.value=false}
 }
 async function open(name:string){
   tab.value=name
@@ -90,7 +119,26 @@ onMounted(async()=>{
         </template>
       </section>
       <section v-if="tab==='Users'">
-        <h2>Link accounts</h2>
+        <div v-if="state.email_matching !== undefined" class="email-matching">
+          <h2>Match by email</h2>
+          <p>Review exact, one-to-one email matches. Selected accounts are linked without sending a code.</p>
+          <button v-if="!state.email_matching" type="button" @click="run('reconnect')">Reconnect to allow email matching</button>
+          <button v-else type="button" @click="reviewEmailMatches">Find email matches</button>
+          <template v-if="matches">
+            <p v-if="!matches.length">No unlinked, one-to-one matches found.</p>
+            <ul v-else aria-label="Suggested account links">
+              <li v-for="match in matches" :key="match.proof">
+                <label>
+                  <input type="checkbox" :value="match.proof" v-model="selectedProofs">
+                  <span>{{match.person}} <span aria-hidden="true">↔</span> Slack: {{match.slack_name}}</span>
+                </label>
+              </li>
+            </ul>
+            <p v-if="selectedProofs.length>50">Select at most 50 accounts at a time.</p>
+            <button v-if="matches.length" type="button" class="primary" :disabled="!selectedProofs.length || selectedProofs.length>50" @click="linkEmailMatches">Link selected ({{selectedProofs.length}})</button>
+          </template>
+        </div>
+        <h2>Link with a code</h2>
         <p>Each person confirms the code from Slack in their own settings within ten minutes.</p>
         <select aria-label="Flocki user" v-model="uid"><option value="">Choose Flocki user</option>
           <option v-for="(name,id) in state.users" :key="id" :value="id">{{ name }} {{ state.accounts[id]?' · Verified':'' }}</option></select>
@@ -137,6 +185,8 @@ onMounted(async()=>{
 </main>
 </template>
 <style scoped>
+.email-matching{border:1px solid #dbe4ec;border-radius:.75rem;padding:1rem;margin-bottom:1.25rem}
+.email-matching li{margin:.35rem 0;overflow-wrap:anywhere}
 .slack{max-width:52rem;margin:auto;padding:1.4rem;color:#1e293b}
 h1{font-size:1.8rem;font-weight:700}h2{font-weight:650;margin-top:1.4rem}
 header,nav,article,section{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;padding:1rem 0}
