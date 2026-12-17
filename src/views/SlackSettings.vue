@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 import { axios } from '@/axios'
 import { useRouter, useRoute } from 'vue-router'
 type Names = Record<string,string>
-type Rule = { owner:string; kind:string; channel:string; private:boolean; recipients:number[] }
+type Rule = { owner:string; kind:string; channel:string; private:boolean; recipients:number[]; trusted_only?:boolean | null }
 type EmailMatch = { uid:number; member:string; person:string; slack_name:string; proof:string }
 type Status = { manage:boolean; email_matching?:boolean; workspace?:string; muted:boolean; linked:boolean; enabled:boolean
   users: Names; owners: Names; accounts: Names; routes: Rule[]; flows: Names; fields:Record<string,string[]>
@@ -13,6 +13,9 @@ const state=ref<Status>(), directory=ref<{channels:Names;members:Names}>({channe
 const tab=ref('Connection'), busy=ref(false), note=ref(''), uid=ref(''), member=ref(''), code=ref(''), channel=ref('')
 const matches=ref<EmailMatch[] | null>(null), selectedProofs=ref<string[]>([])
 const route=useRoute(), router=useRouter()
+function requiresTrusted(rule:Rule){
+  return rule.trusted_only ?? rule.kind==='task'
+}
 async function load(){
   const {data}=await axios.get<Status>(url)
   for(const id in data.flows || {}) data.fields[id] ??= []
@@ -35,9 +38,11 @@ async function run(op:string, payload:object={}){
         const labels={missing:'Eligible but not in channel',extra:'Channel members outside the eligible audience',unlinked:'Eligible but not linked to Slack'}
         note.value=(Object.keys(labels) as (keyof typeof labels)[]).map(k=>labels[k]+' · '+(data[k].map((id:string)=>
           k==='unlinked'?state.value?.users[id]||id:directory.value.members[id]||id).join(', ')||'none')).join(' / ')
-        if((payload as {kind?:string}).kind==='task'){
-          note.value+=' / '+(data.extra.length?'Delivery blocked: everyone in the channel must be linked to an eligible account.':'No outside channel members. Missing or unlinked Flocki assignees do not block delivery.')
-        }
+        const rule=payload as Rule
+        const summary=requiresTrusted(rule)
+          ? (data.extra.length?'Delivery blocked: this channel has outside members. Flocki hides the content and posts a generic notice.':'No outside channel members. Missing or unlinked Flocki assignees do not block delivery.')
+          : (rule.kind==='task'?'This rule sends a generic notice only, without task details.':'This rule allows outside channel members.')
+        note.value+=' / '+summary
         return
       }
       if(op==='test'){note.value='Test message sent.';return}
@@ -157,15 +162,20 @@ onMounted(async()=>{
           <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{name}}</option></select>
         <button :disabled="!channel" @click="run('test',{channel})">Send test</button>
         <h2>Delivery rules</h2>
-        <p>Invite the bot to each destination. Each person in a private task channel must be linked to an eligible Flocki account. Flocki assignees don't have to join Slack.</p>
+        <p>Invite the bot to each destination. Check channel membership before sharing sensitive updates. Flocki assignees don't have to join Slack.</p>
         <article v-for="(r,i) in state.routes" :key="i">
           <select v-model="r.owner" aria-label="Group or role"><option value="">Choose group or role</option>
             <option v-for="(name,id) in state.owners" :key="id" :value="id">{{name}}</option></select>
           <select v-model="r.kind" aria-label="Event"><option value="task">People Flow task</option><option value="plan">Final service plan</option></select>
           <select v-model="r.channel" aria-label="Channel"><option value="">Choose channel</option>
             <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{name}}</option></select>
-          <button :disabled="!r.channel || !r.owner" @click="run('review',r)">Review membership</button>
+          <button v-if="!r.private" :disabled="!r.channel || !r.owner" @click="run('review',r)">Review membership</button>
           <label><input type="checkbox" v-model="r.private"> Send separate DMs instead of posting to the channel</label>
+          <template v-if="!r.private">
+            <label><input type="checkbox" :checked="requiresTrusted(r)"
+              @change="r.trusted_only = ($event.target as HTMLInputElement).checked"> Only send to trusted channel members</label>
+            <small v-if="!requiresTrusted(r)">Extra channel members are allowed. {{ r.kind==='task' ? 'People Flow posts include only a generic notice, not personal details, comments, or task actions.' : 'Use this for updates safe for everyone in the channel.' }}</small>
+          </template>
           <select v-if="r.private" v-model="r.recipients" multiple aria-label="Verified recipients">
             <option v-for="(_,id) in state.accounts" :key="id" :value="Number(id)">{{state.users[id]}}</option></select>
           <button @click="state.routes.splice(i,1)">Remove rule</button>
@@ -180,8 +190,8 @@ onMounted(async()=>{
       </section>
       <section v-if="tab==='Delivery history'">
         <button @click="run('load')">Refresh</button>
-        <article v-for="j in state.jobs" :key="j.id">{{new Date(j.created*1000).toLocaleString()}} · {{j.kind}} · {{j.status}}
-          <button v-if="['blocked','pending'].includes(j.status)" @click="run('retry',{id:j.id})">Retry</button>
+        <article v-for="j in state.jobs" :key="j.id">{{new Date(j.created*1000).toLocaleString()}} · {{j.kind==='step_notice' ? 'Step notification' : j.kind}} · {{j.status}}
+          <button v-if="['blocked','pending','failed'].includes(j.status)" @click="run('retry',{id:j.id})">Retry</button>
         </article>
       </section>
     </fieldset>

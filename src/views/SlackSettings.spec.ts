@@ -1,7 +1,7 @@
 import { mount, flushPromises } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import SlackSettings from './SlackSettings.vue'
-const api=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}))
+const api=vi.hoisted(()=>({get:vi.fn(),post:vi.fn(),put:vi.fn()}))
 vi.mock('@/axios',()=>({axios:api}))
 vi.mock('vue-router',()=>({useRoute:()=>({query:{}}),useRouter:()=>({})}))
 it('lets a member opt out without exposing admin controls',async()=>{
@@ -88,5 +88,48 @@ it('explains that missing assignees are fine but outside Slack members block del
  await flushPromises()
  expect(view.get('[role="status"]').text()).toContain('Outside member')
  expect(view.get('[role="status"]').text()).toContain('Delivery blocked')
+ view.unmount()
+})
+
+
+it('keeps existing membership defaults and saves an explicit override per rule',async()=>{
+ const status={workspace:'Demo',manage:true,enabled:true,users:{},accounts:{},owners:{},
+   routes:[{owner:'group:4',kind:'task',channel:'C1',private:false,recipients:[]},
+           {owner:'group:5',kind:'plan',channel:'C2',private:false,recipients:[]}],fields:{},flows:{},jobs:[]}
+ api.get.mockReset().mockImplementation(async(path:string)=>({data:path.endsWith('/directory')
+   ? {channels:{C1:'elders',C2:'worship'},members:{}}:status}))
+ api.put.mockReset().mockResolvedValue({data:null})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const click=(label:string)=>view.findAll('button').find(b=>b.text()===label)!.trigger('click')
+ await flushPromises()
+ await click('Groups & roles')
+ await flushPromises()
+ const checkboxes=view.findAll('label').filter(label=>label.text().includes('Only send to trusted'))
+   .map(label=>label.get('input'))
+ expect((checkboxes[0]!.element as HTMLInputElement).checked).toBe(true)
+ expect((checkboxes[1]!.element as HTMLInputElement).checked).toBe(false)
+ await checkboxes[0]!.setValue(false)
+ expect(view.text()).toContain('People Flow posts include only a generic notice')
+ await checkboxes[1]!.setValue(true)
+ await click('Save rules')
+ await flushPromises()
+ expect(api.put).toHaveBeenCalledWith('/integrations/slack',expect.objectContaining({routes:[
+   expect.objectContaining({kind:'task',trusted_only:false}),
+   expect.objectContaining({kind:'plan',trusted_only:true})]}))
+ view.unmount()
+})
+
+it('allows a failed outbox job to be retried from Delivery history', async()=>{
+ api.get.mockReset().mockResolvedValue({data:{workspace:'Demo',manage:true,enabled:true,users:{},
+   accounts:{},owners:{},routes:[],fields:{},flows:{},jobs:[{id:'job-1',kind:'step_notice',created:1000,status:'failed'}]}})
+ api.post.mockReset().mockResolvedValue({data:null})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const click=(label:string)=>view.findAll('button').find(b=>b.text()===label)!.trigger('click')
+ await flushPromises()
+ await click('Delivery history')
+ expect(view.text()).toContain('Step notification · failed')
+ await click('Retry')
+ await flushPromises()
+ expect(api.post).toHaveBeenCalledWith('/integrations/slack/settings/retry',{id:'job-1'})
  view.unmount()
 })
