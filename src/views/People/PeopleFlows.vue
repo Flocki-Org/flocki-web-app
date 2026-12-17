@@ -101,6 +101,9 @@ async function refresh() {
       if (stamp !== generation) return;
       if (data.revision !== current.revision) throw Error();
       columns.value = data.columns;
+      if (!selected.value && route.query.card) {
+        selected.value = columns.value.find(col => col.cards.some(card => String(card.id) === route.query.card))?.step;
+      }
       if (!current.steps.some((s) => s.id === selected.value))
         selected.value = current.steps[0].id;
     }
