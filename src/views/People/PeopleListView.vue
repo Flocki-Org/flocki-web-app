@@ -6,6 +6,10 @@ import { ref, reactive, inject, computed, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useRepo } from 'pinia-orm'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
+import PeopleDirectoryControls from '@/components/people/PeopleDirectoryControls.vue'
+import PeopleMergeDialog from '@/components/people/PeopleMergeDialog.vue'
+import { accessIdentity } from '@/accessSession'
+import { directoryColumns, directoryQuery, initialDirectorySettings, type DirectoryColumn } from '@/components/people/peopleDirectory'
 import UserProfilePopup from '../../components/people/UserProfilePopup.vue';
 
 import Button from '@/components/Forms/Button.vue'
@@ -31,8 +35,9 @@ const page = ref(1)
 const perPage = ref(10)
 const total = ref(0)
 const totalPages = ref(0)
-const searchTerm = ref('')
-const statusFilter = ref('')
+const directorySettings = ref(initialDirectorySettings())
+const activeColumns = computed(() => directoryColumns(directorySettings.value.columns))
+const hasDirectoryFilters = computed(() => Object.keys(directoryQuery(directorySettings.value)).length > 0)
 const resultsPanel = ref<HTMLElement | null>(null)
 const showDesktopTable = ref(false)
 watch(resultsPanel, (panel, _, onCleanup) => {
@@ -48,9 +53,15 @@ watch(resultsPanel, (panel, _, onCleanup) => {
 })
 
 const selectedIds = ref<number[]>([])
+watch(() => JSON.stringify(directoryQuery(directorySettings.value)), () => {
+  selectedIds.value = []
+  loadPeople(1, perPage.value)
+})
 const actionError = ref('')
 const actionNotice = ref('')
 const showTag = ref(false)
+const showMerge = ref(false)
+const mergeCandidates = ref<{ id: number; firstName: string; lastName: string; preferredName: string | null }[]>([])
 const showHousehold = ref(false)
 const categories = ref<{ id: number; name: string }[]>([])
 const tagCategoryId = ref<number | ''>('')
@@ -73,21 +84,20 @@ const displayStatus = (value: string) => value.replaceAll('_', ' ').replace(/^./
 
 const compactDate = (value?: string | null) => (value ? dayjs(value).format("D MMM YYYY") : '')
 
-const loadPeople = (currentPage, itemsPerPage) => {
+const columnText = (person: Person, key: DirectoryColumn) => {
+  if (key === 'categories') return person.categories.map(category => category.name).join(', ')
+  if (key === 'registeredDate') return compactDate(person.registeredDate)
+  if (key === 'lifecycleStatus' || key === 'membershipStatus') return person[key] ? displayStatus(person[key]) : ''
+  return person[key] || ''
+}
+
+const loadPeople = (currentPage: number, itemsPerPage: number) => {
   const request = ++loadSequence
   isLoadingPeople.value = true
   loadFailed.value = false
-    const params: Record<string, string | number> = {
-      page: currentPage,
-      page_size: itemsPerPage,
-    }
-    const term = searchTerm.value.trim()
-    if (term.includes('@')) params.email = term
-    else if (term) params.full_name = term
-    if (statusFilter.value === 'archived') params.archived = 'true'
-    else if (statusFilter.value) params.lifecycle_status = statusFilter.value
+  const params = { ...directoryQuery(directorySettings.value), page: currentPage, page_size: itemsPerPage }
 
-    axios
+  axios
     .get('/people',{
       params,
     })
@@ -106,8 +116,6 @@ const loadPeople = (currentPage, itemsPerPage) => {
     .catch(() => {
       if (request !== loadSequence) return
       loadFailed.value = true
-      if (request !== loadSequence) return
-      loadFailed.value = true
     })
     .finally(() => {
       if (request === loadSequence) isLoadingPeople.value = false
@@ -121,6 +129,24 @@ const toggleAddPersonDialog = (val: boolean) => {
 }
 
 const selectedPeople = computed(() => people.value.filter((person) => selectedIds.value.includes(person.id)))
+const mayMerge = computed(() => accessIdentity.value?.superadmin === true)
+const canMergeSelected = computed(() => selectedIds.value.length === 2 && selectedPeople.value.length === 2)
+function openMerge() {
+  if (!mayMerge.value || !canMergeSelected.value) return
+  mergeCandidates.value = selectedPeople.value.flatMap(({ id, firstName, lastName, preferredName }) =>
+    id == null ? [] : [{ id, firstName, lastName, preferredName }])
+  showMerge.value = mergeCandidates.value.length === 2
+}
+function closeMerge() {
+  showMerge.value = false
+  mergeCandidates.value = []
+}
+function onMerged(id: number) {
+  closeMerge()
+  selectedIds.value = []
+  void router.push({ name: 'person', params: { id } })
+}
+
 const allOnPageSelected = computed(() => people.value.length > 0 && people.value.every((person) => selectedIds.value.includes(person.id)))
 
 const togglePerson = (id: number, checked: boolean) => {
@@ -251,27 +277,16 @@ const createPerson = () => {
         </svg>Add person
       </Button>
     </div>
-    <LoadingIndicator v-if="isLoadingPeople" label="Loading people…" />
-    <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
-      Couldn't retrieve people. <button type="button" class="app-link-btn" @click="loadPeople(page, perPage)">Try again</button>
-    </div>
-    <div class="app-page-section" v-if="!isLoadingPeople && !loadFailed && people.length === 0 && !searchTerm.trim() && !statusFilter">
-      <div class="app-empty-state">
-        <img class="h-24 w-auto opacity-80" src="@/assets/no-list-found.svg" alt="">
-        <div>
-          <p class="font-medium text-gray-800">No people yet</p>
-          <p class="mt-1 text-sm text-gray-500">Add the first person in your church directory.</p>
-        </div>
-      </div>
-    </div>
-    <div class="app-page-section" v-if="!isLoadingPeople && !loadFailed && (people.length > 0 || searchTerm.trim() || statusFilter)">
+    <div class="app-page-section">
       <div ref="resultsPanel" class="app-panel">
-        <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:px-6">
+        <PeopleDirectoryControls v-model:settings="directorySettings" @notice="actionNotice = $event" @error="actionError = $event" />
+        <div v-if="!isLoadingPeople && !loadFailed && people.length" class="flex flex-wrap gap-2 border-b border-gray-100 px-4 py-2 sm:px-6">
           <div class="flex grow flex-wrap gap-1.5">
             <button type="button" class="app-toolbar-btn" aria-label="Archive selected" @click="archiveSelected">
               <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z"></path></svg>
             </button>
-            <button type="button" class="app-toolbar-btn" aria-label="Merge is not available" @click="actionError = 'Merging two people into one record is not available yet.'">
+            <button v-if="mayMerge" type="button" class="app-toolbar-btn disabled:opacity-50" aria-label="Review duplicate profiles"
+              :disabled="!canMergeSelected" :title="canMergeSelected ? 'Review duplicate profiles' : 'Select exactly two profiles on this page'" @click="openMerge">
               <svg class="h-4 w-4 rotate-90" viewBox="0 0 24 24"><path fill="currentColor" d="M17,20.41L18.41,19L15,15.59L13.59,17M7.5,8H11V13.59L5.59,19L7,20.41L13,14.41V8H16.5L12,3.5"></path></svg>
             </button>
             <button type="button" class="app-toolbar-btn" aria-label="Tag selected" @click="openTag">
@@ -281,43 +296,19 @@ const createPerson = () => {
               <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M12 5.69L17 10.19V18H15V12H9V18H7V10.19L12 5.69M12 3L2 12H5V20H11V14H13V20H19V12H22"></path></svg>
             </button>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <label class="relative min-w-[12rem] flex-1">
-              <span class="sr-only">Search people</span>
-              <input
-                v-model="searchTerm"
-                type="search"
-                placeholder="Search name or email"
-                class="h-8 w-full rounded-md border border-gray-200 bg-white px-3 text-sm text-gray-800 outline-none placeholder:text-gray-400 focus:border-sky-400"
-                @keydown.enter.prevent="loadPeople(1, perPage)"
-              >
-            </label>
-            <select
-              v-model="statusFilter"
-              class="h-8 rounded-md border border-gray-200 bg-white px-2 text-sm text-gray-700"
-              aria-label="Filter by status"
-              @change="loadPeople(1, perPage)"
-            >
-              <option value="">All statuses</option>
-              <option value="visitor">Visitors</option>
-              <option value="regular_attender">Regular attenders</option>
-              <option value="member">Members</option>
-              <option value="inactive">Inactive</option>
-              <option value="archived">Archived</option>
-            </select>
-            <button type="button" class="inline-flex h-7 items-center rounded-md border border-dashed border-gray-300 px-2 text-xs font-medium text-gray-500 transition-colors hover:border-sky-400 hover:bg-sky-50 hover:text-sky-700">
-              <svg class="mr-1 h-3.5 w-3.5" viewBox="0 0 24 24"><path fill="currentColor" d="M15 17H18V14H20V17H23V19H20V22H18V19H15V17M13 19.88C13.04 20.18 12.94 20.5 12.72 20.71C12.32 21.1 11.69 21.1 11.3 20.71L7.29 16.7C7.06 16.47 6.96 16.16 7 15.87V10.75L2.21 4.62C1.87 4.19 1.95 3.56 2.38 3.22C2.57 3.08 2.78 3 3 3V3H17V3C17.22 3 17.43 3.08 17.62 3.22C18.05 3.56 18.13 4.19 17.79 4.62L13 10.75V19.88M5.04 5L9 10.07V15.58L11 17.58V10.05L14.96 5H5.04Z"></path></svg>
-              Add filter
-            </button>
-            <button type="button" class="app-toolbar-btn" aria-label="Columns">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M11,2A2,2 0 0,1 13,4V20A2,2 0 0,1 11,22H2V2H11M4,10V14H11V10H4M4,16V20H11V16H4M4,4V8H11V4H4M15,11H18V8H20V11H23V13H20V16H18V13H15V11Z"></path></svg>
-            </button>
-            <button type="button" class="app-toolbar-btn" aria-label="More">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z"></path></svg>
-            </button>
+        </div>
+        <LoadingIndicator v-if="isLoadingPeople" label="Loading people…" />
+        <div v-else-if="loadFailed" class="app-empty-state" role="alert">
+          Couldn't retrieve people. <button type="button" class="app-link-btn" @click="loadPeople(page, perPage)">Try again</button>
+        </div>
+        <div v-else-if="people.length === 0 && !hasDirectoryFilters" class="app-empty-state">
+          <img class="h-24 w-auto opacity-80" src="@/assets/no-list-found.svg" alt="">
+          <div>
+            <p class="font-medium text-gray-800">No people yet</p>
+            <p class="mt-1 text-sm text-gray-500">Add the first person in your church directory.</p>
           </div>
         </div>
-        <p v-if="people.length === 0" class="px-4 py-8 text-center text-sm text-gray-500 sm:px-6">No people match these filters.</p>
+        <p v-else-if="people.length === 0" class="px-4 py-8 text-center text-sm text-gray-500 sm:px-6">No people match these filters.</p>
         <div v-else-if="!showDesktopTable" class="people-results-compact">
           <label class="flex min-h-11 items-center gap-2.5 border-b border-gray-100 px-4 text-sm text-gray-600">
             <input type="checkbox" class="size-4 shrink-0 accent-sky-600"
@@ -357,14 +348,9 @@ const createPerson = () => {
         <div v-else class="app-table-wrap">
           <table class="app-data-table table-fixed [&_td]:overflow-hidden [&_th]:overflow-hidden [&_td]:px-2.5 [&_th]:px-2.5 sm:[&_td]:px-2.5 sm:[&_th]:px-2.5">
             <colgroup>
-              <col class="w-[5%]" />
-              <col class="w-[16%]" />
-              <col class="w-[12%]" />
-              <col class="w-[14%]" />
-              <col class="w-[18%]" />
-              <col class="w-[15%]" />
-              <col class="w-[14%]" />
-              <col class="w-[6%]" />
+              <col class="w-12">
+              <col v-for="column in activeColumns" :key="column.key" :class="column.key === 'firstName' ? 'w-[17%]' : ''">
+              <col class="w-12">
             </colgroup>
             <thead>
               <tr>
@@ -373,12 +359,7 @@ const createPerson = () => {
                     <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" :checked="allOnPageSelected" aria-label="Select all" @change="togglePage(($event.target as HTMLInputElement).checked)">
                   </div>
                 </th>
-                <th>First name</th>
-                <th>Last name</th>
-                <th>Status</th>
-                <th>Email</th>
-                <th>Phone</th>
-                <th>Created</th>
+                <th v-for="column in activeColumns" :key="column.key">{{ column.label }}</th>
                 <th></th>
               </tr>
             </thead>
@@ -389,8 +370,9 @@ const createPerson = () => {
                     <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" :checked="selectedIds.includes(person.id)" :aria-label="`Select ${person.displayName}`" @change="togglePerson(person.id, ($event.target as HTMLInputElement).checked)">
                   </div>
                 </td>
-                <td class="overflow-hidden">
-                  <UserProfilePopup
+                <td v-for="column in activeColumns" :key="column.key" class="truncate leading-none text-gray-600"
+                  :title="columnText(person, column.key)">
+                  <UserProfilePopup v-if="column.key === 'firstName'"
                       :person="person"
                       :includeName="true">
                     <template v-slot:default>
@@ -403,14 +385,10 @@ const createPerson = () => {
                       </span>
                     </template>
                   </UserProfilePopup>
+                  <span v-else-if="column.key === 'lifecycleStatus' && person.lifecycleStatus"
+                    class="block max-w-full truncate rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">{{ columnText(person, column.key) }}</span>
+                  <template v-else>{{ columnText(person, column.key) }}</template>
                 </td>
-                <td class="truncate leading-none">{{ person.lastName }}</td>
-                <td class="overflow-hidden leading-none">
-                  <span v-if="person.lifecycleStatus" class="block max-w-full truncate rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700" :title="person.lifecycleStatus">{{ person.lifecycleStatus }}</span>
-                </td>
-                <td class="truncate leading-none text-gray-600" :title="person.email || ''">{{ person.email }}</td>
-                <td class="truncate leading-none text-gray-600" :title="person.mobileNumber || ''">{{ person.mobileNumber }}</td>
-                <td class="truncate leading-none text-gray-500" :title="person.registeredDate ? $filters.humanDate(person.registeredDate) : ''">{{ compactDate(person.registeredDate) }}</td>
                 <td class="w-12 text-right">
                   <router-link class="invisible text-xs font-medium text-sky-700 no-underline group-hover:visible" :to="{ name: 'person', params: { id: person.id } }">Edit</router-link>
                 </td>
@@ -418,7 +396,7 @@ const createPerson = () => {
             </tbody>
           </table>
         </div>
-        <Paginator :page="page" :total-pages="totalPages" :items-per-page="perPage" :load-page="loadPeople"/>
+        <Paginator v-if="!isLoadingPeople && !loadFailed && totalPages > 1" :page="page" :total-pages="totalPages" :items-per-page="perPage" :load-page="loadPeople"/>
       </div>
     </div>
   </div>
@@ -450,6 +428,7 @@ const createPerson = () => {
       </div>
     </template>
   </Dialog>
+  <PeopleMergeDialog :show="showMerge" :people="mergeCandidates" @close="closeMerge" @merged="onMerged" />
   <Dialog :show="showTag" title="Add a category" :is-form="true" @close="showTag = false" @submit="applyTag">
     <label class="block text-sm">
       <span class="app-label">Category</span>
