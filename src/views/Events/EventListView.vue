@@ -117,9 +117,17 @@ function detailLink(event: Occurrence, edit?: 'series' | 'date') {
           <li v-for="event in entries.slice(0, limit)" :key="event.key"
             class="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="min-w-0">
-              <router-link :to="detailLink(event)" class="break-words text-base font-semibold text-slate-900 hover:text-sky-700">
-                {{ event.title }}
-              </router-link>
+              <div class="flex items-start gap-1.5">
+                <router-link :to="detailLink(event)" class="min-w-0 break-words text-base font-semibold text-slate-900 hover:text-sky-700">
+                  {{ event.title }}
+                </router-link>
+                <svg v-if="event.isRecurring" role="img" aria-label="Recurring event"
+                  class="mt-1 size-4 shrink-0 text-slate-600" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <title>Recurring event</title>
+                  <path d="m17 2 4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4m14-1v2a3 3 0 0 1-3 3H3" />
+                </svg>
+              </div>
               <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
                 <span>
                   <span v-if="recurring" class="font-medium">{{ fromDate ? 'First in range: ' : 'Next: ' }}</span>

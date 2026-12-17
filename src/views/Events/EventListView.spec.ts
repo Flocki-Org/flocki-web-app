@@ -140,3 +140,13 @@ it('can jump straight to dates beyond the default look-ahead', async () => {
   expect(view.text()).toContain('No upcoming events in this period.')
   view.unmount()
 })
+
+it('marks recurring occurrences but not one-off events in the same Upcoming list', async () => {
+  const { view } = await open()
+  const [oneOff, firstMeeting, laterMeeting] = view.findAll('li')
+  const marker = '[role="img"][aria-label="Recurring event"]'
+  expect(oneOff!.find(marker).exists()).toBe(false)
+  expect(firstMeeting!.get(marker).get('title').text()).toBe('Recurring event')
+  expect(laterMeeting!.find(marker).exists()).toBe(true)
+  view.unmount()
+})
