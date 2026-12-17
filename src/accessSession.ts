@@ -57,6 +57,7 @@ export function refreshAccessIdentity(force = false): Promise<void> {
 }
 
 const routePermissions: Record<string, string[]> = {
+  'flow-settings': ['people_flows.manage'], 'people-flows': ['people_flows.view', 'people_flows.manage'],
   'people-settings': ['people.edit'], people: ['people.view'], person: ['people.view'],
   households: ['households.view'], household: ['households.view'],
   groups: ['groups.view'], group: ['groups.view'], ministries: ['departments.view'], ministry: ['departments.view'],

@@ -89,6 +89,12 @@ const router = createRouter({
           component: () => import('@/views/People/GroupListView.vue'),
         },
         {
+          path: 'people/flows/:flowId?', name: 'people-flows', component: () => import('@/views/People/PeopleFlows.vue'),
+        },
+        {
+          path: 'settings/people-flows', name: 'flow-settings', component: () => import('@/views/People/PeopleFlows.vue'),
+        },
+        {
           path: 'people/:id',
           name: 'person',
           component: () => import('@/views/People/PersonView.vue'),

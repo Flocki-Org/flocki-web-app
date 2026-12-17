@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PeopleFlows from './PeopleFlows.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import MapPreference from '@/components/people/MapPreference.vue'
 import { accessIdentity, hasPermission } from '@/accessSession'
@@ -353,6 +354,7 @@ const handleImageUploadFailed = () => {
         </ul>
       </div>
     </div>
+    <PeopleFlows v-if="person?.id && Number(route.params.id) === Number(person.id) && person.lifecycleStatus !== 'archived' && hasPermission('people_flows.view') && hasPermission('people.view')" :key="person.id" :person-id="Number(person.id)" />
     <div class="app-detail-grid">
       <div class="app-detail-primary order-2 lg:order-1">
         <div class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_6px_rgba(0,0,0,0.1)]">
