@@ -35,6 +35,7 @@ export const defaultMenu: MenuSection[] = [
         },
         openForPath: '/people',
       },
+      { name: 'People Flows', to: { name: 'people-flows' } },
       { name: "Address map", to: { name: 'people-address-map' } },
       {
         name: "Households",
@@ -110,6 +111,7 @@ export const defaultMenu: MenuSection[] = [
         openForPath: '/events',
       },
       { name: "Event list", to: { name: 'event-list' } },
+      { name: 'People Flows', to: { name: 'flow-settings' }, openForPath: '/settings/people-flows' },
       { name: "Venues", to: { name: 'venue-settings' }, openForPath: '/settings/venues' },
       {
         name: "Event types",

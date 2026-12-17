@@ -1,0 +1,72 @@
+export type Options = {
+  flexible: boolean;
+  repeat: boolean;
+  notifyActor: boolean;
+  corrections: boolean;
+};
+export type Step = {
+  id?: number;
+  name: string;
+  instructions: string;
+  audience: string[];
+  actions: { enabled: boolean; targets: string[]; kind: string }[];
+};
+export type Flow = {
+  id?: number;
+  name: string;
+  description: string;
+  state: string;
+  revision: number;
+  locked: boolean;
+  count?: number;
+  options: Options;
+  steps: Step[];
+};
+export type Card = {
+  id: number;
+  person: number;
+  flow: number;
+  name: string;
+  image?: number;
+  step: number;
+  version: number;
+  status: string;
+  entered: string;
+  ended?: string;
+  credits: number[];
+};
+export function nextStep(f: Flow, c: Card) {
+  return f.steps.find((s) => s.id !== c.step && !c.credits.includes(s.id!));
+}
+export function actionLabel(f: Flow, c: Card) {
+  const next = nextStep(f, c);
+  return next
+    ? "Complete " +
+        f.steps.find((s) => s.id === c.step)?.name +
+        " and move to " +
+        next.name
+    : "Complete flow";
+}
+export function definition(f: Flow) {
+  return {
+    name: f.name,
+    description: f.description,
+    revision: f.revision,
+    options: f.options,
+    steps: f.steps.map(({ id, name, instructions, actions }) => ({
+      id,
+      name,
+      instructions,
+      actions,
+    })),
+  };
+}
+export function initials(name: string) {
+  return name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join("")
+    .toUpperCase();
+}

@@ -11,7 +11,7 @@ type Inbox = { items: Notice[]; unreadCount: number; nextBefore: number | null }
 type Subscription = { key: string; name: string; description: string; subscribed: boolean }
 const notificationIconKinds: Record<string, keyof typeof sectionIcons> = {
   services: 'service', worship: 'song', sermons: 'sermon', calendar: 'event',
-  groups: 'group', ministries: 'ministry', people: 'person',
+  groups: 'group', ministries: 'ministry', people: 'person', 'people flows': 'group',
   'users & access': 'access', access: 'access',
 }
 function iconFor(section: string, path?: string) {
