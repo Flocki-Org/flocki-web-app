@@ -95,3 +95,13 @@ it('ignores the response for a receipt the viewer already left', async () => {
   expect(view.get('[role="status"]').text()).toContain('Access requested')
   view.unmount()
 })
+
+it('does not interrupt navigation after the viewer leaves the receipt page', async () => {
+  let finish: ((value: object) => void) | undefined
+  api.get.mockImplementationOnce(() => new Promise(resolve => { finish = resolve }))
+  const view = mount(ActivityNotificationView)
+  view.unmount()
+  finish?.({ data:{ status:'available',path:'/people/42' } })
+  await flushPromises()
+  expect(api.replace).not.toHaveBeenCalled()
+})
