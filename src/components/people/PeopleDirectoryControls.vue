@@ -1,0 +1,368 @@
+<script setup lang="ts">
+import { computed, inject, ref, toRaw, watch } from 'vue'
+import type { AxiosInstance } from 'axios'
+import { canOpenRoute, hasPermission } from '@/accessSession'
+import Dialog from '@/components/Widgets/Dialog.vue'
+import {
+  DEFAULT_DIRECTORY_COLUMNS, DIRECTORY_COLUMNS, copyDirectorySettings, directoryColumns, directoryQuery,
+  downloadPeopleCsv, initialDirectorySettings,
+  type DirectoryColumn, type DirectoryFilters, type DirectorySettings, type SavedDirectoryView,
+} from './peopleDirectory'
+
+const props = defineProps<{ settings: DirectorySettings }>()
+const emit = defineEmits<{
+  'update:settings': [settings: DirectorySettings]
+  notice: [message: string]
+  error: [message: string]
+}>()
+const axios = inject<AxiosInstance>('axios')!
+type Option = { id: number; name: string }
+
+const search = ref(props.settings.search)
+watch(() => props.settings.search, (value) => { search.value = value })
+const editSettings = (patch: Partial<DirectorySettings>) => {
+  emit('update:settings', copyDirectorySettings({ ...props.settings, ...patch }))
+}
+const applySearch = () => editSettings({ search: search.value.trim() })
+
+const showFilters = ref(false)
+const categories = ref<Option[]>([])
+const groups = ref<Option[]>([])
+const departments = ref<Option[]>([])
+const filtersLoading = ref(false)
+const optionsError = ref('')
+const filtersError = ref('')
+const filtersDraft = ref<DirectoryFilters>({})
+const canFilterGroups = computed(() => canOpenRoute('groups'))
+const canFilterMinistries = computed(() => hasPermission('departments.view'))
+
+async function groupOptions() {
+  let page = 1
+  const rows: Option[] = []
+  while (true) {
+    const { data } = await axios.get('/groups', { params: { page, page_size: 100, status: 'active' } })
+    const batch: Option[] = data.items ?? []
+    rows.push(...batch)
+    if (!batch.length || rows.length >= (data.total ?? 0)) return rows
+    page += 1
+  }
+}
+
+async function openFilters() {
+  filtersDraft.value = { ...toRaw(props.settings.filters) }
+  filtersError.value = ''
+  showFilters.value = true
+  optionsError.value = ''
+  filtersLoading.value = true
+  const results = await Promise.allSettled([
+    axios.get<Option[]>('/people/categories').then(({ data }) => { categories.value = data }),
+    canFilterGroups.value ? groupOptions().then(data => { groups.value = data }) : Promise.resolve(),
+    canFilterMinistries.value ? axios.get<Option[]>('/departments').then(({ data }) => { departments.value = data }) : Promise.resolve(),
+  ])
+  filtersLoading.value = false
+  if (results.some(result => result.status === 'rejected')) {
+    optionsError.value = 'Some filter options could not be loaded. You can still use the other filters.'
+  }
+}
+
+const optionalNumber = (value: unknown) => value === '' || value == null ? undefined : Number(value)
+const advancedFilterCount = computed(() => Object.keys(directoryQuery({ ...props.settings, search: '', status: '' })).length)
+const months = Array.from({ length: 12 }, (_, index) =>
+  new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, index, 1))))
+function applyFilters() {
+  const draft = filtersDraft.value
+  const ageMin = optionalNumber(draft.ageMin)
+  const ageMax = optionalNumber(draft.ageMax)
+  const isValidAge = (age?: number) => age === undefined || Number.isInteger(age) && age >= 0 && age <= 150
+  if (!isValidAge(ageMin) || !isValidAge(ageMax) || ageMin != null && ageMax != null && ageMin > ageMax) {
+    filtersError.value = 'Enter ages from 0 to 150, with the minimum no greater than the maximum.'
+    return
+  }
+  editSettings({ filters: {
+    phone: draft.phone?.trim() || undefined,
+    membershipStatus: draft.membershipStatus?.trim() || undefined,
+    categoryId: optionalNumber(draft.categoryId),
+    groupId: optionalNumber(draft.groupId),
+    departmentId: optionalNumber(draft.departmentId),
+    birthdayMonth: optionalNumber(draft.birthdayMonth),
+    ageMin, ageMax,
+  } })
+  showFilters.value = false
+}
+
+const showColumns = ref(false)
+const columnsDraft = ref<DirectoryColumn[]>([])
+const openColumns = () => {
+  columnsDraft.value = [...props.settings.columns]
+  showColumns.value = true
+}
+const applyColumns = () => {
+  if (!columnsDraft.value.length) return
+  editSettings({ columns: columnsDraft.value })
+  showColumns.value = false
+}
+
+const showViews = ref(false)
+const savedViews = ref<SavedDirectoryView[]>([])
+const viewsLoading = ref(false)
+const savingView = ref(false)
+const viewsError = ref('')
+const viewName = ref('')
+const activeView = ref<SavedDirectoryView | null>(null)
+
+async function loadViews() {
+  viewsLoading.value = true
+  viewsError.value = ''
+  try {
+    const { data } = await axios.get<SavedDirectoryView[]>('/people/directory/views')
+    savedViews.value = data
+  } catch {
+    viewsError.value = 'Could not load saved views. Try again.'
+  } finally {
+    viewsLoading.value = false
+  }
+}
+
+function openViews() {
+  showViews.value = true
+  viewName.value = activeView.value?.name ?? ''
+  void loadViews()
+}
+
+function applyView(view: SavedDirectoryView) {
+  activeView.value = view
+  search.value = view.settings.search ?? ''
+  emit('update:settings', copyDirectorySettings(view.settings))
+  showViews.value = false
+}
+
+function resetView() {
+  activeView.value = null
+  viewName.value = ''
+  search.value = ''
+  emit('update:settings', initialDirectorySettings())
+  showViews.value = false
+}
+
+function closeViews() {
+  if (!savingView.value) showViews.value = false
+}
+
+async function saveView(updateExisting: boolean) {
+  if (savingView.value) return
+  const name = viewName.value.trim()
+  if (!name || updateExisting && !activeView.value) return
+  savingView.value = true
+  viewsError.value = ''
+  const payload = { name, settings: copyDirectorySettings(props.settings) }
+  try {
+    const { data } = updateExisting
+      ? await axios.put<SavedDirectoryView>(`/people/directory/views/${activeView.value!.id}`, payload)
+      : await axios.post<SavedDirectoryView>('/people/directory/views', payload)
+    activeView.value = data
+    showViews.value = false
+    emit('notice', `Saved “${data.name}”.`)
+  } catch (error) {
+    viewsError.value = (error as { response?: { status?: number } })?.response?.status === 409
+      ? 'A view with that name already exists.' : 'Could not save this view. Try again.'
+  } finally {
+    savingView.value = false
+  }
+}
+
+const deletionPending = ref<SavedDirectoryView | null>(null)
+async function deleteView() {
+  const view = deletionPending.value
+  if (!view || savingView.value) return
+  savingView.value = true
+  viewsError.value = ''
+  try {
+    await axios.delete(`/people/directory/views/${view.id}`)
+    savedViews.value = savedViews.value.filter(item => item.id !== view.id)
+    deletionPending.value = null
+    if (activeView.value?.id === view.id) {
+      activeView.value = null
+      viewName.value = ''
+    }
+  } catch {
+    viewsError.value = 'Could not delete this view. Try again.'
+  } finally {
+    savingView.value = false
+  }
+}
+
+const canExport = computed(() => hasPermission('people.export'))
+const exporting = ref(false)
+async function exportCsv() {
+  if (!canExport.value || exporting.value) return
+  exporting.value = true
+  try {
+    const { data } = await axios.get<Blob>('/people/directory/export', {
+      params: { ...directoryQuery(props.settings), columns: directoryColumns(props.settings.columns).map(({ key }) => key).join(',') },
+      responseType: 'blob',
+    })
+    downloadPeopleCsv(data)
+  } catch (error) {
+    const status = (error as { response?: { status?: number } })?.response?.status
+    emit('error', status === 403 ? 'You don’t have permission to export people.'
+      : status === 422 ? 'Too many people to export at once. Narrow your filters and try again.'
+        : 'Could not export people. Try again.')
+  } finally {
+    exporting.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="flex min-w-0 flex-col gap-2 border-b border-gray-100 px-4 py-3 sm:px-6">
+    <form class="flex min-w-0 flex-wrap items-center gap-2" role="search" @submit.prevent="applySearch">
+      <label class="min-w-0 grow basis-36">
+        <span class="sr-only">Search people</span>
+        <input v-model="search" type="search" maxlength="200" placeholder="Search name or email" class="app-field w-full">
+      </label>
+      <label>
+        <span class="sr-only">Filter by status</span>
+        <select :value="settings.status" class="app-field" @change="editSettings({ status: ($event.target as HTMLSelectElement).value })">
+          <option value="">All statuses</option>
+          <option value="visitor">Visitors</option>
+          <option value="regular_attender">Regular attenders</option>
+          <option value="member">Members</option>
+          <option value="inactive">Inactive</option>
+          <option value="archived">Archived</option>
+          <option value="deceased">Deceased</option>
+        </select>
+      </label>
+      <button type="submit" class="directory-button">Search</button>
+    </form>
+    <div class="flex flex-wrap items-center gap-2" aria-label="Directory tools">
+      <button type="button" class="directory-button" @click="openFilters">
+        Filters<span v-if="advancedFilterCount" class="ml-1 rounded-full bg-sky-100 px-1.5 text-sky-800">{{ advancedFilterCount }}</span>
+      </button>
+      <button type="button" class="directory-button" @click="openColumns">Columns</button>
+      <button type="button" class="directory-button" @click="openViews">Saved views</button>
+      <span v-if="activeView" class="min-w-0 break-words text-xs font-medium text-gray-600">{{ activeView.name }}</span>
+      <button v-if="canExport" type="button" class="directory-button sm:ml-auto" :disabled="exporting"
+        title="Download all matching rows using the selected columns" @click="exportCsv">
+        {{ exporting ? 'Exporting…' : 'Export CSV' }}
+      </button>
+    </div>
+  </div>
+
+  <Dialog title="Filter people" :show="showFilters" size="lg" is-form @close="showFilters = false" @submit="applyFilters">
+    <p class="mb-3 text-sm text-gray-600">People must match all the filters you set.</p>
+    <p v-if="optionsError" role="status" class="mb-3 text-sm text-amber-800">{{ optionsError }}</p>
+    <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <label><span class="app-label">Phone contains</span><input v-model="filtersDraft.phone" class="app-field w-full" type="tel" maxlength="100"></label>
+      <label><span class="app-label">Membership status</span>
+        <select v-model="filtersDraft.membershipStatus" class="app-field w-full">
+          <option :value="undefined">Any membership status</option>
+          <option value="member">Member</option><option value="none">None</option>
+          <option value="adherent">Adherent</option><option value="former">Former member</option>
+        </select>
+      </label>
+      <label><span class="app-label">Category</span>
+        <select v-model.number="filtersDraft.categoryId" class="app-field w-full" :disabled="filtersLoading">
+          <option :value="undefined">Any category</option>
+          <option v-if="filtersDraft.categoryId && !categories.some(o => o.id === filtersDraft.categoryId)" :value="filtersDraft.categoryId">Saved category</option>
+          <option v-for="item in categories" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+      </label>
+      <label v-if="canFilterGroups || filtersDraft.groupId"><span class="app-label">Group</span>
+        <select v-model.number="filtersDraft.groupId" class="app-field w-full" :disabled="filtersLoading">
+          <option :value="undefined">Any group</option>
+          <option v-if="filtersDraft.groupId && !groups.some(o => o.id === filtersDraft.groupId)" :value="filtersDraft.groupId">Saved group</option>
+          <option v-for="item in groups" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+      </label>
+      <label v-if="canFilterMinistries || filtersDraft.departmentId"><span class="app-label">Ministry</span>
+        <select v-model.number="filtersDraft.departmentId" class="app-field w-full" :disabled="filtersLoading">
+          <option :value="undefined">Any ministry</option>
+          <option v-if="filtersDraft.departmentId && !departments.some(o => o.id === filtersDraft.departmentId)" :value="filtersDraft.departmentId">Saved ministry</option>
+          <option v-for="item in departments" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </select>
+      </label>
+      <label><span class="app-label">Birthday month</span>
+        <select v-model.number="filtersDraft.birthdayMonth" class="app-field w-full">
+          <option :value="undefined">Any month</option>
+          <option v-for="(month, index) in months" :key="month" :value="index + 1">{{ month }}</option>
+        </select>
+      </label>
+      <label><span class="app-label">Minimum age</span><input v-model.number="filtersDraft.ageMin" class="app-field w-full" type="number" min="0" max="150"></label>
+      <label><span class="app-label">Maximum age</span><input v-model.number="filtersDraft.ageMax" class="app-field w-full" type="number" min="0" max="150"></label>
+    </div>
+    <p v-if="filtersError" role="alert" class="mt-3 text-sm text-red-700">{{ filtersError }}</p>
+    <template #controls>
+      <div class="flex flex-wrap justify-between gap-2">
+        <button type="button" class="directory-button" @click="filtersDraft = {}; applyFilters()">Clear filters</button>
+        <button type="submit" class="directory-button border-sky-600 text-sky-800">Apply filters</button>
+      </div>
+    </template>
+  </Dialog>
+
+  <Dialog title="Directory columns" :show="showColumns" is-form @close="showColumns = false" @submit="applyColumns">
+    <p class="mb-3 text-sm text-gray-600">Choose what appears in the desktop table and CSV. The compact phone list stays unchanged.</p>
+    <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <label v-for="column in DIRECTORY_COLUMNS" :key="column.key" class="flex min-h-8 items-center gap-2 text-sm">
+        <input v-model="columnsDraft" class="size-4 accent-sky-600" type="checkbox" :value="column.key"> {{ column.label }}
+      </label>
+    </div>
+    <p v-if="!columnsDraft.length" class="mt-2 text-sm text-amber-800">Choose at least one column.</p>
+    <template #controls>
+      <div class="flex justify-between gap-2">
+        <button type="button" class="directory-button" @click="columnsDraft = [...DEFAULT_DIRECTORY_COLUMNS]">Reset columns</button>
+        <button type="submit" class="directory-button border-sky-600 text-sky-800" :disabled="!columnsDraft.length">Apply columns</button>
+      </div>
+    </template>
+  </Dialog>
+
+  <Dialog title="Saved views" :show="showViews" @close="closeViews">
+    <p class="mb-3 text-sm text-gray-600">Save your current filters and columns to reuse on any signed-in device. These views are private to your account.</p>
+    <p v-if="viewsLoading" role="status" class="mb-3 text-sm">Loading views…</p>
+    <p v-if="viewsError" role="alert" class="mb-3 text-sm text-red-700">{{ viewsError }}
+      <button class="app-link-btn" type="button" :disabled="savingView || viewsLoading" @click="loadViews">Reload views</button>
+    </p>
+    <p v-if="!viewsLoading && !viewsError && !savedViews.length" class="mb-3 text-sm text-gray-500">No saved views yet.</p>
+    <ul v-if="savedViews.length" class="mb-4 divide-y divide-gray-100 rounded-lg border border-gray-200">
+      <li v-for="view in savedViews" :key="view.id" class="flex min-w-0 flex-wrap items-center justify-between gap-2 p-2">
+        <button type="button" class="min-w-0 grow text-left text-sm font-medium break-words text-sky-800" :disabled="savingView" @click="applyView(view)">{{ view.name }}</button>
+        <template v-if="deletionPending?.id === view.id">
+          <button type="button" class="directory-button text-red-700" :disabled="savingView" @click="deleteView">Confirm delete</button>
+          <button type="button" class="directory-button" :disabled="savingView" @click="deletionPending = null">Cancel</button>
+        </template>
+        <button v-else type="button" class="directory-button" :disabled="savingView" :aria-label="`Delete ${view.name}`" @click="deletionPending = view">Delete</button>
+      </li>
+    </ul>
+    <form class="space-y-3" @submit.prevent="saveView(false)">
+      <label><span class="app-label">View name</span><input v-model="viewName" class="app-field w-full" maxlength="80" placeholder="e.g. Recent visitors"></label>
+      <div class="flex flex-wrap gap-2">
+        <button type="submit" class="directory-button text-sky-800" :disabled="!viewName.trim() || savingView">Save as new view</button>
+        <button v-if="activeView" type="button" class="directory-button" :disabled="!viewName.trim() || savingView" @click="saveView(true)">Update current view</button>
+      </div>
+    </form>
+    <template #controls><button type="button" class="directory-button" :disabled="savingView" @click="resetView">Reset to default view</button></template>
+  </Dialog>
+</template>
+
+<style scoped>
+.directory-button {
+  display: inline-flex;
+  min-height: 2.375rem;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  border-width: 1px;
+  border-color: #e2e8f0;
+  border-radius: .375rem;
+  padding: .25rem .625rem;
+  font-size: .8125rem;
+  font-weight: 600;
+}
+.directory-button:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
+}
+.directory-button:disabled {
+  cursor: not-allowed;
+  opacity: .5;
+}
+</style>
