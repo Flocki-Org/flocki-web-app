@@ -94,7 +94,7 @@ const flow = computed(() =>
   flows.value.find((f) => f.id === Number(route.params.flowId)),
 );
 const byId = (id: number) => flows.value.find((f) => f.id === id)!;
-const targets = ref<{ name: string; key: string; available: boolean }[]>([]);
+const targets = ref<{ name: string; key: string; available: boolean; assignable?: boolean }[]>([]);
 const candidates = ref<{ name: string; id: number }[]>([]);
 const columns = ref<{ step: number; count: number; cards: Card[] }[]>([]);
 const active = ref<Card[]>([]),
@@ -922,7 +922,7 @@ const days = (c: Card) =>
                     <select v-model="assignment.assignee">
                       <option value="">Use step default</option>
                       <option v-for="t in targets.filter(t => !t.key.startsWith('role:'))" :key="t.key"
-                        :value="t.key" :disabled="!t.available">{{ t.key.startsWith('group:') ? 'Group' : 'Account' }} · {{ t.name }}</option>
+                        :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ t.key.startsWith('group:') ? 'Group' : 'Account' }} · {{ t.name }}</option>
                     </select>
                   </label>
                   <label>Due date <input type="date" v-model="assignment.deadline" /></label>
