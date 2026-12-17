@@ -1,0 +1,148 @@
+<script setup lang="ts">
+import { onMounted, ref } from 'vue'
+import { axios } from '@/axios'
+import { useRouter, useRoute } from 'vue-router'
+type Names = Record<string,string>
+type Rule = { owner:string; kind:string; channel:string; private:boolean; recipients:number[] }
+type Status = { manage:boolean; workspace?:string; muted:boolean; linked:boolean; enabled:boolean
+  users: Names; owners: Names; accounts: Names; routes: Rule[]; flows: Names; fields:Record<string,string[]>
+  jobs:{ id:string; kind:string; created:number; status:string }[] }
+const url='/integrations/slack'
+const state=ref<Status>(), directory=ref<{channels:Names;members:Names}>({channels:{},members:{}})
+const tab=ref('Connection'), busy=ref(false), note=ref(''), uid=ref(''), member=ref(''), code=ref(''), channel=ref('')
+const route=useRoute(), router=useRouter()
+async function load(){
+  const {data}=await axios.get<Status>(url)
+  for(const id in data.flows || {}) data.fields[id] ??= []
+  state.value=data
+}
+async function run(op:string, payload:object={}){
+  if(busy.value) return
+  busy.value=true
+  note.value=''
+  try {
+    if(op==='load'){await load();return}
+    if(op==='disconnect' && !confirm('Disconnect Slack and invalidate existing links?'))return
+    if(op==='save'){
+      const {enabled,routes,fields}=state.value!
+      await axios.put(url,{enabled,routes,fields})
+    } else {
+      const {data}=await axios.post(url+'/settings/'+op,payload)
+      if(op==='connect'){sessionStorage.setItem('slack-state',new URL(data).searchParams.get('state')!);location.assign(data);return}
+      if(op==='review'){
+        note.value=['missing','extra','unlinked'].map(k=>k+' · '+(data[k].map((id:string)=>
+          k==='unlinked'?state.value?.users[id]||id:directory.value.members[id]||id).join(', ')||'none')).join(' / ')
+        return
+      }
+      if(op==='test'){note.value='Test message sent.';return}
+    }
+    await load()
+    note.value=op==='link'?'Verification code sent by Slack DM.':'Saved.'
+    code.value=''
+  } catch(e:unknown){
+    const detail=(e as {response?:{data?:{detail?:string}}}).response?.data?.detail
+    note.value=typeof detail==='string'?detail:'Could not complete this request. Check the connection and retry.'
+  } finally {busy.value=false}
+}
+async function open(name:string){
+  tab.value=name
+  note.value=''
+  if(['Delivery history','Connection'].includes(name))return
+  try {directory.value=(await axios.get(url+'/directory')).data}
+  catch {note.value='Slack directory unavailable. Check permissions and reconnect.'}
+}
+onMounted(async()=>{
+  const {code,state:nonce}=route.query
+  if(code && nonce && sessionStorage.getItem('slack-state')===nonce){
+    sessionStorage.removeItem('slack-state')
+    await router.replace({query:{}})
+    await run('authorize',{code,state:nonce})
+  }else await run('load')
+})
+</script>
+<template>
+<main class="slack">
+  <small>Settings / Integrations</small>
+  <h1>Slack</h1>
+  <p role="status" v-if="note || busy">{{ busy ? 'Working…' : note }}</p>
+  <template v-if="state">
+    <header><strong>{{ state.workspace || 'No workspace connected' }}</strong>
+      <span v-if="state.manage && state.workspace">{{ state.enabled?'Enabled':'Paused' }}</span>
+    </header>
+    <nav v-if="state.manage && state.workspace">
+      <button v-for="name in ['Connection','Users','Groups & roles','Delivery history']" :key="name"
+        :aria-pressed="tab===name" @click="open(name)">{{ name }}</button>
+    </nav>
+    <fieldset :disabled="busy">
+      <section v-if="tab==='Connection'">
+        <button v-if="state.manage && !state.workspace" class="primary" @click="run('connect')">Connect Slack</button>
+        <template v-if="state.workspace">
+          <h2>My notifications</h2>
+          <label><input type="checkbox" :checked="!state.muted" @change="run('mute',{value:!state.muted})"> Receive Slack direct messages</label>
+          <p v-if="state.linked">Account verified</p>
+          <div v-else><input v-model="code" placeholder="Code from your Slack DM"><button :disabled="!code" @click="run('verify',{code})">Verify account</button></div>
+          <template v-if="state.manage">
+            <h2>Church delivery</h2>
+            <label><input type="checkbox" v-model="state.enabled"> Enable Slack delivery</label>
+            <button class="primary" @click="run('save')">Save changes</button>
+            <button @click="run('disconnect')">Disconnect</button>
+          </template>
+        </template>
+      </section>
+      <section v-if="tab==='Users'">
+        <h2>Link accounts</h2>
+        <p>Each person confirms the code from Slack in their own settings within ten minutes.</p>
+        <select aria-label="Flocki user" v-model="uid"><option value="">Choose Flocki user</option>
+          <option v-for="(name,id) in state.users" :key="id" :value="id">{{ name }} {{ state.accounts[id]?' · Verified':'' }}</option></select>
+        <select aria-label="Slack member" v-model="member"><option value="">Choose Slack member</option>
+          <option v-for="(name,id) in directory.members" :key="id" :value="id">{{name}} · {{id}}</option></select>
+        <button :disabled="!uid || !member" @click="run('link',{uid,member})">Send verification</button>
+        <button :disabled="!uid" @click="run('unlink',{uid})">Unlink</button>
+      </section>
+      <section v-if="tab==='Groups & roles'">
+        <h2>Test delivery</h2>
+        <select aria-label="Test destination" v-model="channel"><option value="">Choose a channel</option>
+          <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{name}}</option></select>
+        <button :disabled="!channel" @click="run('test',{channel})">Send test</button>
+        <h2>Delivery rules</h2>
+        <p>Invite the bot to each destination. Tasks require a private channel with matching membership.</p>
+        <article v-for="(r,i) in state.routes" :key="i">
+          <select v-model="r.owner" aria-label="Group or role"><option value="">Choose group or role</option>
+            <option v-for="(name,id) in state.owners" :key="id" :value="id">{{name}}</option></select>
+          <select v-model="r.kind" aria-label="Event"><option value="task">People Flow task</option><option value="plan">Final service plan</option></select>
+          <select v-model="r.channel" aria-label="Channel"><option value="">Choose channel</option>
+            <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{name}}</option></select>
+          <button :disabled="!r.channel || !r.owner" @click="run('review',r)">Review membership</button>
+          <label><input type="checkbox" v-model="r.private"> Send separate DMs instead of posting to the channel</label>
+          <select v-if="r.private" v-model="r.recipients" multiple aria-label="Verified recipients">
+            <option v-for="(_,id) in state.accounts" :key="id" :value="Number(id)">{{state.users[id]}}</option></select>
+          <button @click="state.routes.splice(i,1)">Remove rule</button>
+        </article>
+        <button @click="state.routes.push({owner:'',kind:'task',channel:'',private:false,recipients:[]})">Add rule</button>
+        <h2>Workflow sharing</h2>
+        <p>Only enable details approved for the entire audience. Shared comments may contain personal information.</p>
+        <article v-for="(name,id) in state.flows" :key="id"><strong>{{name}}</strong>
+          <label v-for="field in ['name','instructions','comments']" :key="field"><input type="checkbox" :value="field" v-model="state.fields[id]"> Share {{field}}</label>
+        </article>
+        <button class="primary" @click="run('save')">Save rules</button>
+      </section>
+      <section v-if="tab==='Delivery history'">
+        <button @click="run('load')">Refresh</button>
+        <article v-for="j in state.jobs" :key="j.id">{{new Date(j.created*1000).toLocaleString()}} · {{j.kind}} · {{j.status}}
+          <button v-if="['blocked','pending'].includes(j.status)" @click="run('retry',{id:j.id})">Retry</button>
+        </article>
+      </section>
+    </fieldset>
+  </template>
+</main>
+</template>
+<style scoped>
+.slack{max-width:52rem;margin:auto;padding:1.4rem;color:#1e293b}
+h1{font-size:1.8rem;font-weight:700}h2{font-weight:650;margin-top:1.4rem}
+header,nav,article,section{display:flex;flex-wrap:wrap;align-items:center;gap:.8rem;padding:1rem 0}
+header,article{border-bottom:1px solid #dce3ed;width:100%}header{justify-content:space-between}
+p,h2,label{width:100%}p,small{color:#475569}fieldset{min-width:0}
+button,select,input:not([type=checkbox]){padding:.55rem .8rem;border:1px solid #cbd5e1;border-radius:.5rem;max-width:100%;background:white}
+button.primary,button[aria-pressed=true]{background:#075985;color:white}
+button:disabled{opacity:.55}select[multiple]{width:100%}
+</style>

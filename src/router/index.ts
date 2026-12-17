@@ -38,6 +38,9 @@ const router = createRouter({
           component: () => import('@/views/Access/MyProfileView.vue'),
         },
         {
+          path: "settings/integrations/slack", name: "slack-settings", component: () => import("@/views/SlackSettings.vue"),
+        },
+        {
           path: 'settings/church',
           name: 'church-settings',
           component: () => import('@/views/ChurchSettingsView.vue'),
