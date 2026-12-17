@@ -67,3 +67,26 @@ it('offers reconnect instead of requesting email addresses when the scope is mis
  expect(api.get).not.toHaveBeenCalledWith('/integrations/slack/email-matches')
  view.unmount()
 })
+
+it('explains that missing assignees are fine but outside Slack members block delivery',async()=>{
+ const status={workspace:'Demo',manage:true,enabled:true,users:{3:'Unlinked Elder'},accounts:{},owners:{'group:4':'Elders'},
+   routes:[{owner:'group:4',kind:'task',channel:'C1',private:false,recipients:[]}],fields:{},flows:{},jobs:[]}
+ api.get.mockReset().mockImplementation(async(path:string)=>({data:path.endsWith('/directory')
+   ? {channels:{C1:'elders'},members:{U2:'Away Elder',U4:'Outside member'}}:status}))
+ api.post.mockReset()
+   .mockResolvedValueOnce({data:{missing:['U2'],extra:[],unlinked:[3]}})
+   .mockResolvedValueOnce({data:{missing:['U2'],extra:['U4'],unlinked:[3]}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const button=(label:string)=>view.findAll('button').find(b=>b.text()===label)!
+ await flushPromises()
+ await button('Groups & roles').trigger('click')
+ await flushPromises()
+ await button('Review membership').trigger('click')
+ await flushPromises()
+ expect(view.get('[role="status"]').text()).toContain('Missing or unlinked Flocki assignees do not block delivery.')
+ await button('Review membership').trigger('click')
+ await flushPromises()
+ expect(view.get('[role="status"]').text()).toContain('Outside member')
+ expect(view.get('[role="status"]').text()).toContain('Delivery blocked')
+ view.unmount()
+})
