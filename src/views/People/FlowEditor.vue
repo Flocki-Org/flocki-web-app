@@ -6,7 +6,7 @@ import Icon from "./FlowIcon.vue";
 import type { Flow, Step } from "@/api/peopleFlows";
 const props = defineProps<{
   draft: Flow;
-  targets: { key: string; name: string; available: boolean }[];
+  targets: { key: string; name: string; available: boolean; assignable?: boolean }[];
   busy: boolean;
 }>();
 const emit = defineEmits<{ save: []; cancel: [] }>();
@@ -319,7 +319,7 @@ async function save() {
           <select v-model="step.owner">
             <option :value="step.owner == null ? step.owner : null">Unassigned</option>
             <option v-for="t in targets.filter(t => kind(t.key) !== 'role')" :key="t.key"
-              :value="t.key" :disabled="!t.available">{{ types[kind(t.key)] }} · {{ t.name }}</option>
+              :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ types[kind(t.key)] }} · {{ t.name }}</option>
           </select>
         </label>
         <label>Due after (days)
@@ -337,7 +337,7 @@ async function save() {
             <Icon name="plus" />Add notification
           </button>
         </div>
-        <p>Send an inbox notice when someone enters this step.</p>
+        <p>Recipients without board access can see only this person’s name, flow, current step, instructions and due date.</p>
         <div class="action" v-for="(a, j) in step.actions" :key="j">
           <div class="row split">
             <label class="row"
@@ -378,8 +378,8 @@ async function save() {
             </button>
           </div>
           <p class="warn" v-if="a.targets.some((k) => !target(k)?.available)">
-            An unavailable recipient or a group or role without an eligible
-            account is selected.
+            Highlighted recipients may be unavailable to you. Each needs an enabled account
+            and any linked person must be active. Groups also need an active member with an account.
           </p>
           <div
             v-if="picker === j"
@@ -408,7 +408,7 @@ async function save() {
                 />{{ t.name }}
                 <small
                   >{{ types[kind(t.key)]
-                  }}{{ t.available ? "" : " · No eligible account" }}</small
+                  }}{{ t.available ? "" : " · No active account" }}</small
                 ></label
               >
               <p v-if="!matches.length">

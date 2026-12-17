@@ -209,6 +209,7 @@ async function remove() {
           </header>
           <div v-if="superadmin(selected)" class="mt-5 rounded-xl border border-indigo-100 bg-indigo-50 p-4 text-sm text-indigo-950">Full access, including user management and private sermon material. Flocki protects the last active Superadmin.</div>
           <div v-else class="mt-5 space-y-4">
+            <p v-if="selected.system" class="text-sm text-slate-600">Flocki restores starter permissions at startup. <span v-if="hasPermission('roles.create', 'global')">Use Copy role to create an editable role. Existing assignments stay with the starter role.</span></p>
             <div v-for="(entries, entity) in readGroups" :key="entity" class="rounded-xl border border-slate-200 px-3 py-2.5">
               <h3 class="mb-2 text-sm font-semibold text-slate-800">{{ entityLabel(entity) }}</h3>
               <div class="flex flex-wrap gap-1.5">
