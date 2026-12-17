@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { hasPermission } from '@/accessSession'
+import { accessIdentity, hasPermission } from '@/accessSession'
+import GroupAccessPanel from './GroupAccessPanel.vue'
 import AccountsAccessPanel from './AccountsAccessPanel.vue'
 import RoleAccessPanel from './RoleAccessPanel.vue'
 import PersonAccessPanel from './PersonAccessPanel.vue'
@@ -12,13 +13,14 @@ const tabs = [
   { id: 'accounts', label: 'Accounts', grants: ['users.view', 'users.invite'] },
   { id: 'roles', label: 'Roles & permissions', grants: ['roles.view'] },
   { id: 'people', label: 'People & access', grants: ['roles.view'] },
+  { id: 'groups', label: 'Group access', grants: ['roles.view'] },
   { id: 'audit', label: 'Access audit', grants: ['audit.view'] },
 ] as const
 type Tab = (typeof tabs)[number]['id']
 const selected = ref<Tab>('accounts')
 const person = ref<PersonChoice>()
 const route = useRoute()
-const available = computed(() => tabs.filter(choice => choice.grants.some(grant => hasPermission(grant, 'global'))))
+const available = computed(() => tabs.filter(choice => (choice.id !== "groups" || accessIdentity.value?.superadmin) && choice.grants.some(grant => hasPermission(grant, 'global'))))
 const tab = computed(() => available.value.find(choice => choice.id === selected.value)?.id ?? available.value[0]?.id)
 
 watch(() => route.query.person, value => {
@@ -56,6 +58,7 @@ function selectPerson(value: PersonChoice) {
       <AccountsAccessPanel v-if="tab === 'accounts'" @person="selectPerson" />
       <RoleAccessPanel v-else-if="tab === 'roles'" />
       <PersonAccessPanel v-else-if="tab === 'people'" :initial-person="person" />
+      <GroupAccessPanel v-else-if="tab === 'groups'" />
       <AccessAuditPanel v-else-if="tab === 'audit'" />
       <p v-else class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Your account does not have access-management permissions.</p>
     </main>

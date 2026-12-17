@@ -22,6 +22,7 @@ const changed = computed(() => {
   const saved = new Set(access.value?.roleIds ?? [])
   return saved.size !== checkedRoleIds.value.length || checkedRoleIds.value.some(id => !saved.has(id))
 })
+const inherited = computed(() => access.value?.roles.filter(r => !access.value?.roleIds.includes(r.id)).map(r => r.name).join(', '))
 const effective = computed(() => [...(access.value?.effectivePermissions ?? [])].sort((a, b) => a.permission.localeCompare(b.permission) || a.scope.localeCompare(b.scope)))
 
 function restore(selection: PersonAccess) {
@@ -91,6 +92,7 @@ function sources(permission: string, wantedScope: string) {
       <p v-if="loading" class="text-sm text-slate-600" role="status">Loading this person’s access…</p>
       <p v-if="error" class="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }} <button v-if="!access" type="button" class="font-semibold underline" @click="choose(person)">Try again</button></p>
       <template v-if="access">
+        <p v-if="inherited" class="mb-4 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">Inherited through groups: {{ inherited }}. The checkboxes below control individual roles only.</p>
         <div class="grid items-start gap-4 lg:grid-cols-2">
           <form class="rounded-xl border border-slate-200 p-4" @submit.prevent="save">
             <fieldset class="space-y-2" :disabled="busy || !hasPermission('roles.assign', 'global')">
