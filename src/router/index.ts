@@ -105,6 +105,11 @@ const router = createRouter({
           path: 'notifications/flow-step/:entryId', name: 'flow-notice', component: () => import('@/views/People/FlowNotice.vue'),
         },
         {
+          path: 'notifications/activity/:receipt',
+          name: 'activity-notification',
+          component: () => import('@/views/ActivityNotificationView.vue'),
+        },
+        {
           path: 'people/my-tasks', name: 'my-tasks', component: () => import('@/views/People/PeopleFlows.vue'),
         },
         {
