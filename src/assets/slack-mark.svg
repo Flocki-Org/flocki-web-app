@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <!-- Slack multicolour mark. Brand reference: https://slack.com/media-kit -->
+  <g fill="#36C5F0">
+    <rect width="46" height="21" y="25" rx="10.5"/>
+    <path d="M46 21H35.5A10.5 10.5 0 1 1 46 10.5Z"/>
+  </g>
+  <g fill="#2EB67D">
+    <rect x="54" width="21" height="46" rx="10.5"/>
+    <path d="M79 46V35.5A10.5 10.5 0 1 1 89.5 46Z"/>
+  </g>
+  <g fill="#ECB22E">
+    <rect width="46" height="21" x="54" y="54" rx="10.5"/>
+    <path d="M54 79H64.5A10.5 10.5 0 1 1 54 89.5Z"/>
+  </g>
+  <g fill="#E01E5A">
+    <rect x="25" y="54" width="21" height="46" rx="10.5"/>
+    <path d="M21 54V64.5A10.5 10.5 0 1 1 10.5 54Z"/>
+  </g>
+</svg>
