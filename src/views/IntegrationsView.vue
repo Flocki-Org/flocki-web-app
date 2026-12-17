@@ -1,0 +1,42 @@
+<script setup lang="ts">
+import slackMark from '@/assets/slack-mark.svg'
+
+const integrations = [
+  {
+    name: 'Slack',
+    icon: slackMark,
+    route: 'slack-settings',
+    description: 'Send Flocki notifications to Slack and manage shared People Flow tasks.',
+  },
+] as const
+</script>
+
+<template>
+  <main class="app-page">
+    <header class="app-page-section mb-6">
+      <p class="mb-1 text-sm font-medium text-slate-500">Settings</p>
+      <h1 class="text-2xl font-bold text-slate-800">Integrations</h1>
+      <p class="mt-2 max-w-lg text-sm text-slate-600">
+        Connect Flocki to the tools your church already uses.
+      </p>
+    </header>
+    <ul class="app-page-section grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Available integrations">
+      <li v-for="integration in integrations" :key="integration.route" class="min-w-0">
+        <RouterLink
+          :to="{ name: integration.route }"
+          :aria-label="`Open ${integration.name} settings`"
+          class="group flex h-full flex-col items-start gap-3 rounded-xl border border-slate-200 bg-white p-5 text-slate-700 shadow-sm transition hover:border-sky-400 hover:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+        >
+          <img :src="integration.icon" alt="" width="32" height="32" class="h-8 w-8" />
+          <div>
+            <h2 class="text-lg font-semibold text-slate-800">{{ integration.name }}</h2>
+            <p class="mt-1 text-sm leading-relaxed text-slate-600">{{ integration.description }}</p>
+          </div>
+          <span class="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-sky-700 group-hover:underline">
+            Open settings <span aria-hidden="true">→</span>
+          </span>
+        </RouterLink>
+      </li>
+    </ul>
+  </main>
+</template>

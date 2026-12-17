@@ -62,7 +62,7 @@ onMounted(async()=>{
 </script>
 <template>
 <main class="slack">
-  <small>Settings / Integrations</small>
+  <small>Settings / <RouterLink :to="{ name: 'integrations' }" class="text-sky-700 hover:underline">Integrations</RouterLink></small>
   <h1>Slack</h1>
   <p role="status" v-if="note || busy">{{ busy ? 'Working…' : note }}</p>
   <template v-if="state">
