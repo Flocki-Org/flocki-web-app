@@ -25,7 +25,7 @@ const integrations = [
         <RouterLink
           :to="{ name: integration.route }"
           :aria-label="`Open ${integration.name} settings`"
-          class="group flex h-full flex-col items-start gap-3 rounded-xl border border-slate-200 bg-white p-5 text-slate-700 shadow-sm transition hover:border-sky-400 hover:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+          class="group flex h-full flex-col items-start gap-3 rounded-xl border border-slate-200 bg-white p-5 text-slate-700 no-underline shadow-sm transition hover:border-sky-400 hover:shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
         >
           <img :src="integration.icon" alt="" width="32" height="32" class="h-8 w-8" />
           <div>
