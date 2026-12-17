@@ -8,6 +8,7 @@ import {
   ref,
   watch,
 } from "vue";
+import FlowToast from "./FlowToast.vue";
 import FlowTaskDialog from "./FlowTaskDialog.vue";
 import FlowEditor from "./FlowEditor.vue";
 import FlowOptions from "./FlowOptions.vue";
@@ -36,6 +37,12 @@ const route = useRoute();
 const myTasks = computed(() => !props.personId && route.name === "my-tasks");
 const tasks = ref<Card[]>([]);
 const opened = ref<Card>();
+const toast = ref<{ message: string; warning?: boolean; error?: boolean }>();
+function completeOpened() {
+  const card = opened.value;
+  if (card && progress.value && !busy.value)
+    command(byId(card.flow), card.person, card);
+}
 const owner = (card: Card) => taskOwner(card, accessIdentity.value?.user.id);
 function openCard(event: MouseEvent, card: Card) {
   if (dragging.value || busy.value || (event.target as Element).closest("button,a,details,form")) return;
@@ -292,7 +299,7 @@ async function more(step?: number) {
   }
 }
 function focus() {
-  if (!busy.value && !draft.value && !settings.value && !pending.value && !assignment.value)
+  if (!busy.value && !draft.value && !settings.value && !pending.value && !opened.value && !assignment.value)
     refresh();
 }
 onMounted(() => window.addEventListener("focus", focus));
@@ -342,6 +349,7 @@ function confirmAction() {
 watch(
   () => route.fullPath,
   () => {
+    toast.value = undefined;
     opened.value = undefined;
     tasks.value = [];
     assignment.value = undefined;
@@ -385,29 +393,40 @@ watch(query, (q) => {
     }
   }, 220);
 });
-async function submit(save: () => Promise<any>, success: string) {
+async function submit(save: () => Promise<any>, success: string, taskAction = false) {
   if (busy.value) return;
+  const path = route.fullPath;
   busy.value = true;
   error.value = "";
   message.value = "";
+  toast.value = undefined;
   try {
     const result = await save();
+    if (path !== route.fullPath) return;
     warning.value = !!result?.data?.warning;
-    message.value = warning.value
-      ? "Progress saved. No eligible recipient could be notified."
+    const outcome = warning.value
+      ? success + " No eligible recipient could be notified."
       : success;
+    if (taskAction) toast.value = { message: outcome, warning: warning.value };
+    else message.value = outcome;
     if (draft.value) filter.value = draft.value.state || "draft";
     draft.value = undefined;
     adding.value = false;
     query.value = "";
     await refresh();
   } catch (e: any) {
+    if (path !== route.fullPath) return;
     const detail = e.response?.data?.detail;
     if (e.response?.status === 409 && draft.value) {
       error.value =
         "The flow has changed. Your edits are still here. Reopen the flow before making further changes.";
     } else if (e.response?.status === 409) {
       await refresh();
+      if (path !== route.fullPath) return;
+      if (error.value) {
+        if (taskAction) toast.value = { message: error.value, error: true };
+        return;
+      }
       error.value =
         (typeof detail === "string" ? detail : "Progress changed.") +
         " Latest data reloaded.";
@@ -416,6 +435,10 @@ async function submit(save: () => Promise<any>, success: string) {
         typeof detail === "string"
           ? detail
           : "Could not save. Check your entries and try again.";
+    if (taskAction) {
+      toast.value = { message: error.value, error: true };
+      error.value = "";
+    }
   } finally {
     busy.value = false;
     dragging.value = undefined;
@@ -450,24 +473,34 @@ function command(
         )
         .join(", ")
     : "";
+  const outcomes: Record<string, string> = {
+    advance: `Task completed. ${name || "Person"} moved to “${dest?.name}” in ${f.name}.`,
+    complete: `Flow completed. ${f.name}${name ? " for " + name : ""}.`,
+    enrol: `${name || "Person"} joined ${f.name} at “${dest?.name}”.`,
+    credit: `Marked “${credit?.name}” as complete.`,
+    withdraw: `Withdrawn from ${f.name}.`,
+    correct_previous: `Reopened the previous step in ${f.name}.`,
+  };
+  const buttons: Record<string, string> = {
+    withdraw: "Withdraw",
+    enrol: "Add to flow",
+    complete: "Complete flow",
+    advance: "Complete task",
+  };
   dragging.value = undefined;
   ask(
     title + "?",
     (name ? name + " · " : "") +
       f.name +
       "\n" +
+      (op === "complete" ? "This finishes the last task in this flow.\n" : "") +
       (c && owner(c).shared ? owner(c).label + ". " + sharedReminder + "\n" : "") +
       (audience
         ? "Notify eligible recipients from the selected " + audience + "."
         : "No notifications will be sent."),
-    op === "withdraw"
-      ? "Withdraw"
-      : op === "enrol"
-        ? "Add to flow"
-        : op === "complete"
-          ? "Complete flow"
-          : "Confirm",
+    buttons[op] || "Confirm",
     (reason) => {
+      opened.value = undefined;
       const shared = { command: crypto.randomUUID(), revision: f.revision };
       submit(
         () =>
@@ -483,13 +516,8 @@ function command(
                 ...shared,
                 person,
               }),
-        op === "withdraw"
-          ? "Withdrawn from " + f.name + "."
-          : op === "complete"
-            ? f.name + " completed."
-            : op === "advance" || op === "enrol"
-              ? (name || "Person") + " is now in " + dest?.name + "."
-              : "Progress updated.",
+        outcomes[op] || "Progress updated.",
+        true,
       );
     },
     op === "correct_previous",
@@ -607,6 +635,7 @@ const days = (c: Card) =>
     class="flows"
     :class="{ panel: personId, compact: settings || draft }"
   >
+    <FlowToast v-if="toast" v-bind="toast" @dismiss="toast = undefined" />
     <p role="status" v-if="message" :class="{ warn: warning }">{{ message }}</p>
     <p role="alert" v-if="error">
       {{ error }} <button v-if="!draft" @click="refresh">Reload</button>
@@ -663,8 +692,8 @@ const days = (c: Card) =>
               />
             </div>
           </div>
-          <button v-if="progress" @click="command(byId(c.flow), personId, c)">
-            {{ actionLabel(byId(c.flow), c) }}
+          <button v-if="progress" class="primary" @click="command(byId(c.flow), personId, c)">
+            <Icon name="check" /> Complete task
           </button>
         </article>
         <details v-if="history.length">
@@ -715,23 +744,25 @@ const days = (c: Card) =>
           <h2>My Tasks <span class="count">{{ tasks.length }}</span></h2>
           <RouterLink to="/people/flows">People Flows</RouterLink>
         </header>
-        <p>Assigned to you, your groups or your roles · earliest due first</p>
+        <p class="intro">Your tasks and shared tasks, earliest due first</p>
         <p v-if="!tasks.length && !error" class="empty">You have no outstanding tasks.</p>
         <article v-for="c in tasks" :key="c.id" class="surface listing taskItem" @click="openCard($event, c)">
-          <div class="row split">
-            <h3>{{ c.name }} · {{ byId(c.flow).steps.find(s => s.id === c.step)?.name }}</h3>
-            <strong :class="{late:c.overdue}">{{ dueLabel(c) }}</strong>
-          </div>
-          <strong class="owner" :class="{ shared: owner(c).shared }">{{ owner(c).label }}</strong>
-          <p v-if="owner(c).shared">{{ sharedReminder }}</p>
-          <p class="preview">{{ byId(c.flow).steps.find(s => s.id === c.step)?.instructions }}</p>
-          <div class="row split">
-            <RouterLink :to="{name:'people-flows', params:{flowId:c.flow}, query:{card:c.id}}">
-              {{ byId(c.flow).name }} · Open board
+          <div class="row split taskMeta">
+            <RouterLink class="row" :to="{name:'people-flows', params:{flowId:c.flow}, query:{card:c.id}}"
+              :aria-label="'Open ' + byId(c.flow).name + ' board'">
+              <Icon name="flow" />{{ byId(c.flow).name }}<Icon name="arrow" />
             </RouterLink>
-            <button @click="opened = c">Open task &amp; comments</button>
-            <button class="primary" v-if="progress" @click="command(byId(c.flow), c.person, c)">
-              {{ actionLabel(byId(c.flow), c) }}
+            <span :class="{late:c.overdue}">{{ dueLabel(c) }}</span>
+          </div>
+          <h3>{{ c.name }} · {{ byId(c.flow).steps.find(s => s.id === c.step)?.name }}</h3>
+          <p class="preview">{{ byId(c.flow).steps.find(s => s.id === c.step)?.instructions }}</p>
+          <strong class="owner" :class="{ shared: owner(c).shared }">{{ owner(c).label }}</strong>
+          <p v-if="owner(c).shared" class="reminder">{{ sharedReminder }}</p>
+          <div class="row split taskActions">
+            <button class="link" @click="opened = c">Details &amp; comments</button>
+            <button class="primary" v-if="progress" @click="command(byId(c.flow), c.person, c)"
+              :aria-label="'Complete task for ' + c.name">
+              <Icon name="check" /> Complete task
             </button>
           </div>
         </article>
@@ -932,9 +963,8 @@ const days = (c: Card) =>
                 ></button>
               <span v-if="!compact || c.ownerKey || c.ownerName || c.assignee" class="owner" :class="{shared: owner(c).shared}">{{ owner(c).label }}</span>
               <div v-if="!compact" class="taskDetails">
-                <button class="link" @click="opened = c">Open task &amp; comments</button>
-                <small><span :class="{late:c.overdue}">{{ dueLabel(c) }}</span></small>
-                <button v-if="manage && progress" class="link" @click="assign(c)">Edit task</button>
+                <small :class="{late:c.overdue}">{{ dueLabel(c) }}</small>
+                <button class="link" @click="opened = c">Details &amp; comments</button>
                 <form v-if="assignment?.card.id === c.id" @submit.prevent="saveAssignment">
                   <label>Assignee
                     <select v-model="assignment.assignee">
@@ -951,20 +981,17 @@ const days = (c: Card) =>
                   </div>
                 </form>
               </div>
-              <template v-if="progress && !compact">
+              <template v-if="progress && !compact && assignment?.card.id !== c.id">
                 <button
-                  class="advance"
+                  class="advance primary"
                   @click="command(flow, c.person, c)"
-                  :aria-label="actionLabel(flow, c) + ' for ' + c.name"
+                  :aria-label="'Complete task for ' + c.name"
                 >
-                  {{
-                    nextStep(flow, c)
-                      ? "Move to " + nextStep(flow, c)?.name
-                      : "Complete flow"
-                  }}<Icon :name="nextStep(flow, c) ? 'arrow' : 'check'" />
+                  <Icon name="check" /> Complete task
                 </button>
                 <details>
                   <summary>More actions</summary>
+                  <button v-if="manage" @click="assign(c)">Edit assignee and due date</button>
                   <template v-if="flow.options.flexible"
                     ><button
                       v-for="s in flow.steps.filter(
@@ -1088,9 +1115,12 @@ const days = (c: Card) =>
       :flow="byId(opened.flow)"
       :user-id="accessIdentity?.user.id"
       :due="dueLabel(opened)"
+      :can-complete="progress && !busy"
+      @complete="completeOpened"
       @close="opened = undefined"
     />
     <dialog
+      class="confirmation"
       ref="dialog"
       v-if="pending"
       @cancel="pending = undefined"
@@ -1298,6 +1328,26 @@ header p,
   cursor: grab;
 }
 .taskItem, .card { cursor: pointer; }
+.taskItem:hover { border-color: #a0bed0; }
+.taskMeta { margin-bottom: 12px; font-size: 13px; color: #536980; }
+.taskMeta a { gap: 6px; }
+.taskMeta svg { width: 15px; height: 15px; }
+.taskActions { border-top: 1px solid #e3eaf1; padding-top: 12px; margin-top: 10px; }
+.taskActions button.link, .taskDetails button.link {
+  padding-inline: 0;
+  justify-self: start;
+  font-size: 13px;
+}
+.taskActions button.link:hover, .taskDetails button.link:hover { text-decoration: underline; background: none; }
+.taskItem .reminder { font-size: 13px; margin-top: 0; }
+@media (max-width: 410px) {
+  .taskActions button.primary { padding-inline: 10px; }
+  .taskActions button.primary svg { display: none; }
+}
+@media (max-width: 350px) {
+  .taskActions { justify-content: center; }
+  .taskActions button.primary { width: 100%; }
+}
 .owner {
   display: inline-block;
   background: #e4f4f0;
@@ -1349,10 +1399,7 @@ button.identity {
 }
 .advance {
   width: 100%;
-  background: #ecf6fc;
-  border-color: transparent;
-  color: #086493;
-  margin-top: 15px;
+  margin-top: 6px;
 }
 details {
   margin-top: 10px;
@@ -1365,7 +1412,21 @@ details button {
   font-size: 13px;
   color: #536b82;
   font-weight: 500;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
 }
+.card summary::after {
+  content: "";
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  margin: 0 6px 3px;
+}
+.card details[open] summary::after { transform: rotate(225deg); }
 .modes {
   display: flex;
   padding: 3px;
@@ -1446,7 +1507,7 @@ details button {
   border: 1px dashed #b9cad9;
   border-radius: 10px;
 }
-dialog {
+.confirmation {
   position: fixed;
   inset: 0;
   margin: auto;
@@ -1458,10 +1519,10 @@ dialog {
   padding: 24px;
   box-shadow: 0 12px 70px #1235;
 }
-dialog::backdrop {
+.confirmation::backdrop {
   background: #11263d66;
 }
-dialog p {
+.confirmation p {
   margin: 12px 0;
   white-space: pre-line;
 }

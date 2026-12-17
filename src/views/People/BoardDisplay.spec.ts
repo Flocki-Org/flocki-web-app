@@ -54,7 +54,7 @@ it("remembers compact cards for this board and restores detailed actions", async
   const first = render();
     expect(first.classes()).toContain("app-page");
   await flushPromises();
-  expect(first.get(".advance").text()).toBe("Complete flow");
+  expect(first.get(".advance").text()).toBe("Complete task");
   await first.get(".modes button").trigger("click");
   first.unmount();
   const restored = render();
@@ -62,7 +62,7 @@ it("remembers compact cards for this board and restores detailed actions", async
   expect(restored.get(".card").text()).toBe("AMAlex Morgan");
   expect(restored.get(".card").attributes("draggable")).toBe("true");
   await restored.get(".modes button:last-child").trigger("click");
-  expect(restored.get(".advance").text()).toBe("Complete flow");
+  expect(restored.get(".advance").text()).toBe("Complete task");
   restored.unmount();
   localStorage.clear();
 });

@@ -1,5 +1,6 @@
 import { mount, flushPromises } from "@vue/test-utils";
 import { beforeEach, afterEach, describe, it, expect, vi } from "vitest";
+import FlowToast from "../FlowToast.vue";
 import PeopleFlows from "../PeopleFlows.vue";
 import { taskOwner, type Card } from "@/api/peopleFlows";
 
@@ -53,11 +54,16 @@ const first = {
   step: "Call",
   body: "Left voicemail",
 };
-async function render(board = false, writable = true, open = true) {
+async function render(
+  board = false,
+  writable = true,
+  open = true,
+  steps = flow.steps,
+) {
   route.name = board ? "people-flows" : "my-tasks";
   route.params = board ? { flowId: "2" } : {};
   const get = vi.fn(async (url: string) => {
-    if (url === "/people-flows") return { data: [flow] };
+    if (url === "/people-flows") return { data: [{ ...flow, steps }] };
     if (url.endsWith("/my-tasks")) return { data: [card] };
     if (url.endsWith("/board"))
       return {
@@ -82,14 +88,94 @@ async function render(board = false, writable = true, open = true) {
 
 describe("People Flow task details", () => {
   const original = HTMLDialogElement.prototype.showModal;
+  const originalClose = HTMLDialogElement.prototype.close;
   beforeEach(() => {
+    HTMLDialogElement.prototype.close ??= () => {};
     HTMLDialogElement.prototype.showModal ??= () => {};
   });
   afterEach(() => {
+    if (!originalClose)
+      Reflect.deleteProperty(HTMLDialogElement.prototype, "close");
     if (!original)
       Reflect.deleteProperty(HTMLDialogElement.prototype, "showModal");
     localStorage.clear();
     vi.restoreAllMocks();
+  });
+  it("auto-dismisses success but leaves warnings visible", async () => {
+    vi.useFakeTimers();
+    try {
+      for (const warning of [true, false]) {
+        const wrapper = mount(FlowToast, {
+          props: { message: "Saved", warning },
+        });
+        await vi.advanceTimersByTimeAsync(6100);
+        expect(!!wrapper.emitted("dismiss")).toBe(!warning);
+        wrapper.unmount();
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("keeps the CTA short and reports the destination only after saving", async () => {
+    const next = { ...flow.steps[0], id: 4, name: "Schedule a welcome visit" };
+    const { wrapper, post } = await render(false, true, false, [
+      ...flow.steps,
+      next,
+    ]);
+    const button = wrapper.get(".taskItem .primary");
+    expect(button.text()).toBe("Complete task");
+    await button.trigger("click");
+    expect(wrapper.get("dialog").text()).toContain(next.name);
+    expect(document.querySelector(".flowToast")).toBeNull();
+    post.mockResolvedValueOnce({ data: { warning: true } });
+    await wrapper.get("dialog form").trigger("submit");
+    await flushPromises();
+    expect(post).toHaveBeenCalledWith(
+      "/people-flow-enrolments/7/transitions",
+      expect.objectContaining({ operation: "advance" }),
+    );
+    const toast = document.querySelector(".flowToast")!;
+    expect(toast.textContent).toContain(
+      "Jo Jones moved to “Schedule a welcome visit” in Follow up",
+    );
+    expect(toast.textContent).toContain("No eligible recipient");
+    toast.querySelector("button")!.click();
+    await flushPromises();
+    expect(document.querySelector(".flowToast")).toBeNull();
+    wrapper.unmount();
+  });
+  it("protects drafts and confirms a final task from the open dialog", async () => {
+    const { wrapper, post } = await render();
+    const complete = wrapper.get("footer button");
+    await wrapper.get("textarea").setValue("Unsaved");
+    expect(complete.attributes("disabled")).toBeDefined();
+    await wrapper.get("textarea").setValue("");
+    await complete.trigger("click");
+    expect(wrapper.get("dialog .primary").text()).toBe("Complete flow");
+    await wrapper.get("dialog[aria-label] form").trigger("submit");
+    await flushPromises();
+    expect(post).toHaveBeenCalledWith(
+      "/people-flow-enrolments/7/transitions",
+      expect.objectContaining({ operation: "complete" }),
+    );
+    expect(document.querySelector(".flowToast")?.textContent).toContain(
+      "Flow completed. Follow up for Jo Jones",
+    );
+    wrapper.unmount();
+  });
+  it("reports a failed transition without claiming success", async () => {
+    const { wrapper, post } = await render(true, true, false);
+    post.mockRejectedValueOnce({
+      response: { status: 409, data: { detail: "Already moved." } },
+    });
+    await wrapper.get(".advance").trigger("click");
+    await wrapper.get("dialog form").trigger("submit");
+    await flushPromises();
+    expect(
+      document.querySelector(".flowToast [role=alert]")?.textContent,
+    ).toContain("Already moved.");
+    expect(document.querySelector(".flowToast [role=status]")).toBeNull();
+    wrapper.unmount();
   });
   it("keeps the shared-task confirmation separate from opening a card", async () => {
     const { wrapper, post } = await render(true, true, false);
