@@ -25,8 +25,8 @@ it("shows the assigned step and deadline without granting permission to move it"
   expect(task.text()).toContain("Alex · Phone call");
   expect(task.text()).toContain("Shared with group · Welcome team");
   expect(task.text()).toContain("Overdue");
-  expect(task.text()).toContain("Visitors · Open board");
-  expect(task.findAll("button").map(button => button.text())).toEqual(["Open task & comments"]);
+  expect(task.get("a").text()).toBe("Visitors");
+  expect(task.findAll("button").map(button => button.text())).toEqual(["Details & comments"]);
   expect(task.find(".primary").exists()).toBe(false);
   wrapper.unmount();
 });

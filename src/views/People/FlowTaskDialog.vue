@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, inject, onMounted, ref } from "vue";
+import Icon from "./FlowIcon.vue";
 import type { AxiosInstance } from "axios";
 import {
   sharedReminder,
@@ -26,8 +27,9 @@ const props = defineProps<{
   flow: Flow;
   userId?: number;
   due: string;
+  canComplete: boolean;
 }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; complete: [] }>();
 const http = inject<AxiosInstance>("axios")!;
 const endpoint = "/people-flow-enrolments/" + props.card.id + "/comments";
 const dialog = ref<HTMLDialogElement>();
@@ -109,7 +111,15 @@ onMounted(() => {
           >{{ card.name }} · View profile</RouterLink
         >
       </div>
-      <button type="button" :disabled="posting" @click="close">Close</button>
+      <button
+        type="button"
+        class="close"
+        aria-label="Close task"
+        :disabled="posting"
+        @click="close"
+      >
+        <Icon name="close" />
+      </button>
     </header>
     <section>
       <div class="metadata">
@@ -174,9 +184,35 @@ onMounted(() => {
         {{ loadFailed ? "Retry" : "Older comments" }}
       </button>
     </section>
+    <footer v-if="canComplete && !stale">
+      <small v-if="draft.trim()"
+        >Post or clear your comment before completing the task.</small
+      >
+      <button
+        type="button"
+        :disabled="posting || loading || !!draft.trim()"
+        @click="emit('complete')"
+      >
+        <Icon name="check" /> Complete task
+      </button>
+    </footer>
   </dialog>
 </template>
 <style scoped>
+dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+section {
+  overflow-y: auto;
+}
+header {
+  overflow-y: auto;
+  max-height: 30dvh;
+}
+footer {
+  flex: none;
+}
 dialog {
   width: min(600px, 94vw);
   max-height: 90dvh;
@@ -269,10 +305,64 @@ textarea {
   resize: vertical;
   color: inherit;
 }
-form button {
+header a {
+  color: #076b98;
+  text-decoration: none;
+}
+header a:hover {
+  text-decoration: underline;
+}
+button.close {
+  flex: none;
+  border: 0;
+  background: transparent;
+  width: 40px;
+  height: 40px;
+}
+button:hover:not(:disabled) {
+  background: #edf6fc;
+}
+footer {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+
+  border-top: 1px solid #dae6ee;
+  background: white;
+  padding: 12px 24px;
+}
+footer button {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  flex: none;
+  font-weight: 600;
   background: #076b98;
   color: white;
   border: 0;
+}
+footer button:hover:not(:disabled) {
+  background: #055478;
+}
+@media (max-width: 480px) {
+  header,
+  section,
+  footer {
+    padding: 14px 16px;
+  }
+  footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  footer button {
+    justify-content: center;
+  }
+  textarea {
+    font-size: 16px;
+  }
+}
+form button {
   margin: 6px 0 12px;
 }
 article {
