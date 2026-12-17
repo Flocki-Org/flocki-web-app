@@ -77,6 +77,7 @@ const routePermissions: Record<string, string[]> = {
 }
 
 export function canOpenRoute(name: unknown): boolean {
+  if (name === 'my-tasks') return hasPermission('people_flows.view') && hasPermission('people.view')
   if (name === 'ministry-rosters' || name === 'bible-reading') return hasPermission('departments.view') || hasPermission('departments.edit') || Boolean(accessIdentity.value?.ledMinistryIds?.length)
 
   if (name === 'people-address-map') return hasPermission('addresses.view')

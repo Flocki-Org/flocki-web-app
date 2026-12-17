@@ -30,6 +30,32 @@ import {
 const props = defineProps<{ personId?: number }>();
 const http = inject<AxiosInstance>("axios")!;
 const route = useRoute();
+const myTasks = computed(() => !props.personId && route.name === "my-tasks");
+const tasks = ref<Card[]>([]);
+const assignment = ref<{ card: Card; assignee: string; deadline: string; revision: number }>();
+async function assign(c: Card) {
+  const stamp = generation;
+  const revision = byId(c.flow).revision;
+  busy.value = true;
+  try {
+    const {data} = await http.get(root + "/targets");
+    if (stamp !== generation) return;
+    targets.value = data;
+    assignment.value = {card:c, revision, assignee:c.assignee || "", deadline:c.deadline || ""};
+  } catch {
+    error.value = "Could not load assignees.";
+  } finally {
+    busy.value = false;
+  }
+}
+function saveAssignment() {
+  const item = assignment.value!;
+  assignment.value = undefined;
+  submit(() => http.post("/people-flow-enrolments/" + item.card.id + "/transitions", {
+    operation:"assign", command:crypto.randomUUID(), version:item.card.version, revision:item.revision,
+    assignee:item.assignee || null, deadline:item.deadline || null,
+  }), "Task updated.");
+}
 const settings = computed(() => route.name === "flow-settings");
 const manage = computed(() => hasPermission("people_flows.manage"));
 const view = computed(
@@ -186,7 +212,11 @@ async function refresh() {
     }
     const list: Flow[] = (await http.get(root)).data;
     if (stamp !== generation) return;
-    if (props.personId) {
+    if (myTasks.value) {
+      const {data} = await http.get(root + "/my-tasks");
+      if (stamp !== generation) return;
+      tasks.value = data.filter((c: Card) => list.some(f => f.id === c.flow));
+    } else if (props.personId) {
       const { data } = await http.get("/people/" + props.personId + "/flows");
       if (stamp !== generation) return;
       active.value = data.active.filter((c: Card) =>
@@ -219,6 +249,7 @@ async function refresh() {
         ?.scrollIntoView({ block: "nearest" });
   } catch {
     if (stamp === generation) {
+      tasks.value = [];
       flows.value = [];
       active.value = [];
       history.value = [];
@@ -252,7 +283,7 @@ async function more(step?: number) {
   }
 }
 function focus() {
-  if (!busy.value && !draft.value && !settings.value && !pending.value)
+  if (!busy.value && !draft.value && !settings.value && !pending.value && !assignment.value)
     refresh();
 }
 onMounted(() => window.addEventListener("focus", focus));
@@ -302,6 +333,8 @@ function confirmAction() {
 watch(
   () => route.fullPath,
   () => {
+    tasks.value = [];
+    assignment.value = undefined;
     loading.value = true;
     query.value = "";
     active.value = [];
@@ -548,6 +581,9 @@ function saveDefaults() {
     "Defaults saved for new flows.",
   );
 }
+function dueLabel(c: Card) {
+  return c.due ? (c.overdue ? "Overdue · " : "Due ") + date(c.due + "T12:00:00") : "No deadline";
+}
 function date(value: string) {
   return new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" });
 }
@@ -663,6 +699,29 @@ const days = (c: Card) =>
         "
         @save="save"
       />
+      <template v-else-if="myTasks">
+        <header class="row split">
+          <h2>My Tasks <span class="count">{{ tasks.length }}</span></h2>
+          <RouterLink to="/people/flows">People Flows</RouterLink>
+        </header>
+        <p>Assigned to you or your groups · earliest due first</p>
+        <p v-if="!tasks.length && !error" class="empty">You have no outstanding tasks.</p>
+        <article v-for="c in tasks" :key="c.id" class="surface listing">
+          <div class="row split">
+            <h3>{{ c.name }} · {{ byId(c.flow).steps.find(s => s.id === c.step)?.name }}</h3>
+            <strong :class="{late:c.overdue}">{{ dueLabel(c) }}</strong>
+          </div>
+          <p>{{ byId(c.flow).steps.find(s => s.id === c.step)?.instructions }}</p>
+          <div class="row split">
+            <RouterLink :to="{name:'people-flows', params:{flowId:c.flow}, query:{card:c.id}}">
+              {{ byId(c.flow).name }} · {{ c.ownerName }}
+            </RouterLink>
+            <button class="primary" v-if="progress" @click="command(byId(c.flow), c.person, c)">
+              {{ actionLabel(byId(c.flow), c) }}
+            </button>
+          </div>
+        </article>
+      </template>
       <template v-else-if="flow">
         <RouterLink to="/people/flows" class="row crumb"
           ><Icon name="back" />All flows</RouterLink
@@ -809,7 +868,7 @@ const days = (c: Card) =>
               :id="'run-' + c.id"
               class="surface card"
               :class="{ highlight: String(c.id) === route.query.card }"
-              :draggable="progress && !busy && (compact || !!nextStep(flow, c))"
+              :draggable="!assignment && progress && !busy && (compact || !!nextStep(flow, c))"
               @touchstart="startTouch($event, c)"
               @touchmove="touchMove"
               @touchend="finishTouch"
@@ -855,6 +914,25 @@ const days = (c: Card) =>
                   ></span
                 ></RouterLink
               >
+              <div v-if="!compact" class="taskDetails">
+                <small>{{ c.ownerName || "Unassigned" }} · <span :class="{late:c.overdue}">{{ dueLabel(c) }}</span></small>
+                <button v-if="manage && progress" class="link" @click="assign(c)">Edit task</button>
+                <form v-if="assignment?.card.id === c.id" @submit.prevent="saveAssignment">
+                  <label>Assignee
+                    <select v-model="assignment.assignee">
+                      <option value="">Use step default</option>
+                      <option v-for="t in targets.filter(t => !t.key.startsWith('role:'))" :key="t.key"
+                        :value="t.key" :disabled="!t.available">{{ t.key.startsWith('group:') ? 'Group' : 'Account' }} · {{ t.name }}</option>
+                    </select>
+                  </label>
+                  <label>Due date <input type="date" v-model="assignment.deadline" /></label>
+                  <small>Leave blank to use the step deadline.</small>
+                  <div class="row">
+                    <button type="button" @click="assignment = undefined">Cancel</button>
+                    <button class="primary" type="submit">Save</button>
+                  </div>
+                </form>
+              </div>
               <template v-if="progress && !compact">
                 <button
                   class="advance"
@@ -906,6 +984,7 @@ const days = (c: Card) =>
       <template v-else-if="!route.params.flowId && !settings">
         <header class="row split">
           <h2>People Flows</h2>
+          <RouterLink v-if="view" class="button" to="/people/my-tasks">My Tasks</RouterLink>
           <div v-if="manage" class="row">
             <RouterLink class="button" to="/settings/people-flows"
               ><Icon name="sliders" />Settings</RouterLink
@@ -1013,6 +1092,10 @@ const days = (c: Card) =>
 </template>
 <style scoped src="./flows.css"></style>
 <style scoped>
+.late { color: #ae3125; font-weight: 700; }
+.taskDetails, .taskDetails form { display:grid; gap: .5rem; min-width:0; }
+.taskDetails select, .taskDetails input { width:100%; min-width:0; }
+
 .flows {
   --brand: #076b98;
   color: #1f3651;

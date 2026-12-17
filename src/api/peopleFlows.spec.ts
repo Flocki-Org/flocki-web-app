@@ -16,3 +16,10 @@ describe('People Flows',()=>{
  })
  it('uses initials in place of missing photos',()=>expect(initials('Anne   Smith')).toBe('AS'))
 })
+
+it('preserves same-day deadlines and clears removed defaults', () => {
+  const step = { ...f.steps[0], owner: 'group:2', dueDays: 0 }
+  expect(definition({...f, steps:[step]}).steps[0]).toMatchObject({ owner:'group:2', dueDays:0 })
+  expect(definition({...f, steps:[{...step, owner:null, dueDays:""}]}).steps[0])
+    .toMatchObject({owner:null, dueDays:null})
+})
