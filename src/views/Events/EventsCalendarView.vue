@@ -162,6 +162,7 @@ function messageOf(err: unknown) {
   <div class="app-page">
     <div class="app-page-header">
       <h1 class="grow min-w-0">Events</h1>
+      <router-link class="app-link-btn" :to="{ name: 'event-list' }">Event list</router-link>
       <router-link class="app-link-btn" :to="{ name: 'event-types' }">Event types</router-link>
       <Button @click="openCreate()">Add event</Button>
     </div>

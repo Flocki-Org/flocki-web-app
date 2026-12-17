@@ -53,7 +53,7 @@ it('reorders sections and their own links on save, preserving invisible saved ke
   expect(view.get('main').text()).not.toContain('Users & Access')
   expect(namesInSection(view, 'services')).not.toContain('Sermons')
   expect(namesInSection(view, 'settings')).toEqual(['Church details', 'Menu order'])
-  expect(namesInSection(view, 'events')).toEqual(['Calendar', 'Venues', 'Event types'])
+  expect(namesInSection(view, 'events')).toEqual(['Calendar', 'Event list', 'Venues', 'Event types'])
   await clickText(view, 'Services4 links')
   await button(view, 'Move Services down').trigger('click')
   await button(view, 'Move Bible Reading in Services up').trigger('click')

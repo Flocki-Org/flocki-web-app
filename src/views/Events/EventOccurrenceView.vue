@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { hasPermission } from '@/accessSession'
 import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
@@ -88,7 +89,14 @@ const load = async () => {
   }
 }
 
-watch(() => route.fullPath, load, { immediate: true })
+watch([seriesId, originalDate], () => {
+  editing.value = null
+  void load()
+}, { immediate: true })
+
+const backToEvents = computed(() => route.query.from === 'event-list'
+  ? { name: 'event-list', query: route.query.listView === 'recurring' ? { view: 'recurring' } : {} }
+  : { name: 'events' })
 
 const startEdit = (kind: 'date' | 'series') => {
   if (!occurrence.value || !series.value) return
@@ -98,6 +106,16 @@ const startEdit = (kind: 'date' | 'series') => {
   scope.value = kind === 'series' ? 'all' : 'this'
   draft.value = kind === 'series' ? draftFromSeries(series.value) : draftFromOccurrence(occurrence.value)
 }
+
+watch([loading, () => route.query.edit], ([busy, edit]) => {
+  if (busy || loadFailed.value || !occurrence.value || !hasPermission('events.edit')) return
+  if (edit === 'date' || (edit === 'series' && occurrence.value.isRecurring)) {
+    startEdit(edit)
+    const query = { ...route.query }
+    delete query.edit
+    void router.replace({ query })
+  }
+})
 
 const save = async () => {
   if (!draft.value || !occurrence.value) return
@@ -131,7 +149,7 @@ const save = async () => {
     editing.value = null
     notice.value = 'Saved.'
     if (saved.seriesId !== seriesId.value || saved.originalDate !== originalDate.value) {
-      await router.replace({ name: 'event-occurrence', params: { seriesId: saved.seriesId, date: saved.originalDate } })
+      await router.replace({ name: 'event-occurrence', params: { seriesId: saved.seriesId, date: saved.originalDate }, query: route.query })
     } else {
       await load()
     }
@@ -273,7 +291,7 @@ async function loadBookletRequest() {
   </div>
   <div class="app-page" v-else-if="occurrence && series">
     <div class="app-page-header">
-      <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="{ name: 'events' }" aria-label="Back to events">
+      <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="backToEvents" :aria-label="route.query.from === 'event-list' ? 'Back to event list' : 'Back to events'">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>
       </router-link>
       <h1 class="grow min-w-0" :class="{ 'line-through': occurrence.status === 'cancelled' }">{{ occurrence.title }}</h1>

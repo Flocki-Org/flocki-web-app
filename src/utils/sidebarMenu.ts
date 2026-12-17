@@ -109,6 +109,7 @@ export const defaultMenu: MenuSection[] = [
         to: { name: 'events' },
         openForPath: '/events',
       },
+      { name: "Event list", to: { name: 'event-list' } },
       { name: "Venues", to: { name: 'venue-settings' }, openForPath: '/settings/venues' },
       {
         name: "Event types",
