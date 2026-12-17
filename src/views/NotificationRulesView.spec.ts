@@ -13,6 +13,7 @@ const makePage = () => ({
   groups: [{ id: 5, label: 'Worship Team' }],
   people: [{ id: 11, label: 'Alex Meyer', scopeIds: [5] }, { id: 12, label: 'Beth Nova', scopeIds: [] }],
   channels: [{ id: 'C7', label: '#worship-team', scopeIds: [5] }],
+  directMessages: [{ id: '11', label: 'Alex Meyer', scopeIds: [5] }, { id: '17', label: 'Casey M', scopeIds: [] }],
   rules: [],
 })
 
@@ -134,5 +135,44 @@ it('forces the event type’s scope and leaves only that group’s eligible dest
   expect(selects[1]!.attributes('disabled')).toBeDefined()
   expect(selects[1]!.text()).toContain('Whole church')
   expect(selects[3]!.text()).toContain('Beth Nova')
+  view.unmount()
+})
+
+it('offers only linked Slack DM destinations eligible for the selected group', async () => {
+  const view = await render()
+  await button(view, 'Add rule').trigger('click')
+  const [event, , kind, recipient] = view.findAll('select')
+  await event!.setValue('people_flow.task_completed')
+  await recipient!.setValue('11')
+  await kind!.setValue('slack_dm')
+  expect((recipient!.element as HTMLSelectElement).value).toBe('')
+  expect(recipient!.text()).toContain('Alex Meyer')
+  expect(recipient!.text()).not.toContain('Beth Nova')
+  expect(recipient!.text()).not.toContain('Casey M')
+  await recipient!.setValue('11')
+  const row = { ...rule, eventType: 'people_flow.task_completed', scopeId: 5, targetKind: 'slack_dm', enabled: true }
+  api.get.mockResolvedValueOnce({ data: { ...makePage(), rules: [row] } })
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.post).toHaveBeenCalledWith(path, {
+    eventType: 'people_flow.task_completed', scopeId: 5, targetKind: 'slack_dm', targetId: '11', enabled: true,
+  })
+  expect(view.get('[aria-label="Configured notification rules"]').text()).toContain('Slack DM: Alex Meyer')
+  await button(view, 'Edit').trigger('click')
+  expect((view.findAll('select')[2]!.element as HTMLSelectElement).value).toBe('slack_dm')
+  view.unmount()
+})
+
+it('explains unavailable Slack DMs and prevents saving without an eligible recipient', async () => {
+  api.get.mockResolvedValue({ data: { ...makePage(), directMessages: [] } })
+  const view = await render()
+  await button(view, 'Add rule').trigger('click')
+  const [event, , kind] = view.findAll('select')
+  await event!.setValue('sermon.created')
+  await kind!.setValue('slack_dm')
+  expect(view.text()).toContain('Recipients must link their Slack account and enable Slack DMs.')
+  expect(button(view, 'Save rule').attributes('disabled')).toBeDefined()
+  await view.get('form').trigger('submit')
+  expect(api.post).not.toHaveBeenCalled()
   view.unmount()
 })

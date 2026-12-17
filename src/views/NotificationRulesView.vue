@@ -2,7 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { axios } from '@/axios'
 
-type TargetKind = 'person' | 'channel'
+type TargetKind = 'person' | 'channel' | 'slack_dm'
 type Option = { id: string | number; label: string; scopeIds?: number[] }
 type EventType = { key: string; label: string; scopeKind: 'global' | 'group' | 'optional' }
 type RuleInput = { eventType: string; scopeId: number | null; targetKind: TargetKind; targetId: string; enabled: boolean }
@@ -15,6 +15,7 @@ type RulesPage = {
   people: Option[]
   groups: Option[]
   channels: Option[]
+  directMessages?: Option[]
 }
 
 const path = '/notification-rules'
@@ -34,9 +35,15 @@ const addButton = ref<HTMLButtonElement | null>(null)
 const selectedType = computed(() => state.value?.types.find(type => type.key === draft.value?.eventType))
 const permitsGlobal = computed(() => Boolean(state.value?.admin && selectedType.value?.scopeKind !== 'group'))
 const permitsGroup = computed(() => selectedType.value?.scopeKind !== 'global')
+function destinations(kind: TargetKind) {
+  if (kind === 'channel') return state.value?.channels ?? []
+  if (kind === 'slack_dm') return state.value?.directMessages ?? []
+  return state.value?.people ?? []
+}
+
 const targets = computed(() => {
   const current = draft.value
-  const choices = current?.targetKind === 'channel' ? state.value?.channels ?? [] : state.value?.people ?? []
+  const choices = destinations(current?.targetKind ?? 'person')
   return current?.scopeId == null ? choices : choices.filter(option => option.scopeIds?.includes(current.scopeId!))
 })
 const canAdd = computed(() => Boolean(state.value?.canManage && state.value.types.length
@@ -171,9 +178,10 @@ function scopeLabel(id: number | null) {
   return id === null ? 'Whole church' : state.value?.groups.find(row => Number(row.id) === id)?.label ?? 'Unavailable group'
 }
 
+const targetLabels: Record<TargetKind, string> = { person: 'Flocki inbox', channel: 'Slack channel', slack_dm: 'Slack DM' }
+
 function destinationLabel(rule: Rule) {
-  const list = rule.targetKind === 'channel' ? state.value?.channels : state.value?.people
-  const destination = list?.find(row => String(row.id) === String(rule.targetId))?.label
+  const destination = destinations(rule.targetKind).find(row => String(row.id) === String(rule.targetId))?.label
   return destination ?? (rule.targetKind === 'channel' ? 'Unavailable channel' : 'Unavailable person')
 }
 
@@ -232,11 +240,12 @@ onMounted(load)
               Deliver to
               <select v-model="draft.targetKind" class="app-field mt-1 w-full" @change="draft.targetId = ''">
                 <option value="person">A person’s Flocki inbox</option>
+                <option value="slack_dm">A person’s Slack DM</option>
                 <option value="channel">An approved Slack channel</option>
               </select>
             </label>
             <label class="block min-w-0 text-sm font-medium">
-              {{ draft.targetKind === 'channel' ? 'Slack channel' : 'Recipient' }}
+              {{ draft.targetKind === 'channel' ? 'Slack channel' : draft.targetKind === 'slack_dm' ? 'Slack DM recipient' : 'Recipient' }}
               <select v-model="draft.targetId" required class="app-field mt-1 w-full">
                 <option disabled value="">{{ targets.length ? 'Choose a destination' : 'No destinations available' }}</option>
                 <option v-for="target in targets" :key="target.id" :value="String(target.id)">{{ target.label }}</option>
@@ -244,6 +253,9 @@ onMounted(load)
             </label>
             <p v-if="draft.targetKind === 'channel' && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
               No approved Slack channels are available. A Flocki admin can check the Slack settings.
+            </p>
+            <p v-if="draft.targetKind === 'slack_dm' && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
+              No Slack DM recipients are available. Recipients must link their Slack account and enable Slack DMs.
             </p>
             <label class="flex items-center gap-2 text-sm font-medium sm:col-span-2">
               <input v-model="draft.enabled" type="checkbox" class="size-4 rounded border-slate-300" />
@@ -260,7 +272,7 @@ onMounted(load)
         <div v-if="!state.rules.length" class="rounded-xl border border-dashed border-slate-300 p-6">
           <h2 class="font-semibold">No notification rules yet</h2>
           <p class="mt-1 text-sm text-slate-600">
-            {{ canAdd ? 'Add a rule to route a Flocki activity to a person or Slack channel.' : 'No activities or group scopes are available for your account.' }}
+            {{ canAdd ? 'Add a rule to send a Flocki inbox notification, Slack DM, or channel post.' : 'No activities or group scopes are available for your account.' }}
           </p>
         </div>
         <ul v-else class="space-y-3" aria-label="Configured notification rules">
@@ -276,7 +288,7 @@ onMounted(load)
                 </div>
                 <p class="mt-1 text-sm text-slate-600">
                   {{ scopeLabel(rule.scopeId) }} <span aria-hidden="true">·</span>
-                  {{ rule.targetKind === 'channel' ? 'Slack' : 'Flocki inbox' }}: {{ destinationLabel(rule) }}
+                  {{ targetLabels[rule.targetKind] }}: {{ destinationLabel(rule) }}
                 </p>
               </div>
               <div class="flex shrink-0 flex-wrap gap-2">
