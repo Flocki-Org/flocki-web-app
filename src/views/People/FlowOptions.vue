@@ -4,8 +4,8 @@ const props = defineProps<{ options: Options; locked?: boolean }>();
 const emit = defineEmits<{ "update:options": [Options] }>();
 const fields: Record<keyof Options, [string, string]> = {
   flexible: [
-    "Out-of-order credit",
-    "Record a later step while keeping the person at their first unfinished step.",
+    "Allow steps to be completed in any order",
+    "Mark a later step as complete while keeping the person at their first unfinished step.",
   ],
   repeat: [
     "Repeat enrolment",
@@ -13,7 +13,7 @@ const fields: Record<keyof Options, [string, string]> = {
   ],
   corrections: [
     "Progress corrections",
-    "Let managers undo the last credit with a reason. No new notification is sent.",
+    "Managers can reopen the most recently completed step by giving a reason. No new notification is sent.",
   ],
   notifyActor: [
     "Notify the operator",

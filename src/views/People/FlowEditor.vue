@@ -190,7 +190,7 @@ async function save() {
           ref="flowName"
           v-model="f.name"
           maxlength="120"
-          placeholder="e.g. Membership classes"
+          placeholder="e.g. Visitor follow-up"
       /></label>
       <label
         >Description <small>Optional</small
@@ -304,7 +304,7 @@ async function save() {
             v-model="step.name"
             maxlength="120"
             :disabled="f.locked"
-            placeholder="e.g. Class 1"
+            placeholder="e.g. Welcome call"
         /></label>
         <label
           >Instructions <small>Optional · shown on the board</small

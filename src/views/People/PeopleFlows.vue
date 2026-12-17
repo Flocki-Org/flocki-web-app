@@ -309,9 +309,9 @@ function command(
     op === "withdraw"
       ? "Withdraw from " + f.name
       : op === "credit"
-        ? "Record credit for " + credit?.name
+        ? "Mark “" + credit?.name + "” as complete"
         : op === "correct_previous"
-          ? "Undo the last credit"
+          ? "Reopen the most recently completed step"
           : c
             ? actionLabel(f, c)
             : "Join " + f.name + " at " + dest.name;
@@ -747,7 +747,7 @@ const days = (c: Card) =>
                       :key="s.id"
                       @click="command(flow, c.person, c, 'credit', s)"
                     >
-                      Credit {{ s.name }}
+                      Mark {{ s.name }} as complete
                     </button></template
                   >
                   <button
@@ -756,7 +756,7 @@ const days = (c: Card) =>
                     "
                     @click="command(flow, c.person, c, 'correct_previous')"
                   >
-                    Undo last credit
+                    Reopen last completed step
                   </button>
                   <button
                     class="danger"

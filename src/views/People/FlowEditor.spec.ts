@@ -77,7 +77,7 @@ describe("Flow editor", () => {
     expect(wrapper.get(".stage input").attributes("disabled")).toBeDefined();
     expect(wrapper.get("textarea").attributes("disabled")).toBeUndefined();
     expect(
-      wrapper.get('[aria-label="Out-of-order credit"]').attributes("disabled"),
+      wrapper.get('[aria-label="Allow steps to be completed in any order"]').attributes("disabled"),
     ).toBeDefined();
     expect(
       wrapper.get('[aria-label="Notify the operator"]').attributes("disabled"),
