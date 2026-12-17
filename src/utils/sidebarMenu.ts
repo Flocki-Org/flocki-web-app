@@ -138,6 +138,7 @@ export const defaultMenu: MenuSection[] = [
     svgIcon: "M12 3L3.5 7V12C3.5 16.7 7.1 20.4 12 22C16.9 20.4 20.5 16.7 20.5 12V7L12 3ZM8 12L10.8 14.8L16 9.6L17.1 10.7L10.8 17L6.9 13.1L8 12Z",
     subMenu: [
       { name: "Church details", to: { name: 'church-settings' }, openForPath: '/settings/church' },
+      { name: 'Notification rules', to: { name: 'notification-rules' }, openForPath: '/settings/notifications' },
       { name: "Integrations", key: "slack-settings", to: { name: "integrations" }, openForPath: "/settings/integrations" },
       { name: 'People Flows', to: { name: 'flow-settings' }, openForPath: '/settings/people-flows' },
       { name: "Menu order", to: { name: 'menu-order' }, openForPath: '/settings/menu' },
