@@ -4,6 +4,12 @@ import type EntityImage from './EntityImage'
 import type Household from "@/models/Household";
 import type Address from "@/models/Address";
 
+export const genders = ['male', 'female']
+export const genderValue = (value?: string | null) => {
+  const key = value?.toLowerCase() ?? ''
+  return genders.includes(key) ? key : ''
+}
+
 export default class Person extends Model {
   static entity = 'people'
 
@@ -48,7 +54,10 @@ export default class Person extends Model {
   static mutators() {
     return {
       gender: {
-        get: (value: string | null) => value ? value.charAt(0).toUpperCase() + value.slice(1) : null
+        get: (value: string | null) => {
+          const key = genderValue(value)
+          return key ? key.charAt(0).toUpperCase() + key.slice(1) : null
+        }
       },
       maritalStatus: {
         get: (value: string | null) => value ? value.charAt(0).toUpperCase() + value.slice(1) : null

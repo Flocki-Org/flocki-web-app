@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { genders, genderValue } from '@/models/Person'
 import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import type { AxiosInstance } from 'axios'
 import { inject, ref, watch } from 'vue'
@@ -20,7 +21,6 @@ const saving = ref(false)
 const error = ref('')
 const categories = ref<{ id: number; name: string }[]>([])
 
-const genders = ['male', 'female', 'unknown', 'other']
 const maritalStatuses = ['single', 'married', 'divorced', 'remarried', 'widowed', 'separated']
 const lifecycles = ['visitor', 'regular_attender', 'member', 'inactive', 'archived', 'deceased']
 const memberships = ['none', 'adherent', 'member', 'former']
@@ -115,7 +115,7 @@ const fill = () => {
     middleName: person.middleName || '',
     lastName: person.lastName || '',
     preferredName: person.preferredName || '',
-    gender: lower(person.gender),
+    gender: genderValue(person.gender),
     maritalStatus: lower(person.maritalStatus),
     dateOfBirth: dateInput(person.dateOfBirth),
     marriageDate: dateInput(person.marriageDate),

@@ -46,6 +46,11 @@ const router = createRouter({
           path: "settings/integrations/slack", name: "slack-settings", component: () => import("@/views/SlackSettings.vue"),
         },
         {
+          path: 'settings/notifications',
+          name: 'notification-rules',
+          component: () => import('@/views/NotificationRulesView.vue'),
+        },
+        {
           path: 'settings/church',
           name: 'church-settings',
           component: () => import('@/views/ChurchSettingsView.vue'),
@@ -98,6 +103,11 @@ const router = createRouter({
         },
         {
           path: 'notifications/flow-step/:entryId', name: 'flow-notice', component: () => import('@/views/People/FlowNotice.vue'),
+        },
+        {
+          path: 'notifications/activity/:receipt',
+          name: 'activity-notification',
+          component: () => import('@/views/ActivityNotificationView.vue'),
         },
         {
           path: 'people/my-tasks', name: 'my-tasks', component: () => import('@/views/People/PeopleFlows.vue'),
