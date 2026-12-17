@@ -5,6 +5,8 @@ export type Options = {
   corrections: boolean;
 };
 export type Step = {
+  owner?: string | null;
+  dueDays?: number | null | "";
   id?: number;
   name: string;
   instructions: string;
@@ -23,6 +25,11 @@ export type Flow = {
   steps: Step[];
 };
 export type Card = {
+  ownerName?: string | null;
+  assignee?: string | null;
+  deadline?: string | null;
+  due?: string | null;
+  overdue?: boolean;
   id: number;
   person: number;
   flow: number;
@@ -53,10 +60,12 @@ export function definition(f: Flow) {
     description: f.description,
     revision: f.revision,
     options: f.options,
-    steps: f.steps.map(({ id, name, instructions, actions }) => ({
+    steps: f.steps.map(({ id, name, instructions, actions, owner, dueDays }) => ({
       id,
       name,
       instructions,
+      owner: owner || null,
+      dueDays: dueDays === "" ? null : dueDays ?? null,
       actions,
     })),
   };

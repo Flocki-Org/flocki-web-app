@@ -36,6 +36,7 @@ export const defaultMenu: MenuSection[] = [
         openForPath: '/people',
       },
       { name: 'People Flows', to: { name: 'people-flows' } },
+      { name: 'My Tasks', to: { name: 'my-tasks' } },
       { name: "Address map", to: { name: 'people-address-map' } },
       {
         name: "Households",

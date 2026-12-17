@@ -315,6 +315,17 @@ async function save() {
             placeholder="What should the team do at this step?"
           />
         </label>
+        <label>Default assignee
+          <select v-model="step.owner">
+            <option :value="step.owner == null ? step.owner : null">Unassigned</option>
+            <option v-for="t in targets.filter(t => kind(t.key) !== 'role')" :key="t.key"
+              :value="t.key" :disabled="!t.available">{{ types[kind(t.key)] }} · {{ t.name }}</option>
+          </select>
+        </label>
+        <label>Due after (days)
+          <input type="number" min="0" max="3650" step="1" v-model.number="step.dueDays" placeholder="No deadline" />
+        </label>
+        <p>Use 0 for the day of entry. Defaults also apply to current cards unless overridden.</p>
         <div class="row split notify">
           <h3 class="row"><Icon name="bell" />Entry notifications</h3>
           <button
