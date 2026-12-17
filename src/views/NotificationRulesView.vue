@@ -14,9 +14,9 @@ const deliveryFor = (kind: TargetKind): Delivery =>
 const recipientFor = (kind: TargetKind): RecipientKind =>
   kind === 'group' || kind === 'slack_dm_group' ? 'group' : kind === 'role' || kind === 'slack_dm_role' ? 'role' : 'person'
 type Option = { id: string | number; label: string; scopeIds?: number[] }
-type EventType = { key: string; label: string; scopeKind: 'global' | 'group' | 'optional' }
-type RuleInput = { eventType: string; scopeId: number | null; targetKind: TargetKind; targetId: string; enabled: boolean }
-type Rule = RuleInput & { id: number }
+type EventType = { key: string; label: string; scopeKind: 'global' | 'group' | 'optional' | 'party'; filterKinds?: ('group' | 'role')[] }
+type RuleInput = { eventType: string; scopeId: number | null; scopeRoleId: number | null; targetKind: TargetKind; targetId: string; enabled: boolean }
+type Rule = Omit<RuleInput, 'scopeRoleId'> & { id: number; scopeRoleId?: number | null; needsReview?: boolean }
 type RulesPage = {
   canManage: boolean
   admin: boolean
@@ -39,13 +39,34 @@ const feedback = ref('')
 const actionError = ref('')
 const draft = ref<RuleInput | null>(null)
 const editing = ref<number | null>(null)
+const reviewingFilter = ref(false)
 const removing = ref<number | null>(null)
 const editorHeading = ref<HTMLElement | null>(null)
 const addButton = ref<HTMLButtonElement | null>(null)
 
-const selectedType = computed(() => state.value?.types.find(type => type.key === draft.value?.eventType))
-const permitsGlobal = computed(() => Boolean(state.value?.admin && selectedType.value?.scopeKind !== 'group'))
-const permitsGroup = computed(() => selectedType.value?.scopeKind !== 'global')
+function filtersFor(type: EventType): ('group' | 'role')[] {
+  return type.filterKinds ?? (type.scopeKind === 'global' ? [] : type.scopeKind === 'party' ? ['group', 'role'] : ['group'])
+}
+const activityTypes = computed(() => state.value?.types.filter(type => state.value?.admin || filtersFor(type).includes('group')) ?? [])
+const selectedType = computed(() => activityTypes.value.find(type => type.key === draft.value?.eventType))
+const permitGroup = computed(() => Boolean(selectedType.value && filtersFor(selectedType.value).includes('group')))
+const permitAny = computed(() => Boolean(state.value?.admin && selectedType.value?.scopeKind !== 'group'))
+const permitRole = computed(() => Boolean(state.value?.admin && selectedType.value && filtersFor(selectedType.value).includes('role')))
+const showFilter = computed(() => permitGroup.value || permitRole.value)
+const activityFilter = computed<string>({
+  get: () => {
+    const current = draft.value
+    if (current?.scopeId != null) return `group:${current.scopeId}`
+    if (current?.scopeRoleId != null) return `role:${current.scopeRoleId}`
+    return permitAny.value ? 'any' : ''
+  },
+  set: (choice) => {
+    if (!draft.value) return
+    draft.value.scopeId = choice.startsWith('group:') ? Number(choice.slice(6)) : null
+    draft.value.scopeRoleId = choice.startsWith('role:') ? Number(choice.slice(5)) : null
+    clearIneligibleTarget()
+  },
+})
 const delivery = computed<Delivery>({
   get: () => deliveryFor(draft.value?.targetKind ?? 'person'),
   set: (value) => {
@@ -81,14 +102,18 @@ const targets = computed(() => {
     ? choices.filter(option => Number(option.id) === scope)
     : choices.filter(option => option.scopeIds?.includes(scope))
 })
-const canAdd = computed(() => Boolean(state.value?.canManage && state.value.types.length
+const canAdd = computed(() => Boolean(state.value?.canManage && activityTypes.value.length
   && (state.value.admin || state.value.groups.length)))
 const valid = computed(() => {
   const row = draft.value
   const page = state.value
-  return Boolean(row && page?.canManage && selectedType.value
-    && (row.scopeId === null ? permitsGlobal.value : permitsGroup.value && page.groups.some(group => Number(group.id) === row.scopeId))
-    && targets.value.some(target => String(target.id) === row.targetId))
+  if (!row || !page?.canManage || !selectedType.value) return false
+  const validScope = row.scopeId != null
+    ? row.scopeRoleId == null && permitGroup.value && page.groups.some(group => Number(group.id) === row.scopeId)
+    : row.scopeRoleId != null
+      ? permitRole.value && page.roles?.some(role => Number(role.id) === row.scopeRoleId)
+      : permitAny.value
+  return Boolean(validScope && targets.value.some(target => String(target.id) === row.targetId))
 })
 
 function errorStatus(err: unknown) {
@@ -117,18 +142,13 @@ async function load() {
 }
 
 function newDraft(): RuleInput {
-  const page = state.value!
-  const scopeId = page.admin ? null : page.groups[0] ? Number(page.groups[0].id) : null
-  return { eventType: '', scopeId, targetKind: 'person', targetId: '', enabled: true }
+  return { eventType: '', scopeId: null, scopeRoleId: null, targetKind: 'person', targetId: '', enabled: true }
 }
 
 function changeActivity() {
-  if (!draft.value || !state.value) return
-  if (!permitsGroup.value) draft.value.scopeId = null
-  else if (!permitsGlobal.value && draft.value.scopeId === null) {
-    const group = state.value.groups[0]
-    draft.value.scopeId = group ? Number(group.id) : null
-  }
+  if (!draft.value) return
+  draft.value.scopeId = null
+  draft.value.scopeRoleId = null
   clearIneligibleTarget()
 }
 
@@ -142,9 +162,13 @@ async function openEditor(rule?: Rule) {
   actionError.value = ''
   feedback.value = ''
   editing.value = rule?.id ?? null
+  reviewingFilter.value = rule?.needsReview === true
   draft.value = rule ? {
-    eventType: rule.eventType, scopeId: rule.scopeId, targetKind: rule.targetKind,
-    targetId: String(rule.targetId), enabled: rule.enabled,
+    eventType: rule.eventType,
+    scopeId: reviewingFilter.value ? null : rule.scopeId,
+    scopeRoleId: reviewingFilter.value ? null : rule.scopeRoleId ?? null,
+    targetKind: rule.targetKind, targetId: String(rule.targetId),
+    enabled: !reviewingFilter.value && rule.enabled,
   } : newDraft()
   await nextTick()
   editorHeading.value?.focus()
@@ -153,6 +177,7 @@ async function openEditor(rule?: Rule) {
 function closeEditor() {
   draft.value = null
   editing.value = null
+  reviewingFilter.value = false
   actionError.value = ''
 }
 
@@ -209,8 +234,15 @@ function eventLabel(key: string) {
   return state.value?.types.find(row => row.key === key)?.label ?? 'Unavailable activity'
 }
 
-function scopeLabel(id: number | null) {
-  return id === null ? 'Whole church' : state.value?.groups.find(row => Number(row.id) === id)?.label ?? 'Unavailable group'
+function scopeLabel(rule: Rule) {
+  if (rule.needsReview) return null
+  if (rule.scopeId != null) return state.value?.groups.find(row => Number(row.id) === rule.scopeId)?.label ?? 'Unavailable group'
+  if (rule.scopeRoleId != null) {
+    const role = state.value?.roles?.find(row => Number(row.id) === rule.scopeRoleId)
+    return role ? `Role: ${role.label}` : 'Unavailable role'
+  }
+  const type = state.value?.types.find(row => row.key === rule.eventType)
+  return type && filtersFor(type).length ? 'Any activity' : null
 }
 
 const targetLabels: Record<Delivery, string> = { inbox: 'Flocki inbox', channel: 'Slack channel', slack_dm: 'Slack DM' }
@@ -259,24 +291,33 @@ onMounted(load)
           <h2 id="notification-rule-editor" ref="editorHeading" tabindex="-1" class="mb-4 text-lg font-semibold">
             {{ editing === null ? 'New notification rule' : 'Edit notification rule' }}
           </h2>
+          <p v-if="reviewingFilter" class="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
+            The previous filter no longer applies to this activity. This rule is paused. Review the filter and enable it if you want it to send again.
+          </p>
           <fieldset :disabled="busy" class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <label class="block min-w-0 text-sm font-medium">
               When this happens
-              <select v-model="draft.eventType" required class="app-field mt-1 w-full" @change="changeActivity">
+              <select v-model="draft.eventType" name="activity-type" required class="app-field mt-1 w-full" @change="changeActivity">
                 <option disabled value="">Choose a Flocki activity</option>
-                <option v-for="type in state.types" :key="type.key" :value="type.key">{{ type.label }}</option>
+                <option v-for="type in activityTypes" :key="type.key" :value="type.key">{{ type.label }}</option>
               </select>
             </label>
-            <label class="block min-w-0 text-sm font-medium">
-              Applies to
-              <select v-model="draft.scopeId" name="event-scope" aria-describedby="notification-rule-scope-help"
-                class="app-field mt-1 w-full" :disabled="!permitsGroup" @change="clearIneligibleTarget">
-                <option v-if="permitsGlobal" :value="null">Whole church</option>
-                <option v-for="group in permitsGroup ? state.groups : []" :key="group.id" :value="Number(group.id)">{{ group.label }}</option>
+            <label v-if="showFilter" class="block min-w-0 text-sm font-medium">
+              Filter activity
+              <select v-model="activityFilter" name="event-scope" aria-describedby="notification-rule-scope-help"
+                class="app-field mt-1 w-full" required>
+                <option v-if="permitAny" value="any">Any</option>
+                <option v-else value="" disabled>Choose a group</option>
+                <optgroup v-if="permitGroup && state.groups.length" label="Groups">
+                  <option v-for="group in state.groups" :key="group.id" :value="'group:' + group.id">{{ group.label }}</option>
+                </optgroup>
+                <optgroup v-if="permitRole && state.roles?.length" label="Roles">
+                  <option v-for="role in state.roles" :key="role.id" :value="'role:' + role.id">{{ role.label }}</option>
+                </optgroup>
               </select>
               <span id="notification-rule-scope-help" class="mt-1 block text-xs font-normal text-slate-600">
                 This filters what triggers the rule. It does not choose who receives it.
-                {{ draft.scopeId === null ? 'Whole church includes all groups and unscoped activity.' : 'Only activity tagged to this group will trigger the rule.' }}
+                {{ activityFilter === 'any' ? 'Any includes all matching activity in this church.' : '' }}
               </span>
             </label>
             <label class="block min-w-0 text-sm font-medium">
@@ -336,12 +377,12 @@ onMounted(load)
                 <div class="flex flex-wrap items-center gap-2">
                   <h2 class="font-semibold">{{ eventLabel(rule.eventType) }}</h2>
                   <span class="rounded-full px-2 py-0.5 text-xs font-medium"
-                    :class="rule.enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'">
-                    {{ rule.enabled ? 'Enabled' : 'Paused' }}
+                     :class="rule.needsReview ? 'bg-amber-100 text-amber-900' : rule.enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'">
+                    {{ rule.needsReview ? 'Paused · Review activity filter' : rule.enabled ? 'Enabled' : 'Paused' }}
                   </span>
                 </div>
                 <p class="mt-1 text-sm text-slate-600">
-                  {{ scopeLabel(rule.scopeId) }} <span aria-hidden="true">·</span>
+                  <template v-if="scopeLabel(rule)">{{ scopeLabel(rule) }} <span aria-hidden="true">·</span> </template>
                   {{ targetLabels[deliveryFor(rule.targetKind)] }}: {{ destinationLabel(rule) }}
                 </p>
               </div>
