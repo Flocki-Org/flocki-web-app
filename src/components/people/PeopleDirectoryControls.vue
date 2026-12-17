@@ -163,8 +163,9 @@ async function saveView(updateExisting: boolean) {
     showViews.value = false
     emit('notice', `Saved “${data.name}”.`)
   } catch (error) {
-    viewsError.value = (error as { response?: { status?: number } })?.response?.status === 409
-      ? 'A view with that name already exists.' : 'Could not save this view. Try again.'
+    const response = (error as { response?: { status?: number; data?: { detail?: unknown } } })?.response
+    viewsError.value = response?.status === 409 && typeof response.data?.detail === 'string'
+      ? response.data.detail : 'Could not save this view. Try again.'
   } finally {
     savingView.value = false
   }
@@ -203,10 +204,12 @@ async function exportCsv() {
     })
     downloadPeopleCsv(data)
   } catch (error) {
-    const status = (error as { response?: { status?: number } })?.response?.status
-    emit('error', status === 403 ? 'You don’t have permission to export people.'
-      : status === 422 ? 'Too many people to export at once. Narrow your filters and try again.'
-        : 'Could not export people. Try again.')
+    const response = (error as { response?: { status?: number; data?: Blob } })?.response
+    const problem = response?.status === 422 && response.data instanceof Blob
+      ? await response.data.text().then(raw => JSON.parse(raw) as { detail?: unknown }).catch(() => null)
+      : null
+    emit('error', response?.status === 403 ? 'You don’t have permission to export people.'
+      : typeof problem?.detail === 'string' ? problem.detail : 'Could not export people. Try again.')
   } finally {
     exporting.value = false
   }
@@ -218,7 +221,7 @@ async function exportCsv() {
     <form class="flex min-w-0 flex-wrap items-center gap-2" role="search" @submit.prevent="applySearch">
       <label class="min-w-0 grow basis-36">
         <span class="sr-only">Search people</span>
-        <input v-model="search" type="search" maxlength="200" placeholder="Search name or email" class="app-field w-full">
+        <input v-model="search" type="search" maxlength="180" placeholder="Search name or email" class="app-field w-full">
       </label>
       <label>
         <span class="sr-only">Filter by status</span>
@@ -287,8 +290,10 @@ async function exportCsv() {
           <option v-for="(month, index) in months" :key="month" :value="index + 1">{{ month }}</option>
         </select>
       </label>
-      <label><span class="app-label">Minimum age</span><input v-model.number="filtersDraft.ageMin" class="app-field w-full" type="number" min="0" max="150"></label>
-      <label><span class="app-label">Maximum age</span><input v-model.number="filtersDraft.ageMax" class="app-field w-full" type="number" min="0" max="150"></label>
+      <div class="grid grid-cols-2 gap-3 sm:col-span-2">
+        <label><span class="app-label">Minimum age</span><input v-model.number="filtersDraft.ageMin" class="app-field min-w-0 w-full" type="number" min="0" max="150"></label>
+        <label><span class="app-label">Maximum age</span><input v-model.number="filtersDraft.ageMax" class="app-field min-w-0 w-full" type="number" min="0" max="150"></label>
+      </div>
     </div>
     <p v-if="filtersError" role="alert" class="mt-3 text-sm text-red-700">{{ filtersError }}</p>
     <template #controls>
