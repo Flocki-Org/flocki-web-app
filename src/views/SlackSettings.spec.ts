@@ -1,4 +1,4 @@
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import SlackSettings from './SlackSettings.vue'
 const api=vi.hoisted(()=>({get:vi.fn(),post:vi.fn(),put:vi.fn()}))
@@ -7,7 +7,7 @@ vi.mock('vue-router',()=>({useRoute:()=>({query:{}}),useRouter:()=>({})}))
 it('lets a member opt out without exposing admin controls',async()=>{
  api.get.mockResolvedValue({data:{workspace:'Demo',manage:false,linked:true,muted:false}})
  api.post.mockResolvedValue({data:null})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  expect(view.text()).toContain('Account verified')
  expect(view.text()).not.toContain('Disconnect')
@@ -16,7 +16,7 @@ it('lets a member opt out without exposing admin controls',async()=>{
 })
 it('requires an explicit admin action to start OAuth',async()=>{
  api.get.mockResolvedValue({data:{manage:true}})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  expect(view.get('button').text()).toBe('Connect Slack')
  expect(view.text()).not.toContain('Enable Slack delivery')
@@ -33,7 +33,7 @@ it('requires the admin to select a reviewed match and links only the selected ac
    return {data:status}
  })
  api.post.mockReset().mockResolvedValue({data:{linked:1}})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  const button=(label:string)=>view.findAll('button').find(b=>b.text()===label)!
  await flushPromises()
  await button('Users').trigger('click')
@@ -58,7 +58,7 @@ it('offers reconnect instead of requesting email addresses when the scope is mis
  api.get.mockReset()
    .mockResolvedValueOnce({data:{workspace:'Demo',manage:true,email_matching:false,users:{},accounts:{}}})
    .mockResolvedValueOnce({data:{channels:{},members:{}}})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  await view.findAll('button').find(b=>b.text()==='Users')!.trigger('click')
  await flushPromises()
@@ -76,7 +76,7 @@ it('reviews a channel mapping and explains whether outside Slack members block d
  api.post.mockReset()
    .mockResolvedValueOnce({data:{missing:['U2'],extra:[],unlinked:[3]}})
    .mockResolvedValueOnce({data:{missing:['U2'],extra:['U4'],unlinked:[3]}})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  const button=(label:string)=>view.findAll('button').find(b=>b.text()===label)!
  await flushPromises()
  await button('Channel mappings').trigger('click')
@@ -102,7 +102,7 @@ const fixture=()=>({
  fields:{2:['name']},jobs:[],
 })
 type SlackView=ReturnType<typeof renderSlack>
-const renderSlack=()=>mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+const renderSlack=()=>mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
 const press=(view:SlackView,label:string)=>view.findAll('button').find(b=>b.text()===label)!.trigger('click')
 
 it('lists mappings, lets different owners use the same channel, and saves mappings alone',async()=>{
@@ -112,11 +112,11 @@ it('lists mappings, lets different owners use the same channel, and saves mappin
  api.get.mockReset().mockResolvedValueOnce({data:start}).mockResolvedValueOnce({data:directory}).mockResolvedValueOnce({data:finish})
  api.put.mockReset()
  api.post.mockReset().mockResolvedValue({data:null})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  await press(view,'Channel mappings')
  await flushPromises()
- expect(view.text()).toContain('Notification rules')
+ expect(view.findAllComponents(RouterLinkStub).map(link=>link.props('to'))).toContainEqual({name:'notification-rules'})
  expect(view.text()).toContain('Existing Slack deliveries are kept for compatibility')
  expect(view.find('[aria-label="Event"]').exists()).toBe(false)
  expect(view.text()).not.toContain('Workflow sharing')
@@ -141,7 +141,7 @@ it('keeps the legacy routing data intact when switching the connection’s deliv
  const existing={...fixture(),channel_mappings:[{owner:'group:4',channel:'C1',trusted_only:true}]}
  api.get.mockReset().mockResolvedValue({data:existing})
  api.put.mockReset().mockResolvedValue({data:null})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  const toggle=view.findAll('label').find(label=>label.text().includes('Enable Slack delivery'))!.get('input')
  await toggle.setValue(false)
@@ -155,7 +155,7 @@ it('keeps older API deployments read-only for channel mappings and never rewrite
  api.get.mockReset().mockImplementation(async(path:string)=>({data:path.endsWith('/directory')?directory:fixture()}))
  api.post.mockReset()
  api.put.mockReset()
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  await press(view,'Channel mappings')
  await flushPromises()
@@ -170,7 +170,7 @@ it('keeps older API deployments read-only for channel mappings and never rewrite
 it('offers retry for failed outbox deliveries',async()=>{
  api.get.mockReset().mockResolvedValue({data:{...fixture(),jobs:[{id:'failed-1',kind:'step_notice',status:'failed',created:1000}]}})
  api.post.mockReset().mockResolvedValue({data:null})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  await press(view,'Delivery history')
  expect(view.text()).toContain('Step notification · failed')
