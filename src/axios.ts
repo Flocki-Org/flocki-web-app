@@ -35,8 +35,9 @@ axios.interceptors.request.use((config) => {
 
 axios.interceptors.response.use((response) => {
   if (response.data) {
-    response.data = transformData(response.data, camelCase)
     const path = response.config.url ? new URL(response.config.url, window.location.origin).pathname : ''
+    // Slack directory keys are opaque IDs and role/group keys include a colon.
+    if (!path.startsWith("/integrations/slack")) response.data = transformData(response.data, camelCase)
     // Derive the scope only from the bearer that the API accepted for this
     // identity, never from the token belonging to whatever login comes next.
     if (['/auth/me', '/auth/me/profile', '/auth/me/avatar'].includes(path) && isPlainObject(response.data)) {
