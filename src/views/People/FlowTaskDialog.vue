@@ -19,6 +19,7 @@ type Page = {
   items: Comment[];
   more: boolean;
   writable: boolean;
+  slack?: boolean;
   version: number;
 };
 const props = defineProps<{
@@ -36,6 +37,7 @@ const step = computed(() =>
 );
 const owner = computed(() => taskOwner(props.card, props.userId));
 const comments = ref<Comment[]>([]);
+const share = ref(false), available = ref(false);
 const draft = ref("");
 const loading = ref(false);
 const posting = ref(false);
@@ -54,6 +56,7 @@ async function load() {
     const { data } = await http.get<Page>(endpoint, { params: { before } });
     stale.value = data.version !== props.card.version;
     writable.value = data.writable && !stale.value;
+    available.value = !!data.slack;
     comments.value.push(...data.items);
     more.value = data.more;
   } catch {
@@ -70,9 +73,11 @@ async function post() {
   try {
     const { data } = await http.post<Comment>(endpoint, {
       body,
+      ...(available.value && share.value ? { share_slack: true } : {}),
       version: props.card.version,
     });
     comments.value.unshift(data);
+    share.value = false;
     draft.value = "";
   } catch (error) {
     const status = (error as { response?: { status?: number } }).response
@@ -139,6 +144,7 @@ onMounted(() => {
           rows="3"
           placeholder="Add a comment…"
         ></textarea>
+        <label v-if="available"><input type="checkbox" v-model="share" /> Also share with the linked Slack channel</label>
         <p v-if="postFailed" role="alert">
           Couldn’t post your comment. Please try again.
         </p>
