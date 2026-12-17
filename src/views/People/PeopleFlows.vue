@@ -1114,7 +1114,6 @@ const days = (c: Card) =>
   padding: 16px 20px;
   border: 1px solid #dee7ef;
   border-radius: 12px;
-  margin: 14px 0;
 }
 .panel header {
   margin-bottom: 8px;
