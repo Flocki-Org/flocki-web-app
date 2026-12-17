@@ -13,7 +13,7 @@ import FlowOptions from "./FlowOptions.vue";
 import Icon from "./FlowIcon.vue";
 import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import type { AxiosInstance } from "axios";
-import { hasPermission } from "@/accessSession";
+import { accessIdentity, hasPermission } from "@/accessSession";
 import CachedImage from "@/components/CachedImage.vue";
 import { getPersonImageUrl } from "@/imageUtils";
 import {
@@ -89,6 +89,89 @@ const available = computed(() =>
       f.state === "published" && !active.value.some((c) => c.flow === f.id),
   ),
 );
+const compact = ref(false);
+const preference = computed(
+  () =>
+    "flocki:board:" +
+    accessIdentity.value?.user?.id +
+    ":" +
+    route.params.flowId,
+);
+watch(
+  preference,
+  (key) => {
+    stopTouch();
+    try {
+      compact.value = localStorage.getItem(key) === "compact";
+    } catch {
+      compact.value = false;
+    }
+  },
+  { immediate: false },
+);
+onMounted(() => {
+  try {
+    compact.value = localStorage.getItem(preference.value) === "compact";
+  } catch {
+    compact.value = false;
+  }
+});
+function setMode(value: boolean) {
+  compact.value = value;
+  try {
+    localStorage.setItem(preference.value, value ? "compact" : "detailed");
+  } catch {
+    /* Private browsing can disable storage. */
+  }
+}
+const destination = ref<HTMLElement>();
+let hold: ReturnType<typeof setTimeout>;
+let origin: Touch | undefined;
+const over = ref(false);
+function stopTouch() {
+  clearTimeout(hold);
+  origin = undefined;
+  dragging.value = undefined;
+  over.value = false;
+}
+onUnmounted(stopTouch);
+function startTouch(e: TouchEvent, c: Card) {
+  stopTouch();
+  if (!compact.value || !progress.value || busy.value || e.touches.length !== 1)
+    return;
+  origin = e.touches[0];
+  hold = setTimeout(() => (dragging.value = c), 350);
+}
+function hit(t: Touch) {
+  const el = document.elementFromPoint(t.clientX, t.clientY);
+  return (
+    !!el && (destination.value?.contains(el) || !!el.closest(".lane.drop"))
+  );
+}
+function touchMove(e: TouchEvent) {
+  if (!origin) return;
+  if (e.touches.length !== 1) return stopTouch();
+  const t = e.touches[0];
+  if (dragging.value) {
+    e.preventDefault();
+    over.value = !!hit(t);
+  } else if (
+    Math.hypot(t.clientX - origin.clientX, t.clientY - origin.clientY) > 9
+  )
+    stopTouch();
+}
+function finishTouch(e: TouchEvent) {
+  if (origin && dragging.value) {
+    e.preventDefault();
+    if (hit(e.changedTouches[0])) dropCard();
+  }
+  stopTouch();
+}
+function dropCard() {
+  if (flow.value && dragging.value && progress.value && !busy.value)
+    command(flow.value, dragging.value.person, dragging.value);
+  stopTouch();
+}
 let generation = 0;
 async function refresh() {
   const stamp = ++generation;
@@ -472,6 +555,7 @@ const days = (c: Card) =>
   Math.floor((Date.now() - Date.parse(c.entered)) / 86400000);
 </script>
 <template>
+<div :class="{'app-page':!personId}">
   <section
     class="flows"
     :class="{ panel: personId, compact: settings || draft }"
@@ -644,6 +728,14 @@ const days = (c: Card) =>
             {{ total }} {{ search ? "matching" : "active" }} ·
             {{ flow.steps.length }} steps
           </p>
+          <div class="modes" role="group" aria-label="Card display">
+            <button :aria-pressed="compact" @click="setMode(true)">
+              Compact
+            </button>
+            <button :aria-pressed="!compact" @click="setMode(false)">
+              Detailed
+            </button>
+          </div>
         </div>
         <select
           class="narrow selector"
@@ -654,11 +746,31 @@ const days = (c: Card) =>
             {{ s.name }} ({{ columns[i]?.count }})
           </option>
         </select>
-        <div v-if="dragging" class="dragTip" role="status">
+        <p v-if="compact && progress" class="hint">
+          Drag a card to advance or finish. On touchscreens, hold then drag.
+          With a keyboard, focus a name and press Space.
+        </p>
+        <div
+          v-if="dragging && compact"
+          ref="destination"
+          class="dragTip destination"
+          :class="{ over }"
+          role="status"
+          @dragover.prevent
+          @drop.prevent="dropCard"
+        >
+          Drop here to
+          {{
+            nextStep(flow, dragging)
+              ? "move to " + nextStep(flow, dragging)?.name
+              : "complete flow"
+          }}
+        </div>
+        <div v-else-if="dragging" class="dragTip" role="status">
           Move to {{ nextStep(flow, dragging)?.name }} only. Complete earlier
           steps first.
         </div>
-        <div class="board">
+        <div class="board" :class="{ dense: compact }">
           <section
             class="lane"
             v-for="(col, i) in columns"
@@ -697,12 +809,30 @@ const days = (c: Card) =>
               :id="'run-' + c.id"
               class="surface card"
               :class="{ highlight: String(c.id) === route.query.card }"
-              :draggable="progress && !busy && !!nextStep(flow, c)"
-              @dragstart="dragging = c"
+              :draggable="progress && !busy && (compact || !!nextStep(flow, c))"
+              @touchstart="startTouch($event, c)"
+              @touchmove="touchMove"
+              @touchend="finishTouch"
+              @touchcancel="stopTouch"
+              @contextmenu="
+                compact && progress && origin && $event.preventDefault()
+              "
+              @dragstart="
+                progress &&
+                !busy &&
+                (compact || nextStep(flow, c)) &&
+                (dragging = c)
+              "
               @dragend="dragging = undefined"
             >
               <RouterLink
                 class="identity"
+                @keydown.space="
+                  compact &&
+                  progress &&
+                  !busy &&
+                  ($event.preventDefault(), command(flow, c.person, c))
+                "
                 :to="'/people/' + c.person"
                 draggable="false"
               >
@@ -714,7 +844,7 @@ const days = (c: Card) =>
                 /><span v-else class="avatar">{{ initials(c.name) }}</span>
                 <span
                   >{{ c.name
-                  }}<small class="row" :title="date(c.entered)"
+                  }}<small v-if="!compact" class="row" :title="date(c.entered)"
                     ><Icon name="clock" />{{
                       days(c) < 1
                         ? "Entered today"
@@ -725,7 +855,7 @@ const days = (c: Card) =>
                   ></span
                 ></RouterLink
               >
-              <template v-if="progress">
+              <template v-if="progress && !compact">
                 <button
                   class="advance"
                   @click="command(flow, c.person, c)"
@@ -879,6 +1009,7 @@ const days = (c: Card) =>
       </form>
     </dialog>
   </section>
+</div>
 </template>
 <style scoped src="./flows.css"></style>
 <style scoped>
@@ -1106,6 +1237,63 @@ details button {
   font-size: 13px;
   color: #536b82;
   font-weight: 500;
+}
+.modes {
+  display: flex;
+  padding: 3px;
+  gap: 2px;
+  background: #e5edf4;
+  border-radius: 10px;
+}
+.modes button {
+  min-height: 35px;
+  padding: 7px 13px;
+  background: transparent;
+  border: 0;
+}
+.modes [aria-pressed="true"] {
+  background: white;
+  color: var(--brand);
+  box-shadow: 0 1px 4px #15263822;
+}
+.dense .card {
+  padding: 8px 11px;
+  margin-bottom: 6px;
+  border-radius: 9px;
+}
+.dense .avatar {
+  width: 31px;
+  height: 31px;
+  font-size: 12px;
+}
+.dense .identity {
+  font-size: 14px;
+}
+.dense .card[draggable="true"] .identity {
+  cursor: grab;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.dense .avatar {
+  pointer-events: none;
+}
+.hint {
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.destination {
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(90vw, 380px);
+  text-align: center;
+  border: 2px dashed white;
+  min-height: 60px;
+  display: grid;
+  place-items: center;
+}
+.destination:hover,
+.destination.over {
+  background: #076b98;
 }
 .dragTip {
   position: fixed;
