@@ -46,6 +46,11 @@ const router = createRouter({
           path: "settings/integrations/slack", name: "slack-settings", component: () => import("@/views/SlackSettings.vue"),
         },
         {
+          path: 'settings/notifications',
+          name: 'notification-rules',
+          component: () => import('@/views/NotificationRulesView.vue'),
+        },
+        {
           path: 'settings/church',
           name: 'church-settings',
           component: () => import('@/views/ChurchSettingsView.vue'),

@@ -1,22 +1,38 @@
 <script setup lang="ts">
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { axios } from '@/axios'
 import { useRouter, useRoute } from 'vue-router'
 type Names = Record<string,string>
-type Rule = { owner:string; kind:string; channel:string; private:boolean; recipients:number[] }
+type LegacyRule = { owner:string; kind:string; channel:string; private:boolean; recipients:number[]; trusted_only?:boolean | null }
+type ChannelMapping = { owner:string; channel:string; trusted_only:boolean }
 type EmailMatch = { uid:number; member:string; person:string; slack_name:string; proof:string }
 type Status = { manage:boolean; email_matching?:boolean; workspace?:string; muted:boolean; linked:boolean; enabled:boolean
-  users: Names; owners: Names; accounts: Names; routes: Rule[]; flows: Names; fields:Record<string,string[]>
+  users: Names; owners: Names; accounts: Names; routes: LegacyRule[]; fields:Record<string,string[]>
+  channel_mappings?: ChannelMapping[]
   jobs:{ id:string; kind:string; created:number; status:string }[] }
 const url='/integrations/slack'
 const state=ref<Status>(), directory=ref<{channels:Names;members:Names}>({channels:{},members:{}})
 const tab=ref('Connection'), busy=ref(false), note=ref(''), uid=ref(''), member=ref(''), code=ref(''), channel=ref('')
 const matches=ref<EmailMatch[] | null>(null), selectedProofs=ref<string[]>([])
 const route=useRoute(), router=useRouter()
+const mappingsSupported=computed(()=>Array.isArray(state.value?.channel_mappings))
+const mappingsValid=computed(()=>{
+  const mappings=state.value?.channel_mappings
+  return !!mappings && mappings.every(m=>m.owner && m.channel)
+    && new Set(mappings.map(m=>JSON.stringify([m.owner,m.channel]))).size===mappings.length
+})
 async function load(){
   const {data}=await axios.get<Status>(url)
-  for(const id in data.flows || {}) data.fields[id] ??= []
   state.value=data
+}
+function addMapping(){
+  state.value?.channel_mappings?.push({owner:'',channel:'',trusted_only:true})
+}
+function saveMappings(){
+  if(!mappingsSupported.value || !mappingsValid.value) return
+  void run('channel-mappings',{mappings:state.value!.channel_mappings!.map(m=>({
+    owner:m.owner,channel:m.channel,trusted_only:m.trusted_only,
+  }))})
 }
 async function run(op:string, payload:object={}){
   if(busy.value) return
@@ -31,19 +47,23 @@ async function run(op:string, payload:object={}){
     } else {
       const {data}=await axios.post(url+'/settings/'+op,payload)
       if(op==='connect' || op==='reconnect'){sessionStorage.setItem('slack-state',new URL(data).searchParams.get('state')!);location.assign(data);return}
-      if(op==='review'){
+      if(op==='review-mapping'){
         const labels={missing:'Eligible but not in channel',extra:'Channel members outside the eligible audience',unlinked:'Eligible but not linked to Slack'}
         note.value=(Object.keys(labels) as (keyof typeof labels)[]).map(k=>labels[k]+' · '+(data[k].map((id:string)=>
           k==='unlinked'?state.value?.users[id]||id:directory.value.members[id]||id).join(', ')||'none')).join(' / ')
-        if((payload as {kind?:string}).kind==='task'){
-          note.value+=' / '+(data.extra.length?'Delivery blocked: everyone in the channel must be linked to an eligible account.':'No outside channel members. Missing or unlinked Flocki assignees do not block delivery.')
+        if(data.extra.length){
+          note.value+=' / '+((payload as ChannelMapping).trusted_only
+            ? 'Delivery blocked: this mapping only allows trusted channel members.'
+            : 'This mapping allows outside channel members.')
+        }else{
+          note.value+=' / No outside channel members. Missing or unlinked Flocki members do not block delivery.'
         }
         return
       }
       if(op==='test'){note.value='Test message sent.';return}
     }
     await load()
-    note.value=op==='link'?'Verification code sent by Slack DM.':'Saved.'
+    note.value=op==='link'?'Verification code sent by Slack DM.':op==='channel-mappings'?'Channel mappings saved.':'Saved.'
     code.value=''
   } catch(e:unknown){
     const detail=(e as {response?:{data?:{detail?:string}}}).response?.data?.detail
@@ -103,7 +123,7 @@ onMounted(async()=>{
       <span v-if="state.manage && state.workspace">{{ state.enabled?'Enabled':'Paused' }}</span>
     </header>
     <nav v-if="state.manage && state.workspace">
-      <button v-for="name in ['Connection','Users','Groups & roles','Delivery history']" :key="name"
+      <button v-for="name in ['Connection','Users','Channel mappings','Delivery history']" :key="name"
         :aria-pressed="tab===name" @click="open(name)">{{ name }}</button>
     </nav>
     <fieldset :disabled="busy">
@@ -151,37 +171,46 @@ onMounted(async()=>{
         <button :disabled="!uid || !member" @click="run('link',{uid,member})">Send verification</button>
         <button :disabled="!uid" @click="run('unlink',{uid})">Unlink</button>
       </section>
-      <section v-if="tab==='Groups & roles'">
+      <section v-if="tab==='Channel mappings'">
         <h2>Test delivery</h2>
         <select aria-label="Test destination" v-model="channel"><option value="">Choose a channel</option>
           <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{name}}</option></select>
         <button :disabled="!channel" @click="run('test',{channel})">Send test</button>
-        <h2>Delivery rules</h2>
-        <p>Invite the bot to each destination. Each person in a private task channel must be linked to an eligible Flocki account. Flocki assignees don't have to join Slack.</p>
-        <article v-for="(r,i) in state.routes" :key="i">
-          <select v-model="r.owner" aria-label="Group or role"><option value="">Choose group or role</option>
-            <option v-for="(name,id) in state.owners" :key="id" :value="id">{{name}}</option></select>
-          <select v-model="r.kind" aria-label="Event"><option value="task">People Flow task</option><option value="plan">Final service plan</option></select>
-          <select v-model="r.channel" aria-label="Channel"><option value="">Choose channel</option>
-            <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{name}}</option></select>
-          <button :disabled="!r.channel || !r.owner" @click="run('review',r)">Review membership</button>
-          <label><input type="checkbox" v-model="r.private"> Send separate DMs instead of posting to the channel</label>
-          <select v-if="r.private" v-model="r.recipients" multiple aria-label="Verified recipients">
-            <option v-for="(_,id) in state.accounts" :key="id" :value="Number(id)">{{state.users[id]}}</option></select>
-          <button @click="state.routes.splice(i,1)">Remove rule</button>
-        </article>
-        <button @click="state.routes.push({owner:'',kind:'task',channel:'',private:false,recipients:[]})">Add rule</button>
-        <h2>Workflow sharing</h2>
-        <p>Only enable details approved for the entire audience. Shared comments may contain personal information.</p>
-        <article v-for="(name,id) in state.flows" :key="id"><strong>{{name}}</strong>
-          <label v-for="field in ['name','instructions','comments']" :key="field"><input type="checkbox" :value="field" v-model="state.fields[id]"> Share {{field}}</label>
-        </article>
-        <button class="primary" @click="run('save')">Save rules</button>
+        <h2>Channel mappings</h2>
+        <p>Map Flocki groups and roles to Slack channels. Mappings only choose where notifications can go.
+          Use <RouterLink :to="{ name: 'notification-rules' }" class="text-sky-700 underline">Notification rules</RouterLink>
+          to decide when they are sent.</p>
+        <p class="text-sm">Existing Slack deliveries are kept for compatibility. Invite the Flocki app to channels before using them.</p>
+        <p v-if="!mappingsSupported" class="rounded-lg bg-slate-50 p-3 text-sm">
+          Channel mappings are not available from this API yet. Your existing Slack delivery settings are unchanged.
+        </p>
+        <template v-else>
+          <p v-if="!state.channel_mappings?.length" class="rounded-lg bg-slate-50 p-3 text-sm">No channel mappings yet.</p>
+          <article v-for="(mapping,i) in state.channel_mappings" :key="i" aria-label="Channel mapping">
+            <select v-model="mapping.owner" aria-label="Group or role"><option value="">Choose group or role</option>
+              <option v-if="mapping.owner && !state.owners[mapping.owner]" :value="mapping.owner">Unavailable group or role</option>
+              <option v-for="(name,id) in state.owners" :key="id" :value="id">{{name}}</option>
+            </select>
+            <select v-model="mapping.channel" aria-label="Slack channel"><option value="">Choose channel</option>
+              <option v-if="mapping.channel && !directory.channels[mapping.channel]" :value="mapping.channel">Unavailable channel</option>
+              <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{name}}</option>
+            </select>
+            <label><input type="checkbox" v-model="mapping.trusted_only"> Only send to trusted channel members</label>
+            <p v-if="!mapping.trusted_only" class="text-sm">This mapping allows outside channel members.</p>
+            <button type="button" :disabled="!mapping.channel || !mapping.owner" @click="run('review-mapping',mapping)">Review membership</button>
+            <button type="button" @click="state.channel_mappings?.splice(i,1)">Remove mapping</button>
+          </article>
+          <p v-if="state.channel_mappings?.length && !mappingsValid" class="text-sm">
+            Choose a group or role and channel for each mapping. The same pair can only be added once.
+          </p>
+          <button type="button" @click="addMapping">Add mapping</button>
+          <button type="button" class="primary" :disabled="!mappingsValid" @click="saveMappings">Save mappings</button>
+        </template>
       </section>
       <section v-if="tab==='Delivery history'">
         <button @click="run('load')">Refresh</button>
-        <article v-for="j in state.jobs" :key="j.id">{{new Date(j.created*1000).toLocaleString()}} · {{j.kind}} · {{j.status}}
-          <button v-if="['blocked','pending'].includes(j.status)" @click="run('retry',{id:j.id})">Retry</button>
+        <article v-for="j in state.jobs" :key="j.id">{{new Date(j.created*1000).toLocaleString()}} · {{j.kind==='step_notice' ? 'Step notification' : j.kind}} · {{j.status}}
+          <button v-if="['blocked','pending','failed'].includes(j.status)" @click="run('retry',{id:j.id})">Retry</button>
         </article>
       </section>
     </fieldset>

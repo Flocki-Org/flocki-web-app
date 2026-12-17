@@ -1,13 +1,13 @@
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, RouterLinkStub } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import SlackSettings from './SlackSettings.vue'
-const api=vi.hoisted(()=>({get:vi.fn(),post:vi.fn()}))
+const api=vi.hoisted(()=>({get:vi.fn(),post:vi.fn(),put:vi.fn()}))
 vi.mock('@/axios',()=>({axios:api}))
 vi.mock('vue-router',()=>({useRoute:()=>({query:{}}),useRouter:()=>({})}))
 it('lets a member opt out without exposing admin controls',async()=>{
  api.get.mockResolvedValue({data:{workspace:'Demo',manage:false,linked:true,muted:false}})
  api.post.mockResolvedValue({data:null})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  expect(view.text()).toContain('Account verified')
  expect(view.text()).not.toContain('Disconnect')
@@ -16,7 +16,7 @@ it('lets a member opt out without exposing admin controls',async()=>{
 })
 it('requires an explicit admin action to start OAuth',async()=>{
  api.get.mockResolvedValue({data:{manage:true}})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  expect(view.get('button').text()).toBe('Connect Slack')
  expect(view.text()).not.toContain('Enable Slack delivery')
@@ -33,7 +33,7 @@ it('requires the admin to select a reviewed match and links only the selected ac
    return {data:status}
  })
  api.post.mockReset().mockResolvedValue({data:{linked:1}})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  const button=(label:string)=>view.findAll('button').find(b=>b.text()===label)!
  await flushPromises()
  await button('Users').trigger('click')
@@ -58,7 +58,7 @@ it('offers reconnect instead of requesting email addresses when the scope is mis
  api.get.mockReset()
    .mockResolvedValueOnce({data:{workspace:'Demo',manage:true,email_matching:false,users:{},accounts:{}}})
    .mockResolvedValueOnce({data:{channels:{},members:{}}})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  await flushPromises()
  await view.findAll('button').find(b=>b.text()==='Users')!.trigger('click')
  await flushPromises()
@@ -68,25 +68,135 @@ it('offers reconnect instead of requesting email addresses when the scope is mis
  view.unmount()
 })
 
-it('explains that missing assignees are fine but outside Slack members block delivery',async()=>{
+it('reviews a channel mapping and explains whether outside Slack members block delivery',async()=>{
  const status={workspace:'Demo',manage:true,enabled:true,users:{3:'Unlinked Elder'},accounts:{},owners:{'group:4':'Elders'},
-   routes:[{owner:'group:4',kind:'task',channel:'C1',private:false,recipients:[]}],fields:{},flows:{},jobs:[]}
+   channel_mappings:[{owner:'group:4',channel:'C1',trusted_only:true}],routes:[],fields:{},jobs:[]}
  api.get.mockReset().mockImplementation(async(path:string)=>({data:path.endsWith('/directory')
    ? {channels:{C1:'elders'},members:{U2:'Away Elder',U4:'Outside member'}}:status}))
  api.post.mockReset()
    .mockResolvedValueOnce({data:{missing:['U2'],extra:[],unlinked:[3]}})
    .mockResolvedValueOnce({data:{missing:['U2'],extra:['U4'],unlinked:[3]}})
- const view=mount(SlackSettings,{global:{stubs:{RouterLink:true}}})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
  const button=(label:string)=>view.findAll('button').find(b=>b.text()===label)!
  await flushPromises()
- await button('Groups & roles').trigger('click')
+ await button('Channel mappings').trigger('click')
  await flushPromises()
  await button('Review membership').trigger('click')
  await flushPromises()
- expect(view.get('[role="status"]').text()).toContain('Missing or unlinked Flocki assignees do not block delivery.')
+ expect(view.get('[role="status"]').text()).toContain('Missing or unlinked Flocki members do not block delivery.')
  await button('Review membership').trigger('click')
  await flushPromises()
  expect(view.get('[role="status"]').text()).toContain('Outside member')
  expect(view.get('[role="status"]').text()).toContain('Delivery blocked')
+ expect(api.post).toHaveBeenCalledWith('/integrations/slack/settings/review-mapping', {
+   owner:'group:4',channel:'C1',trusted_only:true,
+ })
+ view.unmount()
+})
+
+const directory={channels:{C1:'elders',C2:'worship'},members:{U2:'Example Elder'}}
+const legacyRoute={owner:'group:4',kind:'task',channel:'C1',private:false,recipients:[],trusted_only:null}
+const fixture=()=>({
+ workspace:'Demo',manage:true,enabled:true,linked:true,muted:false,users:{3:'Example'},
+ accounts:{},owners:{'group:4':'Elders','role:5':'Team Lead'},routes:[legacyRoute],
+ fields:{2:['name']},jobs:[],
+})
+type SlackView=ReturnType<typeof renderSlack>
+const renderSlack=()=>mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
+const press=(view:SlackView,label:string)=>view.findAll('button').find(b=>b.text()===label)!.trigger('click')
+
+it('lists mappings, lets different owners use the same channel, and saves mappings alone',async()=>{
+ const first={owner:'group:4',channel:'C1',trusted_only:true}
+ const start={...fixture(),channel_mappings:[first]}
+ const finish={...fixture(),channel_mappings:[first,{owner:'role:5',channel:'C1',trusted_only:false}]}
+ api.get.mockReset().mockResolvedValueOnce({data:start}).mockResolvedValueOnce({data:directory}).mockResolvedValueOnce({data:finish})
+ api.put.mockReset()
+ api.post.mockReset().mockResolvedValue({data:null})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
+ await flushPromises()
+ await press(view,'Channel mappings')
+ await flushPromises()
+ expect(view.findAllComponents(RouterLinkStub).map(link=>link.props('to'))).toContainEqual({name:'notification-rules'})
+ expect(view.text()).toContain('Existing Slack deliveries are kept for compatibility')
+ expect(view.find('[aria-label="Event"]').exists()).toBe(false)
+ expect(view.text()).not.toContain('Workflow sharing')
+ expect(view.text()).not.toContain('Send separate DMs')
+ expect(view.findAll('[aria-label="Channel mapping"]')).toHaveLength(1)
+ await press(view,'Add mapping')
+ const second=view.findAll('[aria-label="Channel mapping"]')[1]!
+ await second.get('[aria-label="Group or role"]').setValue('role:5')
+ await second.get('[aria-label="Slack channel"]').setValue('C1')
+ await second.get('input[type="checkbox"]').setValue(false)
+ await press(view,'Save mappings')
+ await flushPromises()
+ expect(api.post).toHaveBeenCalledWith('/integrations/slack/settings/channel-mappings',{
+   mappings:[first,{owner:'role:5',channel:'C1',trusted_only:false}],
+ })
+ expect(api.put).not.toHaveBeenCalled()
+ expect(view.get('[role="status"]').text()).toContain('Channel mappings saved')
+ view.unmount()
+})
+
+it('keeps the legacy routing data intact when switching the connection’s delivery toggle',async()=>{
+ const existing={...fixture(),channel_mappings:[{owner:'group:4',channel:'C1',trusted_only:true}]}
+ api.get.mockReset().mockResolvedValue({data:existing})
+ api.put.mockReset().mockResolvedValue({data:null})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
+ await flushPromises()
+ const toggle=view.findAll('label').find(label=>label.text().includes('Enable Slack delivery'))!.get('input')
+ await toggle.setValue(false)
+ await press(view,'Save changes')
+ await flushPromises()
+ expect(api.put).toHaveBeenCalledWith('/integrations/slack',{enabled:false,routes:[legacyRoute],fields:{2:['name']}})
+ view.unmount()
+})
+
+it('keeps older API deployments read-only for channel mappings and never rewrites legacy rules',async()=>{
+ api.get.mockReset().mockImplementation(async(path:string)=>({data:path.endsWith('/directory')?directory:fixture()}))
+ api.post.mockReset()
+ api.put.mockReset()
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
+ await flushPromises()
+ await press(view,'Channel mappings')
+ await flushPromises()
+ expect(view.text()).toContain('Your existing Slack delivery settings are unchanged')
+ expect(view.text()).not.toContain('Add mapping')
+ expect(view.text()).not.toContain('Save mappings')
+ expect(api.post).not.toHaveBeenCalled()
+ expect(api.put).not.toHaveBeenCalled()
+ view.unmount()
+})
+
+it('offers retry for failed outbox deliveries',async()=>{
+ api.get.mockReset().mockResolvedValue({data:{...fixture(),jobs:[{id:'failed-1',kind:'step_notice',status:'failed',created:1000}]}})
+ api.post.mockReset().mockResolvedValue({data:null})
+ const view=mount(SlackSettings,{global:{stubs:{RouterLink:RouterLinkStub}}})
+ await flushPromises()
+ await press(view,'Delivery history')
+ expect(view.text()).toContain('Step notification · failed')
+ await press(view,'Retry')
+ await flushPromises()
+ expect(api.post).toHaveBeenCalledWith('/integrations/slack/settings/retry',{id:'failed-1'})
+ view.unmount()
+})
+
+it('accepts multiple channels for one group but rejects a duplicate mapping pair',async()=>{
+ api.get.mockReset().mockResolvedValueOnce({data:{...fixture(),
+   channel_mappings:[{owner:'group:4',channel:'C1',trusted_only:true}]}}).mockResolvedValueOnce({data:directory})
+ api.post.mockReset()
+ const view=renderSlack()
+ await flushPromises()
+ await press(view,'Channel mappings')
+ await flushPromises()
+ await press(view,'Add mapping')
+ const second=view.findAll('[aria-label="Channel mapping"]')[1]!
+ await second.get('[aria-label="Group or role"]').setValue('group:4')
+ await second.get('[aria-label="Slack channel"]').setValue('C1')
+ const save=view.findAll('button').find(b=>b.text()==='Save mappings')!
+ expect(save.attributes('disabled')).toBeDefined()
+ expect(view.text()).toContain('The same pair can only be added once')
+ await second.get('[aria-label="Slack channel"]').setValue('C2')
+ expect(save.attributes('disabled')).toBeUndefined()
+ expect(api.post).not.toHaveBeenCalled()
  view.unmount()
 })

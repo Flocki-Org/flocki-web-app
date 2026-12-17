@@ -120,3 +120,30 @@ it('keeps a pinned ministry’s order when its name changes and does not move it
   expect(view.findAll('main button').find(item => item.text() === 'Save order')!.attributes()).toHaveProperty('disabled')
   view.unmount()
 })
+
+it('only shows Notification rules after capability is confirmed for the current account', async () => {
+  let first: ((value: object) => void) | undefined
+  const original = accessIdentity.value
+  accessIdentity.value = { ...original!, user: { ...original!.user, id: 1 } }
+  get.mockImplementation((url: string) => {
+    if (url === '/notification-rules') {
+      if (accessIdentity.value?.user.id === 1) return new Promise(resolve => { first = resolve })
+      return Promise.resolve({ data: { canManage: true } })
+    }
+    return Promise.resolve({ data: url === PATH ? { sections } : pins })
+  })
+  const view = render()
+  await flushPromises()
+  expect(namesInSection(view, 'settings')).not.toContain('Notification rules')
+  accessIdentity.value = { ...original!, user: { ...original!.user, id: 2 } }
+  await flushPromises()
+  expect(namesInSection(view, 'settings')).toContain('Notification rules')
+  first?.({ data: { canManage: false } })
+  await flushPromises()
+  expect(namesInSection(view, 'settings')).toContain('Notification rules')
+  expect(get).toHaveBeenCalledWith('/notification-rules', expect.objectContaining({
+    params: { capability_only: true },
+  }))
+  accessIdentity.value = original
+  view.unmount()
+})

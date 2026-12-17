@@ -37,6 +37,7 @@ export function provideNavigationMenu() {
   const order = ref<SectionOrder[]>([])
   const orderState = ref<'loading' | 'ready' | 'error'>('loading')
   const saving = ref(false)
+  const showNotificationRules = ref(false)
   let accountRevision = 0
   let pinRevision = 0
   const hasAccount = () => Boolean(accessIdentity.value?.user.id)
@@ -53,6 +54,19 @@ export function provideNavigationMenu() {
       if (request === pinRevision) pinsError.value = true
     } finally {
       if (request === pinRevision) pinsReady.value = true
+    }
+  }
+
+  async function probeNotificationRules() {
+    if (!hasAccount()) return
+    const revision = accountRevision
+    try {
+      const { data } = await axios.get<{ canManage?: boolean }>('/notification-rules', {
+        params: { capability_only: true }, timeout: 5000,
+      })
+      if (revision === accountRevision) showNotificationRules.value = data?.canManage === true
+    } catch {
+      if (revision === accountRevision) showNotificationRules.value = false
     }
   }
 
@@ -99,8 +113,10 @@ export function provideNavigationMenu() {
     order.value = []
     orderState.value = 'loading'
     saving.value = false
+    showNotificationRules.value = false
     void refreshPins()
     void loadOrder()
+    void probeNotificationRules()
   }, { immediate: true, flush: 'sync' })
   onMounted(() => window.addEventListener('flocki-pinned-ministries-changed', refreshPins))
   onUnmounted(() => {
@@ -122,7 +138,8 @@ export function provideNavigationMenu() {
         subMenu: [...(item.subMenu ?? []).filter(link => canOpenRoute(link.to.name)), ...(pinnedItem(pin).subMenu ?? [])],
       }
     }
-    const subMenu = item.to?.name === 'songs' ? item.subMenu : item.subMenu?.filter(link => canOpenRoute(link.to.name))
+    const subMenu = item.to?.name === 'songs' ? item.subMenu : item.subMenu?.filter(link =>
+      canOpenRoute(link.to.name) && (link.to.name !== 'notification-rules' || showNotificationRules.value))
     const primary = item.to && canOpenRoute(item.to.name) ? item.to : subMenu?.[0]?.to
     const links: MenuSection[] = primary
       ? [{ ...item, key: item.key ?? item.to!.name, to: primary, subMenu: subMenu?.length ? subMenu : undefined }] : []
