@@ -10,7 +10,8 @@ const rule = { id: 42, eventType: 'sermon.created', scopeId: null, targetKind: '
 const makePage = () => ({
   canManage: true, admin: true,
   types: [{ key: 'sermon.created', label: 'Sermon created', scopeKind: 'optional' }, { key: 'people_flow.task_completed', label: 'Task completed', scopeKind: 'group' }, { key: 'person.created', label: 'Person added', scopeKind: 'global' }],
-  groups: [{ id: 5, label: 'Worship Team' }],
+  groups: [{ id: 5, label: 'Worship Team' }, { id: 6, label: 'Hospitality' }],
+  roles: [{ id: 7, label: 'Team Lead', scopeIds: [5] }, { id: 8, label: 'Coordinator', scopeIds: [6] }],
   people: [{ id: 11, label: 'Alex Meyer', scopeIds: [5] }, { id: 12, label: 'Beth Nova', scopeIds: [] }],
   channels: [{ id: 'C7', label: '#worship-team', scopeIds: [5] }],
   directMessages: [{ id: '11', label: 'Alex Meyer', scopeIds: [5] }, { id: '17', label: 'Casey M', scopeIds: [] }],
@@ -43,7 +44,7 @@ it('adds a rule for a person and refreshes the list after saving', async () => {
   expect(button(view, 'Save rule').attributes('disabled')).toBeDefined()
   const selects = view.findAll('select')
   await selects[0]!.setValue('sermon.created')
-  await selects[3]!.setValue('11')
+  await view.get('[name="recipient"]').setValue('11')
   api.get.mockResolvedValueOnce({ data: { ...makePage(), rules: [{ ...rule, enabled: true }] } })
   await view.get('form').trigger('submit')
   await flushPromises()
@@ -61,10 +62,10 @@ it('edits an existing rule and clears the previous target when switching to Slac
   expect(view.text()).toContain('Paused')
   await button(view, 'Edit').trigger('click')
   const selects = view.findAll('select')
-  expect((selects[3]!.element as HTMLSelectElement).value).toBe('11')
+  expect((view.get('[name="recipient"]').element as HTMLSelectElement).value).toBe('11')
   await selects[2]!.setValue('channel')
-  expect((selects[3]!.element as HTMLSelectElement).value).toBe('')
-  await selects[3]!.setValue('C7')
+  expect((view.get('[name="recipient"]').element as HTMLSelectElement).value).toBe('')
+  await view.get('[name="recipient"]').setValue('C7')
   await view.get('form').trigger('submit')
   await flushPromises()
   expect(api.put).toHaveBeenCalledWith(path + '/42', {
@@ -84,13 +85,13 @@ it('does not expose whole-church scope to a group manager and preserves edits on
   await selects[0]!.setValue('sermon.created')
   await selects[2]!.setValue('channel')
   expect(view.text()).toContain('No approved Slack channels are available')
-  await selects[2]!.setValue('person')
-  await selects[3]!.setValue('11')
+  await selects[2]!.setValue('inbox')
+  await view.get('[name="recipient"]').setValue('11')
   await view.get('form').trigger('submit')
   await flushPromises()
   expect(api.post).toHaveBeenCalledWith(path, expect.objectContaining({ scopeId: 5 }))
   expect(view.get('[role="alert"]').text()).toContain('not available for that group')
-  expect((selects[3]!.element as HTMLSelectElement).value).toBe('11')
+  expect((view.get('[name="recipient"]').element as HTMLSelectElement).value).toBe('11')
   view.unmount()
 })
 
@@ -129,27 +130,28 @@ it('forces the event type’s scope and leaves only that group’s eligible dest
   await selects[0]!.setValue('people_flow.task_completed')
   expect((selects[1]!.element as HTMLSelectElement).value).toBe('5')
   expect(selects[1]!.text()).not.toContain('Whole church')
-  expect(selects[3]!.text()).toContain('Alex Meyer')
-  expect(selects[3]!.text()).not.toContain('Beth Nova')
+  expect(view.get('[name="recipient"]').text()).toContain('Alex Meyer')
+  expect(view.get('[name="recipient"]').text()).not.toContain('Beth Nova')
   await selects[0]!.setValue('person.created')
   expect(selects[1]!.attributes('disabled')).toBeDefined()
   expect(selects[1]!.text()).toContain('Whole church')
-  expect(selects[3]!.text()).toContain('Beth Nova')
+  expect(view.get('[name="recipient"]').text()).toContain('Beth Nova')
   view.unmount()
 })
 
 it('offers only linked Slack DM destinations eligible for the selected group', async () => {
   const view = await render()
   await button(view, 'Add rule').trigger('click')
-  const [event, , kind, recipient] = view.findAll('select')
+  const [event, , kind] = view.findAll('select')
+  const recipient = view.get('[name="recipient"]')
   await event!.setValue('people_flow.task_completed')
-  await recipient!.setValue('11')
+  await recipient.setValue('11')
   await kind!.setValue('slack_dm')
-  expect((recipient!.element as HTMLSelectElement).value).toBe('')
-  expect(recipient!.text()).toContain('Alex Meyer')
-  expect(recipient!.text()).not.toContain('Beth Nova')
-  expect(recipient!.text()).not.toContain('Casey M')
-  await recipient!.setValue('11')
+  expect((recipient.element as HTMLSelectElement).value).toBe('')
+  expect(recipient.text()).toContain('Alex Meyer')
+  expect(recipient.text()).not.toContain('Beth Nova')
+  expect(recipient.text()).not.toContain('Casey M')
+  await recipient.setValue('11')
   const row = { ...rule, eventType: 'people_flow.task_completed', scopeId: 5, targetKind: 'slack_dm', enabled: true }
   api.get.mockResolvedValueOnce({ data: { ...makePage(), rules: [row] } })
   await view.get('form').trigger('submit')
@@ -174,5 +176,32 @@ it('explains unavailable Slack DMs and prevents saving without an eligible recip
   expect(button(view, 'Save rule').attributes('disabled')).toBeDefined()
   await view.get('form').trigger('submit')
   expect(api.post).not.toHaveBeenCalled()
+  view.unmount()
+})
+
+it.each([
+  ['inbox', 'group', 'group', '5', 'Worship Team', 'Hospitality'],
+  ['inbox', 'role', 'role', '7', 'Team Lead', 'Coordinator'],
+  ['slack_dm', 'group', 'slack_dm_group', '5', 'Worship Team', 'Hospitality'],
+  ['slack_dm', 'role', 'slack_dm_role', '7', 'Team Lead', 'Coordinator'],
+])('allows %s to a %s while filtering to the chosen group scope', async (delivery, recipientKind, targetKind, targetId, label, excluded) => {
+  const view = await render()
+  await button(view, 'Add rule').trigger('click')
+  expect(view.get('#notification-rule-scope-help').text()).toContain('It does not choose who receives it')
+  expect(view.get('#notification-rule-scope-help').text()).toContain('Whole church includes all groups')
+  await view.findAll('select')[0]!.setValue('people_flow.task_completed')
+  expect(view.get('#notification-rule-scope-help').text()).toContain('Only activity tagged to this group')
+  await view.get('[name="delivery"]').setValue(delivery)
+  await view.get('[name="recipient-kind"]').setValue(recipientKind)
+  const recipient = view.get('[name="recipient"]')
+  expect(recipient.text()).toContain(label)
+  expect(recipient.text()).not.toContain(excluded)
+  if (delivery === 'slack_dm') expect(view.text()).toContain('who linked Slack and enabled Slack DMs')
+  await recipient.setValue(targetId)
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.post).toHaveBeenCalledWith(path, {
+    eventType: 'people_flow.task_completed', scopeId: 5, targetKind, targetId, enabled: true,
+  })
   view.unmount()
 })
