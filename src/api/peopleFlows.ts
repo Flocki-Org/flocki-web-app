@@ -26,6 +26,7 @@ export type Flow = {
 };
 export type Card = {
   ownerName?: string | null;
+  ownerKey?: string | null;
   assignee?: string | null;
   deadline?: string | null;
   due?: string | null;
@@ -79,3 +80,20 @@ export function initials(name: string) {
     .join("")
     .toUpperCase();
 }
+
+export function taskOwner(card: Card, userId?: number) {
+  const key = card.ownerKey ?? card.assignee;
+  const kind = key?.split(":")[0];
+  const name = card.ownerName || "Unavailable";
+  if (kind === "group" || kind === "role")
+    return { label: "Shared with " + kind + " · " + name, shared: true };
+  if (userId && key === "user:" + userId)
+    return { label: "Assigned to you", shared: false };
+  return {
+    label: key || card.ownerName ? "Assigned to " + name : "Unassigned",
+    shared: false,
+  };
+}
+
+export const sharedReminder =
+  "Check with the others before starting. Someone may have done this without updating the task.";

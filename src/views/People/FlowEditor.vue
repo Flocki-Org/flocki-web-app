@@ -318,7 +318,7 @@ async function save() {
         <label>Default assignee
           <select v-model="step.owner">
             <option :value="step.owner == null ? step.owner : null">Unassigned</option>
-            <option v-for="t in targets.filter(t => kind(t.key) !== 'role')" :key="t.key"
+            <option v-for="t in targets" :key="t.key"
               :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ types[kind(t.key)] }} · {{ t.name }}</option>
           </select>
         </label>

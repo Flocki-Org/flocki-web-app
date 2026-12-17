@@ -8,6 +8,7 @@ import {
   ref,
   watch,
 } from "vue";
+import FlowTaskDialog from "./FlowTaskDialog.vue";
 import FlowEditor from "./FlowEditor.vue";
 import FlowOptions from "./FlowOptions.vue";
 import Icon from "./FlowIcon.vue";
@@ -18,6 +19,8 @@ import CachedImage from "@/components/CachedImage.vue";
 import { getPersonImageUrl } from "@/imageUtils";
 import {
   actionLabel,
+  taskOwner,
+  sharedReminder,
   definition,
   initials,
   nextStep,
@@ -32,6 +35,12 @@ const http = inject<AxiosInstance>("axios")!;
 const route = useRoute();
 const myTasks = computed(() => !props.personId && route.name === "my-tasks");
 const tasks = ref<Card[]>([]);
+const opened = ref<Card>();
+const owner = (card: Card) => taskOwner(card, accessIdentity.value?.user.id);
+function openCard(event: MouseEvent, card: Card) {
+  if (dragging.value || busy.value || (event.target as Element).closest("button,a,details,form")) return;
+  opened.value = card;
+}
 const assignment = ref<{ card: Card; assignee: string; deadline: string; revision: number }>();
 async function assign(c: Card) {
   const stamp = generation;
@@ -333,6 +342,7 @@ function confirmAction() {
 watch(
   () => route.fullPath,
   () => {
+    opened.value = undefined;
     tasks.value = [];
     assignment.value = undefined;
     loading.value = true;
@@ -430,7 +440,7 @@ function command(
           ? "Reopen the most recently completed step"
           : c
             ? actionLabel(f, c)
-            : "Join " + f.name + " at " + dest.name;
+            : "Join " + f.name + " at " + dest?.name;
   const audience = ["enrol", "advance"].includes(op)
     ? dest?.audience
         .map(
@@ -446,6 +456,7 @@ function command(
     (name ? name + " · " : "") +
       f.name +
       "\n" +
+      (c && owner(c).shared ? owner(c).label + ". " + sharedReminder + "\n" : "") +
       (audience
         ? "Notify eligible recipients from the selected " + audience + "."
         : "No notifications will be sent."),
@@ -477,7 +488,7 @@ function command(
           : op === "complete"
             ? f.name + " completed."
             : op === "advance" || op === "enrol"
-              ? (name || "Person") + " is now in " + dest.name + "."
+              ? (name || "Person") + " is now in " + dest?.name + "."
               : "Progress updated.",
       );
     },
@@ -704,18 +715,21 @@ const days = (c: Card) =>
           <h2>My Tasks <span class="count">{{ tasks.length }}</span></h2>
           <RouterLink to="/people/flows">People Flows</RouterLink>
         </header>
-        <p>Assigned to you or your groups · earliest due first</p>
+        <p>Assigned to you, your groups or your roles · earliest due first</p>
         <p v-if="!tasks.length && !error" class="empty">You have no outstanding tasks.</p>
-        <article v-for="c in tasks" :key="c.id" class="surface listing">
+        <article v-for="c in tasks" :key="c.id" class="surface listing taskItem" @click="openCard($event, c)">
           <div class="row split">
             <h3>{{ c.name }} · {{ byId(c.flow).steps.find(s => s.id === c.step)?.name }}</h3>
             <strong :class="{late:c.overdue}">{{ dueLabel(c) }}</strong>
           </div>
-          <p>{{ byId(c.flow).steps.find(s => s.id === c.step)?.instructions }}</p>
+          <strong class="owner" :class="{ shared: owner(c).shared }">{{ owner(c).label }}</strong>
+          <p v-if="owner(c).shared">{{ sharedReminder }}</p>
+          <p class="preview">{{ byId(c.flow).steps.find(s => s.id === c.step)?.instructions }}</p>
           <div class="row split">
             <RouterLink :to="{name:'people-flows', params:{flowId:c.flow}, query:{card:c.id}}">
-              {{ byId(c.flow).name }} · {{ c.ownerName }}
+              {{ byId(c.flow).name }} · Open board
             </RouterLink>
+            <button @click="opened = c">Open task &amp; comments</button>
             <button class="primary" v-if="progress" @click="command(byId(c.flow), c.person, c)">
               {{ actionLabel(byId(c.flow), c) }}
             </button>
@@ -807,7 +821,7 @@ const days = (c: Card) =>
         </select>
         <p v-if="compact && progress" class="hint">
           Drag a card to advance or finish. On touchscreens, hold then drag.
-          With a keyboard, focus a name and press Space.
+          Press Enter to open a task or Space to advance it.
         </p>
         <div
           v-if="dragging && compact"
@@ -867,6 +881,7 @@ const days = (c: Card) =>
               :key="c.id"
               :id="'run-' + c.id"
               class="surface card"
+              @click="openCard($event, c)"
               :class="{ highlight: String(c.id) === route.query.card }"
               :draggable="!assignment && progress && !busy && (compact || !!nextStep(flow, c))"
               @touchstart="startTouch($event, c)"
@@ -884,15 +899,17 @@ const days = (c: Card) =>
               "
               @dragend="dragging = undefined"
             >
-              <RouterLink
+              <button
                 class="identity"
-                @keydown.space="
+                type="button"
+                :aria-label="'Open task and comments for ' + c.name"
+                @click="opened = c"
+                @keydown.space.exact="
                   compact &&
                   progress &&
                   !busy &&
                   ($event.preventDefault(), command(flow, c.person, c))
                 "
-                :to="'/people/' + c.person"
                 draggable="false"
               >
                 <CachedImage
@@ -912,17 +929,18 @@ const days = (c: Card) =>
                           : days(c) + " days in step"
                     }}</small
                   ></span
-                ></RouterLink
-              >
+                ></button>
+              <span class="owner" :class="{shared: owner(c).shared}">{{ owner(c).label }}</span>
               <div v-if="!compact" class="taskDetails">
-                <small>{{ c.ownerName || "Unassigned" }} · <span :class="{late:c.overdue}">{{ dueLabel(c) }}</span></small>
+                <button class="link" @click="opened = c">Open task &amp; comments</button>
+                <small><span :class="{late:c.overdue}">{{ dueLabel(c) }}</span></small>
                 <button v-if="manage && progress" class="link" @click="assign(c)">Edit task</button>
                 <form v-if="assignment?.card.id === c.id" @submit.prevent="saveAssignment">
                   <label>Assignee
                     <select v-model="assignment.assignee">
                       <option value="">Use step default</option>
-                      <option v-for="t in targets.filter(t => !t.key.startsWith('role:'))" :key="t.key"
-                        :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ t.key.startsWith('group:') ? 'Group' : 'Account' }} · {{ t.name }}</option>
+                      <option v-for="t in targets" :key="t.key"
+                        :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ t.key.startsWith('group:') ? 'Group' : t.key.startsWith('role:') ? 'Role' : 'Account' }} · {{ t.name }}</option>
                     </select>
                   </label>
                   <label>Due date <input type="date" v-model="assignment.deadline" /></label>
@@ -1063,6 +1081,15 @@ const days = (c: Card) =>
         </article>
       </template>
     </fieldset>
+    <FlowTaskDialog
+      v-if="opened && byId(opened.flow)"
+      :key="opened.id"
+      :card="opened"
+      :flow="byId(opened.flow)"
+      :user-id="accessIdentity?.user.id"
+      :due="dueLabel(opened)"
+      @close="opened = undefined"
+    />
     <dialog
       ref="dialog"
       v-if="pending"
@@ -1270,7 +1297,26 @@ header p,
 .card[draggable="true"] {
   cursor: grab;
 }
-.identity {
+.taskItem, .card { cursor: pointer; }
+.owner {
+  display: inline-block;
+  background: #e4f4f0;
+  color: #116653;
+  font-weight: 650;
+  font-size: 12px;
+  border-radius: 6px;
+  padding: 3px 7px;
+  margin: 6px 0;
+}
+.owner.shared { color: #804806; background: #fff1d6; }
+.preview { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+button.identity {
+  padding: 0;
+  min-height: 0;
+  border: none;
+  width: 100%;
+  text-align: left;
+  justify-content: flex-start;
   display: flex;
   align-items: center;
   color: #1b3552;
