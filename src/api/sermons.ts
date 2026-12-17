@@ -32,6 +32,7 @@ export interface Sermon extends SermonDraft {
   seriesName?: string | null
   hasImage: boolean
   shareReady: boolean
+  canEdit: boolean
   canViewPrivate: boolean
   canEditPrivate: boolean
   canManageLink: boolean
@@ -48,7 +49,7 @@ interface SermonPage { items: Sermon[]; total: number; page: number }
 export const sermonsApi = {
   list: (q: string, seriesId: number | null, missingRecording: boolean, page: number, signal: AbortSignal) =>
     axios.get<SermonPage>('/sermons', { params: { q, series_id: seriesId, missing_recording: missingRecording, page }, signal }).then(r => r.data),
-  get: (id: number) => axios.get<Sermon>(`/sermons/${id}`).then(r => r.data),
+  get: (id: number, signal?: AbortSignal) => axios.get<Sermon>(`/sermons/${id}`, { signal }).then(r => r.data),
   serviceOptions: (day: string, signal: AbortSignal) =>
     axios.get<SermonServiceOption[]>('/sermons/service-options', { params: { day }, signal }).then(r => r.data),
   save: (id: number | null, data: SermonDraft & { service?: { seriesId: number; originalDate: string } }) => (id
@@ -59,9 +60,9 @@ export const sermonsApi = {
   link: (id: number, seriesId: number, originalDate: string) =>
     axios.put<Sermon>(`/sermons/${id}/service`, { seriesId, originalDate }).then(r => r.data),
   unlink: (id: number) => axios.delete<Sermon>(`/sermons/${id}/service`).then(r => r.data),
-  notes: (id: number) => axios.get<SermonNotes>(`/sermons/${id}/private-notes`).then(r => r.data),
+  notes: (id: number, signal?: AbortSignal) => axios.get<SermonNotes>(`/sermons/${id}/private-notes`, { signal }).then(r => r.data),
   saveNotes: (id: number, data: SermonNotes) => axios.put<SermonNotes>(`/sermons/${id}/private-notes`, data).then(r => r.data),
-  image: (id: number) => axios.get<Blob>(`/sermons/${id}/image`, { responseType: 'blob' }).then(r => r.data),
+  image: (id: number, signal?: AbortSignal) => axios.get<Blob>(`/sermons/${id}/image`, { responseType: 'blob', signal }).then(r => r.data),
   saveImage: (id: number, file: File) => {
     const data = new FormData()
     data.append('file', file)

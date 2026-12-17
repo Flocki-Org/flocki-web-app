@@ -156,6 +156,11 @@ const router = createRouter({
         {
           path: 'sermons/:id(\\d+)',
           name: 'sermon-detail',
+          component: () => import('@/views/Sermons/SermonReadView.vue'),
+        },
+        {
+          path: 'sermons/:id(\\d+)/edit',
+          name: 'sermon-edit',
           component: () => import('@/views/Sermons/SermonDetailView.vue'),
         },
         {

@@ -4,7 +4,7 @@ import { httpsUrl, inviteCaption } from './sermonAdvert'
 
 const sermon: Sermon = {
   id: 11, revision: 1, title: 'Assurance in Christ', passage: 'Romans 8:1', preacherName: 'Sam Taylor',
-  hasImage: false, shareReady: true, canViewPrivate: false, canEditPrivate: false, canManageLink: false,
+  hasImage: false, shareReady: true, canEdit: false, canViewPrivate: false, canEditPrivate: false, canManageLink: false,
   serviceNotes: 'INTERNAL ONLY', summary: 'Not part of the caption',
   service: { date: '2026-12-20', originalDate: '2026-12-13', seriesId: 1, title: 'Sunday', cancelled: false, startTime: '09:00:00' },
 }
