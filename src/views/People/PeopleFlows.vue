@@ -930,7 +930,7 @@ const days = (c: Card) =>
                     }}</small
                   ></span
                 ></button>
-              <span class="owner" :class="{shared: owner(c).shared}">{{ owner(c).label }}</span>
+              <span v-if="!compact || c.ownerKey || c.ownerName || c.assignee" class="owner" :class="{shared: owner(c).shared}">{{ owner(c).label }}</span>
               <div v-if="!compact" class="taskDetails">
                 <button class="link" @click="opened = c">Open task &amp; comments</button>
                 <small><span :class="{late:c.overdue}">{{ dueLabel(c) }}</span></small>
