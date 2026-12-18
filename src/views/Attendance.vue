@@ -1,26 +1,27 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted, onUnmounted } from "vue";
+import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { onBeforeRouteLeave, useRoute } from "vue-router";
 import { axios } from "@/axios";
 import dayjs from "dayjs";
 import {
   totals,
   remaining,
-  streak,
+  labels,
+  initials,
   type Meeting,
   type Member,
   type Register,
+  type Entry,
 } from "./attendance";
+import AttendanceHome from "./AttendanceHome.vue";
+import AttendanceSummary from "./AttendanceSummary.vue";
+import Icon from "./AttendanceIcon.vue";
+import "./attendance.css";
 
-const scrollTopPage = () => window.scrollTo(0, 0);
 const route = useRoute();
 const rows = ref<Meeting[]>([]),
   current = ref<Meeting>(),
   data = ref<Register>();
-const tab = ref("Registers"),
-  filter = ref("All"),
-  query = ref(""),
-  group = ref(Number(route.query.group) || 0);
 const search = ref(""),
   results = ref<Member[]>([]),
   visitor = ref(""),
@@ -35,78 +36,79 @@ const undo = ref<number[]>(),
   subset = ref<number[]>(),
   reason = ref(""),
   confirmed = ref(false);
-const labels = ["Unmarked", "Present", "Absent", "Apologies"];
+const dirty = ref(false),
+  saving = ref(false);
+const rosterSearch = ref("");
+const heading = ref<HTMLElement>();
+const headcount = ref<HTMLInputElement>();
+const guestCount = ref(0),
+  firstCount = ref(0);
+const until = String(route.query.end || dayjs().format("YYYY-MM-DD"));
+const end = ref(until);
+const path = (m: Meeting) => "/attendance/" + m.key.replace(":", "/");
+const date = computed(
+  () =>
+    dayjs(current.value?.date).format("ddd, D MMM YYYY") +
+    " · " +
+    (current.value?.time?.slice(0, 5) || "All day"),
+);
 const stats = computed(() =>
   data.value && current.value
     ? totals(data.value, current.value.mode)
     : undefined,
 );
-const groups = computed(
+const onlyUnmarked = computed(() => !!subset.value);
+const roster = computed(
   () =>
-    new Map(
-      rows.value
-        .filter((m) => m.groupId && m.manage)
-        .map((m) => [m.groupId!, m.groupName]),
-    ),
+    current.value?.members
+      ?.map((person, i) => ({ person, i }))
+      .filter(
+        ({ person, i }) =>
+          (!subset.value || subset.value.includes(i)) &&
+          person.name
+            .toLowerCase()
+            .includes(rosterSearch.value.trim().toLowerCase()),
+      ) || [],
 );
-const activeGroup = computed(
-  () => group.value || groups.value.keys().next().value,
+const guestValid = computed(
+  () =>
+    [guestCount.value, firstCount.value].every(
+      (n) => Number.isInteger(n) && n >= 0 && n <= 999999,
+    ) && firstCount.value <= guestCount.value,
 );
-const scoped = computed(() =>
-  rows.value.filter((m) => !group.value || m.groupId === group.value),
+const saveState = computed(() =>
+  saving.value
+    ? "Saving…"
+    : dirty.value
+      ? "Unsaved changes"
+      : !editing.value
+        ? "Complete"
+        : current.value?.draft
+          ? "Draft saved"
+          : current.value?.published
+            ? "Correcting"
+            : "Not started",
 );
-const history = computed(() =>
-  rows.value.filter(
-    (m) => m.manage && m.groupId && m.groupId === activeGroup.value,
-  ),
-);
-const reports = computed(() => history.value.filter((m) => m.published));
-const people = computed(() =>
-  Array.from(
-    new Map(
-      reports.value.flatMap((m) => m.members || []).map((p) => [p.id, p]),
-    ).values(),
-  ),
-);
-const due = (m: Meeting) => m.mode !== "off" && (!m.published || m.draft);
-const matches = computed(() =>
-  scoped.value.filter(
-    (m) =>
-      (m.title + " " + m.date + " " + (m.groupName || ""))
-        .toLowerCase()
-        .includes(query.value.toLowerCase()) &&
-      (filter.value === "All" ||
-        (filter.value === "To do"
-          ? due(m)
-          : filter.value === "Tracking off"
-            ? m.mode === "off"
-            : m.published)),
-  ),
-);
-const dirty = ref(false);
-const path = (m: Meeting) => "/attendance/" + m.key.replace(":", "/");
-const date = (m: Meeting) =>
-  dayjs(m.date).format("ddd, D MMM YYYY") +
-  " · " +
-  (m.time?.slice(0, 5) || "All day");
-const end = ref(String(route.query.end || dayjs().format("YYYY-MM-DD")));
-const failure = (e: any) =>
-  (error.value =
-    typeof e.response?.data?.detail === "string"
-      ? e.response.data.detail
-      : "Could not save or load attendance. Please retry.");
+const failure = (e: unknown) => {
+  const detail = (e as { response?: { data?: { detail?: unknown } } })?.response
+    ?.data?.detail;
+  error.value =
+    typeof detail === "string"
+      ? detail
+      : "Could not save or load attendance. Please retry.";
+};
 async function load(older = false) {
   busy.value = true;
   error.value = "";
   try {
-    const until = older
+    const date = older
       ? dayjs(end.value).subtract(90, "day").format("YYYY-MM-DD")
       : end.value;
     const res = await axios.get<Meeting[]>("/attendance", {
-      params: { end: until },
+      params: { end: date },
     });
     rows.value = older ? [...rows.value, ...res.data] : res.data;
-    end.value = until;
+    end.value = date;
   } catch (e) {
     failure(e);
   } finally {
@@ -119,11 +121,14 @@ onMounted(async () => {
   if (m) await open(m);
 });
 const originalIds = ref<number[]>([]);
-function sync(m: Meeting) {
+function remember(m: Meeting) {
   originalIds.value = m.members?.map((p) => p.id) || [];
-  current.value = m;
-  const i = rows.value.findIndex((x) => x.key === m.key);
-  if (i >= 0) rows.value[i] = m;
+  const index = rows.value.findIndex((x) => x.key === m.key);
+  if (index >= 0) rows.value[index] = m;
+}
+function sync(m: Meeting) {
+  remember(m);
+  current.value = { ...m, members: m.members?.slice() || [] };
   data.value = JSON.parse(
     JSON.stringify(
       m.draft ||
@@ -139,8 +144,18 @@ function sync(m: Meeting) {
   );
   dirty.value = false;
 }
+function focusHeading() {
+  window.scrollTo(0, 0);
+  nextTick(() => heading.value?.focus({ preventScroll: true }));
+}
+let opener: HTMLElement | null = null;
+let previousScroll = 0;
 async function open(m: Meeting) {
   if (busy.value) return;
+  if (!current.value) {
+    opener = document.activeElement as HTMLElement;
+    previousScroll = window.scrollY;
+  }
   busy.value = true;
   error.value = "";
   try {
@@ -148,27 +163,58 @@ async function open(m: Meeting) {
     sync(fresh);
     editing.value = !fresh.published || !!(fresh.draft && fresh.manage);
     if (!fresh.manage && fresh.published) data.value = fresh.published;
-    undo.value = undefined;
-    subset.value = undefined;
-    reason.value = "";
-    confirmed.value = false;
+    resetEditor();
     if (fresh.draft && stats.value?.unmarked) unmarked();
-    window.scrollTo(0, 0);
+    focusHeading();
   } catch (e) {
     failure(e);
   } finally {
     busy.value = false;
   }
 }
+function resetEditor() {
+  undo.value = undefined;
+  subset.value = undefined;
+  rosterSearch.value = "";
+  reason.value = "";
+  confirmed.value = false;
+}
 function unmarked() {
+  rosterSearch.value = "";
   subset.value = data.value?.marks.flatMap((v, i) => (v ? [] : [i]));
 }
-function leave() {
+function jump() {
+  unmarked();
+  dialog.value?.close();
+  focusHeading();
+}
+const invalidRoomInput = computed(
+  () =>
+    data.value?.room != null &&
+    String(data.value.room) !== "" &&
+    (!Number.isInteger(data.value.room) ||
+      data.value.room < 0 ||
+      data.value.room > 999999),
+);
+async function leave() {
+  if (
+    dirty.value &&
+    !error.value &&
+    !invalidRoomInput.value &&
+    !headcount.value?.validity.badInput
+  ) {
+    await save("save");
+    if (dirty.value) return;
+  }
   if (!dirty.value || window.confirm("Discard unsaved changes?")) {
     clearTimeout(timer);
     current.value = undefined;
     dirty.value = false;
     error.value = "";
+    nextTick(() => {
+      window.scrollTo(0, previousScroll);
+      if (opener?.isConnected) opener.focus({ preventScroll: true });
+    });
   }
 }
 onBeforeRouteLeave(
@@ -176,12 +222,25 @@ onBeforeRouteLeave(
 );
 let timer: ReturnType<typeof setTimeout>;
 onUnmounted(() => clearTimeout(timer));
-function changed() {
-  dirty.value = true;
+let revision = 0;
+function schedule() {
   clearTimeout(timer);
   timer = setTimeout(() => {
-    if (!busy.value && !dialog.value?.open && dirty.value) void save("save");
+    if (
+      !busy.value &&
+      !saving.value &&
+      !dialog.value?.open &&
+      dirty.value &&
+      !headcount.value?.validity.badInput
+    )
+      void save("save");
   }, 1000);
+}
+function changed() {
+  dirty.value = true;
+  confirmed.value = false;
+  revision++;
+  schedule();
 }
 function mark(i: number, n: number) {
   const r = data.value!;
@@ -196,65 +255,148 @@ function bulk() {
   changed();
 }
 function show(name: string) {
+  if (!dirty.value) error.value = "";
   panel.value = name;
   search.value = "";
   results.value = [];
   visitor.value = "";
   first.value = false;
   replaceGuest.value = "no";
-  error.value = "";
-  dialog.value?.showModal();
+  guestCount.value = data.value?.anonymous || 0;
+  firstCount.value = data.value?.first || 0;
+  if (!dialog.value?.open) dialog.value?.showModal();
+  nextTick(() => {
+    const d = dialog.value;
+    if (d) {
+      d.scrollTop = 0;
+      d.querySelector<HTMLElement>("[data-focus]")?.focus();
+    }
+  });
+}
+function applyGuests() {
+  if (!data.value || !guestValid.value) return;
+  data.value.anonymous = guestCount.value;
+  data.value.first = firstCount.value;
+  dialog.value?.close();
+  changed();
+}
+function onClose() {
+  search.value = "";
+  if (dirty.value && !busy.value && !saving.value && !error.value) schedule();
 }
 async function save(action: string, helpers?: number[]) {
   const m = current.value;
-  if (!m || busy.value) return;
+  if (!m || busy.value || saving.value) return;
   clearTimeout(timer);
-  if (data.value) {
-    if (!Number.isFinite(data.value.room)) data.value.room = null;
-    if (!Number.isFinite(data.value.anonymous)) data.value.anonymous = 0;
-    if (!Number.isFinite(data.value.first)) data.value.first = 0;
-  }
-  busy.value = true;
+  if (action === "save" && invalidRoomInput.value) return;
+  const requestRevision = revision;
+  const draft = action === "save";
+  if (draft) saving.value = true;
+  else busy.value = true;
   error.value = "";
+  const r = data.value!;
+  const snapshot = r.extra.slice();
   try {
     const res = await axios.put<Meeting>(path(m), {
       version: m.version,
       action,
-      register: data.value,
+      register: {
+        ...r,
+        room: Number.isInteger(r.room) ? r.room : null,
+        marks: r.marks.slice(),
+        extra: snapshot,
+      },
       originalIds: originalIds.value,
       memberIds: m.members?.map((p) => p.id) || [],
       helpers,
       reason: reason.value,
       confirmZero: confirmed.value,
     });
-    sync(res.data);
-    dialog.value?.close();
+    // An autosave may finish while the user is still marking or typing.
+    if (draft && revision !== requestRevision) {
+      remember(res.data);
+      m.version = res.data.version;
+      m.visitors = res.data.visitors;
+      m.draft = res.data.draft;
+      snapshot.forEach((entry, i) => {
+        const id = res.data.draft?.extra[i]?.visitorId;
+        if (id) entry.visitorId = id;
+      });
+      schedule();
+    } else {
+      sync(res.data);
+      if (!draft) dialog.value?.close();
+    }
     if (action === "complete" || action === "discard") {
-      undo.value = undefined;
       editing.value = false;
-      subset.value = undefined;
-      window.scrollTo(0, 0);
+      resetEditor();
+      focusHeading();
     }
   } catch (e) {
     failure(e);
   } finally {
     busy.value = false;
+    saving.value = false;
   }
 }
-watch(search, async (q) => {
+const searching = ref(false);
+watch(search, async (q, _, cleanup) => {
   results.value = [];
+  searching.value = false;
   if (q.trim().length < 2 || !current.value) return;
   const url = path(current.value);
-  try {
-    const res = await axios.get(url + "/search", {
-      params: { q, helpers: panel.value === "Helpers" },
-    });
-    if (q === search.value && current.value && path(current.value) === url)
-      results.value = res.data;
-  } catch (e) {
-    failure(e);
-  }
+  let cancelled = false;
+  searching.value = true;
+  const id = setTimeout(async () => {
+    try {
+      const res = await axios.get(url + "/search", {
+        params: { q, helpers: panel.value === "Helpers" },
+      });
+      if (!cancelled) results.value = res.data;
+    } catch (e) {
+      if (!cancelled && dialog.value?.open) failure(e);
+    } finally {
+      if (!cancelled) searching.value = false;
+    }
+  }, 200);
+  cleanup(() => {
+    cancelled = true;
+    clearTimeout(id);
+  });
 });
+const candidates = computed(() =>
+  results.value.filter((p) =>
+    panel.value === "Helpers"
+      ? !current.value?.helpers.includes(p.id)
+      : panel.value !== "Check group list" ||
+        !current.value?.members?.some((x) => x.id === p.id),
+  ),
+);
+const returning = computed(
+  () =>
+    current.value?.visitors
+      ?.filter(
+        (v) =>
+          !v.personId &&
+          !data.value?.extra.some((a) => a.visitorId === v.id) &&
+          v.name.toLowerCase().includes(visitor.value.trim().toLowerCase()),
+      )
+      .slice(0, 5) || [],
+);
+function link(a: Entry) {
+  if (!a.visitorId) return;
+  linkId.value = a.visitorId;
+  show("Convert to person");
+  visitor.value = a.name;
+  search.value = a.name;
+}
+function select(p: Member) {
+  const m = current.value!;
+  if (panel.value === "Helpers") return save("helpers", [...m.helpers, p.id]);
+  if (panel.value === "Convert to person") return convert(p);
+  if (panel.value === "Check group list") return adjust(p);
+  add(p);
+}
 function adjust(p: Member) {
   const m = current.value!,
     r = data.value!;
@@ -293,6 +435,10 @@ function add(person?: Member, previous?: Member) {
   )
     return;
   if (idx >= 0) {
+    if (replaceGuest.value !== "no" && r.marks[idx] !== 1) {
+      r.anonymous--;
+      if (replaceGuest.value === "first") r.first--;
+    }
     undo.value = r.marks.slice();
     r.marks[idx] = 1;
     subset.value = undefined;
@@ -317,9 +463,12 @@ function add(person?: Member, previous?: Member) {
       name,
       personId: person?.id,
       visitorId: previous?.id,
-      first: !person && (first.value || replaceGuest.value === "first"),
+      first:
+        !person &&
+        (replaceGuest.value === "first" || (!previous && first.value)),
     });
   }
+  error.value = "";
   dialog.value?.close();
   changed();
 }
@@ -351,820 +500,749 @@ async function convert(person?: Member) {
     busy.value = false;
   }
 }
-const member = ref<Member>();
-const historyDialog = ref<HTMLDialogElement>();
-const attendanceRate = computed(() => {
-  const expected = reports.value.reduce(
-    (sum, m) => sum + (m.members?.length || 0),
-    0,
-  );
-  const present = reports.value.reduce(
-    (sum, m) => sum + totals(m.published!, m.mode).present,
-    0,
-  );
-  return expected ? Math.round((present * 100) / expected) + "%" : "—";
-});
-function status(m: Meeting, id: number) {
-  return labels[
-    m.published?.marks[m.members?.findIndex((p) => p.id === id) ?? -1] ?? 0
-  ];
-}
-function step(n: number) {
-  if (data.value) {
-    data.value.anonymous = Math.max(data.value.first, data.value.anonymous + n);
-    changed();
-  }
+
+function discard() {
+  if (window.confirm("Discard this correction and keep the completed report?"))
+    void save("discard");
 }
 </script>
 <template>
-  <div class="app-page attendance">
-    <p v-if="error" class="alert" role="alert">
-      {{ error }} <button v-if="dirty" @click="save('save')">Retry</button>
-    </p>
-    <template v-if="!current">
-      <h1>Attendance</h1>
-      <nav>
-        <button
-          v-for="t in groups.size
-            ? ['Registers', 'Trends', 'People']
-            : ['Registers']"
-          :key="t"
-          :aria-pressed="tab === t"
-          @click="
-            tab = t;
-            if (t !== 'Registers' && !group) group = activeGroup || 0;
-          "
-        >
-          {{ t }}
+  <main class="app-page app-page-section attendance-page">
+    <div class="canvas">
+      <div class="alert spread" v-if="error" role="alert">
+        {{ error }}
+        <button v-if="dirty" :disabled="busy || saving" @click="save('save')">
+          Retry save
         </button>
-      </nav>
-      <select
-        v-if="groups.size"
-        v-model="group"
-        class="app-field"
-        aria-label="Group"
-      >
-        <option v-if="tab === 'Registers'" :value="0">All meetings</option>
-        <option v-for="[id, name] in groups" :key="id" :value="id">
-          {{ name }}
-        </option>
-      </select>
-      <template v-if="tab === 'Registers'">
-        <section
-          v-for="m in scoped.filter(due).slice(0, 1)"
-          :key="m.key"
-          class="hero"
-        >
-          <span>{{ m.draft ? "CONTINUE YOUR DRAFT" : "READY TO RECORD" }}</span>
-          <h2>{{ m.title }}</h2>
-          <p>
-            {{ date(m) }}
-            <template v-if="m.draft && m.members?.length">
-              · {{ m.draft.marks.filter(Boolean).length }} of
-              {{ m.members.length }} marked</template
-            >
-          </p>
-          <button @click="open(m)">
-            {{ m.draft ? "Continue" : "Take" }} attendance →
-          </button>
-        </section>
-        <div class="line">
-          <h2>Meetings</h2>
-          <input
-            v-model="query"
-            type="search"
-            class="app-field"
-            placeholder="Search by title, group or date"
-            aria-label="Search meetings"
-          />
-        </div>
-        <nav>
-          <button
-            v-for="f in ['All', 'To do', 'Complete', 'Tracking off']"
-            :key="f"
-            :aria-pressed="filter === f"
-            @click="filter = f"
-          >
-            {{ f }}
-          </button>
-        </nav>
-        <section class="panel">
-          <button
-            class="meeting"
-            v-for="m in matches"
-            :key="m.key"
-            @click="open(m)"
-          >
-            <span
-              ><strong>{{ m.title }}</strong
-              ><small
-                >{{ date(m) }} · {{ m.groupName || "Church event" }}</small
-              ></span
-            >
-            <span
-              >{{
-                m.mode === "off"
-                  ? "Enable"
-                  : due(m)
-                    ? m.draft
-                      ? "Continue"
-                      : "Take attendance"
-                    : totals(m.published!, m.mode).total + " attended"
-              }}
-              ›</span
-            >
-          </button>
-          <p v-if="!matches.length">
-            {{
-              busy
-                ? "Loading meetings…"
-                : "No matching meetings in this period."
-            }}
-          </p>
-        </section>
-      </template>
-      <template v-else-if="tab === 'Trends'">
-        <h2>{{ groups.get(activeGroup!) }} · {{ reports.length }} reports</h2>
-        <p>
-          Regular attendance · {{ attendanceRate }} ·
-          {{ history.filter(due).length }} outstanding
-        </p>
-        <section class="panel">
-          <button
-            v-for="m in reports"
-            :key="m.key"
-            class="meeting"
-            @click="open(m)"
-          >
-            <span
-              >{{ date(m)
-              }}<small
-                >{{ totals(m.published!, m.mode).total }} attended ·
-                {{ totals(m.published!, m.mode).first }} first visits</small
-              ></span
-            >
-            <span
-              ><progress
-                :max="m.members?.length || 1"
-                :value="totals(m.published!, m.mode).present"
-              ></progress>
-              {{ totals(m.published!, m.mode).present }} /
-              {{ m.members?.length }}</span
-            >
-          </button>
-        </section>
-      </template>
-      <section v-else class="panel">
-        <h2>{{ groups.get(activeGroup!) }}</h2>
         <button
-          v-for="p in people"
-          :key="p.id"
-          class="meeting"
-          @click="
-            member = p;
-            historyDialog?.showModal();
-          "
+          v-else-if="!current"
+          :disabled="busy"
+          @click="load(!!rows.length)"
         >
-          <b>{{ p.name }}</b
-          ><span
-            >{{
-              reports.filter((m) => status(m, p.id) === "Present").length
-            }}
-            present · {{ streak(history, p.id) }} consecutive absences ›</span
-          >
+          Retry
         </button>
-      </section>
-      <dialog ref="historyDialog">
-        <div class="line">
-          <h2>{{ member?.name }}</h2>
-          <button @click="historyDialog?.close()">Close</button>
-        </div>
-        <template v-if="member">
-          <button
-            v-for="m in reports.filter((r) =>
-              r.members?.some((p) => p.id === member?.id),
-            )"
-            :key="m.key"
-            class="meeting"
-            @click="
-              historyDialog?.close();
-              open(m);
-            "
-          >
-            {{ date(m) }} · {{ status(m, member.id) }}
-          </button>
-        </template>
-      </dialog>
-      <button :disabled="busy" @click="load(true)">
-        Load previous 90 days
-      </button>
-    </template>
-    <template v-else-if="data && stats">
-      <div class="line">
-        <button :disabled="busy" @click="leave">← Attendance</button
-        ><small role="status">{{
-          busy
-            ? "Saving…"
-            : dirty
-              ? "Unsaved changes"
-              : editing
-                ? "Draft"
-                : "Complete"
-        }}</small>
+        <button
+          v-else
+          aria-label="Dismiss"
+          class="icon-only"
+          @click="error = ''"
+        >
+          <Icon name="cross" />
+        </button>
       </div>
-      <h1>{{ current.title }}</h1>
-      <p>{{ date(current) }} · {{ current.groupName }}</p>
-      <fieldset :disabled="busy">
-        <div v-if="current.mode === 'off'" class="panel">
-          <button v-if="current.manage" class="primary" @click="save('enable')">
+      <div v-show="!current">
+        <AttendanceHome
+          :rows="rows"
+          :busy="busy"
+          :initial-group="Number(route.query.group) || 0"
+          :end="end"
+          :until="until"
+          :failed="!!error"
+          @open="open"
+          @older="load(true)"
+        />
+      </div>
+      <template v-if="current && data && stats">
+        <header class="meeting-head">
+          <div class="spread">
+            <button :disabled="busy || saving" @click="leave">
+              ← Attendance
+            </button>
+            <div class="inline-info">
+              <span
+                role="status"
+                v-if="current.mode !== 'off'"
+                class="inline-info"
+                :class="{
+                  saved: !dirty && !saving && (!editing || current.draft),
+                }"
+              >
+                <Icon
+                  v-if="!dirty && !saving && (!editing || current.draft)"
+                  name="tick"
+                />{{ saveState }}</span
+              >
+              <button
+                v-if="current.manage && current.mode !== 'off'"
+                class="icon-only"
+                aria-label="Meeting options"
+                title="Meeting options"
+                :disabled="busy"
+                @click="show('Meeting options')"
+              >
+                <Icon name="more" />
+              </button>
+            </div>
+          </div>
+          <h1 ref="heading" tabindex="-1">{{ current.title }}</h1>
+          <p class="inline-info">
+            <Icon name="calendar" />{{ date
+            }}<template
+              v-if="current.groupName && current.groupName !== current.title"
+            >
+              · {{ current.groupName }}</template
+            >
+          </p>
+        </header>
+        <section v-if="current.mode === 'off'" class="card pad stack">
+          <h2>Tracking off</h2>
+          <p>
+            Enable attendance for this meeting only. Other dates will stay
+            unchanged.
+          </p>
+          <button
+            v-if="current.manage"
+            class="action"
+            :disabled="busy"
+            @click="save('enable')"
+          >
             Enable attendance for this date
           </button>
-        </div>
-        <div v-else class="layout">
-          <div>
-            <section v-if="current.mode === 'group'" class="panel">
-              <div class="line">
-                <h2>Regulars · {{ current.members?.length }}</h2>
-                <nav v-if="editing">
-                  <button @click="subset = undefined">All</button
-                  ><button @click="unmarked">
-                    Unmarked · {{ stats.unmarked }}
-                  </button>
-                </nav>
-              </div>
-              <button
-                v-if="current.manage && !current.published"
-                @click="show('Check group list')"
-              >
-                Check group list for this date
-              </button>
-              <div v-if="editing" class="line">
-                <button v-if="stats.unmarked" @click="bulk">
-                  Mark remaining {{ stats.unmarked }} present</button
-                ><strong v-else>Everyone marked</strong
-                ><button
-                  v-if="undo"
-                  @click="
-                    data.marks = undo;
-                    undo = undefined;
-                    changed();
-                  "
-                >
-                  Undo
-                </button>
-              </div>
-              <template v-for="(p, i) in current.members" :key="p.id">
-                <div
-                  class="person"
-                  v-if="!editing || !subset || subset.includes(i)"
-                >
-                  <b>{{ p.name }}</b>
-                  <div class="choices" v-if="editing">
-                    <button
-                      v-for="n in [1, 2, 3]"
-                      :key="n"
-                      :aria-label="p.name + ', ' + labels[n]"
-                      :aria-pressed="data.marks[i] === n"
-                      @click="mark(i, n)"
-                    >
-                      {{ data.marks[i] === n ? "✓ " : "" }}{{ labels[n] }}
-                    </button>
-                  </div>
-                  <span v-else>{{ labels[data.marks[i]!] }}</span>
-                </div>
-              </template>
-            </section>
-            <section
-              class="panel"
-              v-if="['both', 'room'].includes(current.mode)"
+        </section>
+        <section v-else-if="!editing" class="card pad report">
+          <div class="spread">
+            <h2>Meeting report</h2>
+            <button
+              v-if="current.manage"
+              aria-label="Correct attendance"
+              @click="
+                editing = true;
+                focusHeading();
+              "
             >
-              <label
-                >Everyone in the room, including named attendees<input
-                  class="app-field"
-                  :disabled="!editing"
-                  v-model.number="data.room"
-                  type="number"
-                  min="0"
-                  inputmode="numeric"
-                  @input="changed"
-              /></label>
-              <p v-if="!stats.valid" class="alert">
-                Enter at least {{ stats.minimum }} attendees and check guest
-                counts.
-              </p>
-            </section>
-            <section class="panel" v-if="current.mode !== 'room'">
-              <div class="line">
-                <h2>
-                  {{ current.groupId ? "Other attendees" : "Named attendees" }}
-                </h2>
-                <button v-if="editing" @click="show('Add attendee')">
-                  + Add attendee
-                </button>
-              </div>
-              <div v-for="(a, i) in data.extra" :key="i" class="person">
-                <div>
-                  <b>{{ a.name }}</b
-                  ><small>{{
-                    a.personId
-                      ? "In Flocki"
-                      : a.first
-                        ? "First visit"
-                        : "Named visitor"
-                  }}</small>
-                </div>
-                <button
-                  v-if="
-                    current.convert &&
-                    a.visitorId &&
-                    !dirty &&
-                    !current.visitors?.find((v) => v.id === a.visitorId)
-                      ?.personId
-                  "
-                  @click="
-                    linkId = a.visitorId;
-                    show('Convert to person');
-                    visitor = a.name;
-                    search = a.name;
-                  "
-                >
-                  Convert to person
-                </button>
-                <button
-                  v-if="editing"
-                  @click="
-                    data.extra.splice(i, 1);
-                    changed();
-                  "
-                >
-                  Remove
-                </button>
-              </div>
-            </section>
-            <section class="panel" v-if="current.mode !== 'names'">
-              <div class="line">
-                <h2>Anonymous guests</h2>
-                <nav>
-                  <button
-                    v-if="editing"
-                    aria-label="Decrease anonymous guests"
-                    @click="step(-1)"
-                  >
-                    −</button
-                  ><input
-                    v-if="editing"
-                    type="number"
-                    min="0"
-                    max="999999"
-                    v-model.number="data.anonymous"
-                    @input="changed"
-                    class="app-field"
-                    style="width: 85px"
-                    aria-label="Anonymous guest count"
-                  /><strong v-else>{{ data.anonymous }}</strong
-                  ><button
-                    v-if="editing"
-                    aria-label="Increase anonymous guests"
-                    @click="step(1)"
-                  >
-                    +
+              <Icon name="edit" />Correct
+            </button>
+          </div>
+          <AttendanceSummary
+            :meeting="current"
+            :register="data"
+            @convert="link"
+          />
+        </section>
+        <div class="editor" v-else :inert="busy">
+          <div class="workspace">
+            <div class="stack">
+              <section class="card roster" v-if="current.mode === 'group'">
+                <div class="spread roster-title">
+                  <h2>
+                    Regulars <span>· {{ data.marks.length }}</span>
+                  </h2>
+                  <button v-if="onlyUnmarked" @click="subset = undefined">
+                    See all {{ data.marks.length }}
                   </button>
-                </nav>
-              </div>
-              <label
-                >Of these, first time at church<input
-                  class="app-field"
-                  :disabled="!editing"
+                  <button
+                    v-else-if="
+                      stats.unmarked && stats.unmarked < data.marks.length
+                    "
+                    @click="unmarked"
+                  >
+                    {{ stats.unmarked }} unmarked
+                  </button>
+                </div>
+                <label
+                  v-if="data.marks.length > 15"
+                  class="field finder name-filter"
+                  ><Icon name="search" /><input
+                    type="search"
+                    v-model="rosterSearch"
+                    aria-label="Find a regular"
+                    placeholder="Find a regular"
+                /></label>
+                <div class="spread bulk" v-if="data.marks.length">
+                  <span v-if="rosterSearch.trim()"
+                    >Clear search to mark everyone else.</span
+                  >
+                  <button v-else-if="stats.unmarked" @click="bulk">
+                    <Icon name="tick" />Mark remaining
+                    {{ stats.unmarked }} present
+                  </button>
+                  <span v-else class="inline-info saved"
+                    ><Icon name="tick" />Everyone marked</span
+                  >
+                  <button
+                    v-if="undo"
+                    @click="
+                      data.marks = undo;
+                      undo = undefined;
+                      changed();
+                    "
+                  >
+                    <Icon name="undo" />Undo
+                  </button>
+                </div>
+                <div class="matrix" role="table" aria-label="Group register">
+                  <div
+                    v-if="roster.length"
+                    role="row"
+                    class="mark-row headings"
+                  >
+                    <span role="columnheader">Name</span
+                    ><span
+                      role="columnheader"
+                      v-for="label in labels.slice(1)"
+                      :key="label"
+                      >{{ label }}</span
+                    >
+                  </div>
+                  <div
+                    class="mark-row"
+                    role="row"
+                    v-for="{ person, i } in roster"
+                    :key="person.id"
+                  >
+                    <div class="identity" role="rowheader">
+                      <span aria-hidden="true" class="avatar">{{
+                        initials(person.name)
+                      }}</span
+                      ><b>{{ person.name }}</b>
+                    </div>
+                    <div v-for="n in [1, 2, 3]" role="cell" :key="n">
+                      <button
+                        :class="'mark mark-' + n"
+                        :aria-label="person.name + ', ' + labels[n]"
+                        :aria-pressed="data.marks[i] === n"
+                        @click="mark(i, n)"
+                      >
+                        <span
+                          ><Icon
+                            v-if="data.marks[i] === n"
+                            :name="
+                              n === 1 ? 'tick' : n === 2 ? 'cross' : 'apology'
+                            "
+                        /></span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p v-if="!roster.length" class="blank">
+                  {{
+                    !data.marks.length
+                      ? "No regulars listed for this date."
+                      : rosterSearch
+                        ? "No matching names."
+                        : "Everyone marked."
+                  }}
+                  <button
+                    v-if="
+                      !data.marks.length && current.manage && !current.published
+                    "
+                    @click="show('Check group list')"
+                  >
+                    Check group list
+                  </button>
+                </p>
+              </section>
+              <section
+                class="card pad stack"
+                v-if="['room', 'both'].includes(current.mode)"
+              >
+                <h2><label for="room-total">Everyone in the room</label></h2>
+                <p>
+                  Include all
+                  {{
+                    current.mode === "both" ? "named attendees and " : ""
+                  }}guests in this total.
+                </p>
+                <input
+                  id="room-total"
+                  ref="headcount"
+                  class="field"
                   type="number"
+                  placeholder="Enter headcount"
                   min="0"
-                  :max="data.anonymous"
-                  v-model.number="data.first"
+                  max="999999"
+                  inputmode="numeric"
+                  v-model.number="data.room"
                   @input="changed"
-              /></label>
-            </section>
-            <section class="panel">
-              <label
-                >Meeting note<textarea
-                  class="app-field"
-                  :disabled="!editing"
+                />
+                <p
+                  v-if="
+                    !stats.roomValid &&
+                    data.room != null &&
+                    String(data.room) !== ''
+                  "
+                  role="alert"
+                  class="alert"
+                >
+                  Enter a whole number from {{ stats.minimum }} to 999,999.
+                </p>
+                <div class="spread rule" v-if="current.mode === 'room'">
+                  <div>
+                    <b>Guests</b
+                    ><small
+                      >{{ data.anonymous }} included · {{ data.first }} first
+                      time at church</small
+                    >
+                  </div>
+                  <button @click="show('Anonymous guests')">
+                    {{ data.anonymous ? "Edit count" : "Count guests" }}
+                  </button>
+                </div>
+              </section>
+              <section
+                class="card pad"
+                v-if="
+                  current.mode !== 'room' &&
+                  (data.extra.length ||
+                    data.anonymous ||
+                    current.mode !== 'group')
+                "
+              >
+                <h2>
+                  {{
+                    current.mode === "names"
+                      ? "Named attendees"
+                      : current.mode === "group"
+                        ? "Other attendees"
+                        : "Names and guests"
+                  }}
+                </h2>
+                <p v-if="!data.extra.length && !data.anonymous" class="hint">
+                  Use Add to record
+                  {{
+                    current.mode === "names"
+                      ? "people by name"
+                      : "names or anonymous guests"
+                  }}.
+                </p>
+                <div class="spread entry" v-for="(a, i) in data.extra" :key="i">
+                  <div class="grow">
+                    <b>{{ a.name }}</b
+                    ><small>{{
+                      a.personId
+                        ? "In Flocki"
+                        : a.first
+                          ? "Named visitor · First visit"
+                          : "Named visitor"
+                    }}</small>
+                  </div>
+                  <button
+                    v-if="
+                      current.convert &&
+                      a.visitorId &&
+                      !dirty &&
+                      !current.visitors?.find((v) => v.id === a.visitorId)
+                        ?.personId
+                    "
+                    @click="link(a)"
+                  >
+                    Convert to person
+                  </button>
+                  <button
+                    class="icon-only"
+                    :aria-label="'Remove ' + a.name"
+                    @click="
+                      data.extra.splice(i, 1);
+                      changed();
+                    "
+                  >
+                    <Icon name="cross" />
+                  </button>
+                </div>
+                <div v-if="data.anonymous" class="spread entry">
+                  <div>
+                    {{ data.anonymous }} anonymous
+                    {{ data.anonymous === 1 ? "guest" : "guests"
+                    }}<small>{{ data.first }} first time at church</small>
+                  </div>
+                  <button @click="show('Anonymous guests')">Edit count</button>
+                </div>
+              </section>
+              <section class="card pad">
+                <label for="meeting-note" class="inline-info"
+                  ><Icon name="note" /><b>Meeting note</b>
+                  <small>Optional</small></label
+                >
+                <textarea
+                  class="field"
+                  id="meeting-note"
                   maxlength="2000"
                   rows="3"
                   v-model="data.note"
                   @input="changed"
-                ></textarea></label
-              ><small>Included on the private meeting report.</small>
-            </section>
+                ></textarea>
+                <small>Included in the private meeting report.</small>
+              </section>
+            </div>
+            <aside class="side">
+              <div class="live-panel">
+                <h2>Attendance</h2>
+                <AttendanceSummary :meeting="current" :register="data" live />
+              </div>
+              <div class="actions">
+                <button v-if="stats.unmarked" class="tally" @click="jump">
+                  <b>{{ stats.total }} attended</b
+                  ><span>{{ stats.unmarked }} unmarked ↑</span>
+                </button>
+                <span v-else class="tally"
+                  ><b>{{ stats.total ?? "—" }} attended</b></span
+                >
+                <button
+                  v-if="current.mode !== 'room'"
+                  class="add"
+                  aria-label="Add attendee"
+                  @click="show('Add attendee')"
+                >
+                  <Icon name="add" />Add<span>attendee</span>
+                </button>
+                <button class="action" @click="show('Review')">
+                  Review<span>attendance</span><Icon name="arrow" />
+                </button>
+              </div>
+            </aside>
           </div>
-          <aside class="panel">
-            <h2>{{ editing ? "Attendance" : "Meeting report" }}</h2>
-            <div v-if="current.groupId">
-              <p>Regulars · {{ stats.present }} / {{ data.marks.length }}</p>
-              <small
-                >{{ stats.absent }} absent · {{ stats.apologies }} apologies ·
-                {{ stats.unmarked }} unmarked</small
-              >
-            </div>
-            <p>
-              {{ current.groupId ? "Others in Flocki" : "People in Flocki" }} ·
-              {{ stats.known }}
-            </p>
-            <p>Named visitors · {{ stats.named }}</p>
-            <p>Anonymous guests · {{ data.anonymous }}</p>
-            <p v-if="data.room != null && current.mode === 'both'">
-              Other unnamed · {{ Math.max(0, data.room - stats.minimum) }}
-            </p>
-            <small>First time at church · {{ stats.first }} included</small>
-            <h2>Total attended · {{ stats.total ?? "—" }}</h2>
-            <button v-if="current.manage && !editing" @click="editing = true">
-              Correct attendance
-            </button>
-            <button v-if="current.manage && !dirty" @click="show('Helpers')">
-              Manage helpers
-            </button>
-            <button
-              v-if="editing && current.published"
-              @click="save('discard')"
-            >
-              Discard correction
-            </button>
-            <div v-if="editing" class="foot">
-              <b
-                >{{ stats.total ?? "—" }} attended
-                <small v-if="stats.unmarked"
-                  >{{ stats.unmarked }} unmarked</small
-                ></b
-              ><button
-                v-if="current.mode !== 'room'"
-                @click="show('Add attendee')"
-              >
-                + Add</button
-              ><button class="primary" @click="show('Review')">Review</button>
-            </div>
-          </aside>
         </div>
-      </fieldset>
-      <dialog ref="dialog" @close="dirty && !busy && changed()">
-        <div class="line">
-          <h2>{{ panel }}</h2>
-          <button @click="dialog?.close()">Close</button>
-        </div>
-        <p class="alert" v-if="error">{{ error }}</p>
-        <fieldset :disabled="busy">
-          <template v-if="panel === 'Review'">
-            <h3>{{ current.title }} · {{ date(current) }}</h3>
-            <h2>{{ stats.total ?? "—" }} attended</h2>
-            <p>
-              {{ stats.present }} regulars · {{ stats.known }} in Flocki ·
-              {{ stats.named }} named visitors · {{ data.anonymous }} anonymous
-              guests
-            </p>
-            <p>First visits included · {{ stats.first }}</p>
-            <p v-for="n in [2, 3]" :key="n">
-              {{ labels[n] }} ·
-              {{
-                current.members
-                  ?.filter((p, i) => data!.marks[i] === n)
-                  .map((p) => p.name)
-                  .join(", ") || "—"
-              }}
-            </p>
-            <p>{{ data.note }}</p>
+        <dialog ref="dialog" aria-labelledby="panel-title" @close="onClose">
+          <div class="spread dialog-heading">
             <button
-              v-if="stats.unmarked"
-              @click="
-                unmarked();
-                dialog?.close();
-                scrollTopPage();
+              v-if="
+                [
+                  'Named visitor',
+                  'Already in Flocki',
+                  'Anonymous guests',
+                ].includes(panel) && current.mode !== 'room'
               "
+              class="icon-only"
+              aria-label="Back to add attendee"
+              @click="show('Add attendee')"
             >
-              Show {{ stats.unmarked }} unmarked
+              ←
             </button>
-            <label v-if="stats.total === 0"
-              ><input type="checkbox" v-model="confirmed" /> Confirm nobody
-              attended</label
-            >
-            <input
-              v-if="current.published"
-              class="app-field"
-              placeholder="Reason for correction"
-              v-model="reason"
-            />
+            <h2 id="panel-title" class="grow" tabindex="-1" data-focus>
+              {{ panel }}
+            </h2>
             <button
-              class="primary"
-              :disabled="
-                !stats.valid ||
-                (!stats.total && !confirmed) ||
-                (!!current.published && !reason.trim())
-              "
-              @click="save('complete')"
+              class="icon-only"
+              aria-label="Close"
+              @click="dialog?.close()"
             >
-              Complete attendance
+              <Icon name="cross" />
             </button>
-          </template>
-          <template v-else>
-            <template v-if="panel === 'Helpers'"
-              ><p>Give access to this meeting only.</p>
+          </div>
+          <p v-if="error" role="alert" class="alert">{{ error }}</p>
+          <fieldset :disabled="busy" class="stack">
+            <template v-if="panel === 'Review'">
+              <div>
+                <b>{{ current.title }}</b
+                ><small>{{ date }}</small>
+              </div>
+              <AttendanceSummary :meeting="current" :register="data" review />
+              <button v-if="stats.unmarked" class="action" @click="jump">
+                Show {{ stats.unmarked }} unmarked
+              </button>
               <button
-                v-for="id in current.helpers"
-                :key="id"
+                v-else-if="!stats.roomValid"
+                class="action"
                 @click="
-                  save(
-                    'helpers',
-                    current.helpers.filter((x) => x !== id),
-                  )
+                  dialog?.close();
+                  headcount?.focus();
                 "
               >
-                Remove
+                Check headcount · minimum {{ stats.minimum }}
+              </button>
+              <template v-else>
+                <label v-if="stats.total === 0" class="check"
+                  ><input type="checkbox" v-model="confirmed" />Confirm nobody
+                  attended</label
+                >
+                <label v-if="current.published"
+                  >Reason for correction<input
+                    class="field"
+                    maxlength="300"
+                    v-model="reason"
+                /></label>
+                <button
+                  class="action"
+                  :disabled="
+                    saving ||
+                    !stats.valid ||
+                    (!stats.total && !confirmed) ||
+                    (!!current.published && !reason.trim())
+                  "
+                  @click="save('complete')"
+                >
+                  {{ busy ? "Submitting…" : "Complete attendance" }}
+                </button>
+              </template>
+            </template>
+            <div v-else-if="panel === 'Meeting options'">
+              <button
+                class="item"
+                v-if="editing && !current.published && current.mode === 'group'"
+                @click="show('Check group list')"
+              >
+                <Icon name="register" /><span class="grow"
+                  >Check group list for this date</span
+                ><Icon name="next" />
+              </button>
+              <button
+                class="item"
+                :disabled="dirty || saving"
+                @click="show('Helpers')"
+              >
+                <Icon name="people" /><span class="grow"
+                  >Manage helpers<small v-if="dirty || saving"
+                    >Available when your draft is saved.</small
+                  ></span
+                ><Icon name="next" />
+              </button>
+              <button
+                class="item"
+                :disabled="saving"
+                v-if="editing && current.published"
+                @click="discard"
+              >
+                Discard correction
+              </button>
+            </div>
+            <div v-else-if="panel === 'Add attendee'">
+              <button
+                class="item"
+                v-for="option in current.mode === 'names'
+                  ? ['Already in Flocki', 'Named visitor']
+                  : ['Already in Flocki', 'Named visitor', 'Anonymous guests']"
+                :key="option"
+                @click="show(option)"
+              >
+                <Icon
+                  :name="
+                    option === 'Named visitor'
+                      ? 'person'
+                      : option === 'Anonymous guests'
+                        ? 'people'
+                        : 'search'
+                  "
+                />
+                <span class="grow"
+                  >{{ option
+                  }}<small>{{
+                    option === "Named visitor"
+                      ? "Find a returning visitor or enter a name."
+                      : option === "Anonymous guests"
+                        ? "Count guests without adding names."
+                        : "Search for a person by name."
+                  }}</small></span
+                ><Icon name="next" />
+              </button>
+            </div>
+            <template v-else-if="panel === 'Anonymous guests'">
+              <p>Count only guests whose names aren’t on this register.</p>
+              <div class="spread">
+                <label for="guest-total">Guests</label>
+                <div class="stepper">
+                  <button
+                    :disabled="guestCount <= 0"
+                    aria-label="Decrease anonymous guests"
+                    @click="guestCount--"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    id="guest-total"
+                    min="0"
+                    max="999999"
+                    inputmode="numeric"
+                    v-model.number="guestCount"
+                  />
+                  <button
+                    :disabled="guestCount >= 999999"
+                    aria-label="Increase anonymous guests"
+                    @click="guestCount++"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <div class="spread">
+                <label for="first-guests">Of these, first time at church</label>
+                <div class="stepper">
+                  <button
+                    :disabled="firstCount <= 0"
+                    aria-label="Decrease first visits"
+                    @click="firstCount--"
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    id="first-guests"
+                    min="0"
+                    :max="guestCount"
+                    inputmode="numeric"
+                    v-model.number="firstCount"
+                  />
+                  <button
+                    :disabled="firstCount >= guestCount"
+                    aria-label="Increase first visits"
+                    @click="firstCount++"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+              <p class="alert" v-if="!guestValid">
+                Use whole numbers. First visits cannot exceed the guest count.
+              </p>
+              <p v-else class="info">
                 {{
-                  current.helperNames?.find((p) => p.id === id)?.name ||
-                  "helper #" + id
+                  ["room", "both"].includes(current.mode)
+                    ? "Include these guests in your room total."
+                    : "Total attended · " +
+                      (stats.minimum - data.anonymous + guestCount)
                 }}
-              </button></template
-            >
-            <template v-if="panel === 'Check group list'"
-              ><p>
-                Changes apply only to this date. Search below to add a missing
-                regular.
               </p>
               <button
-                class="meeting"
-                v-for="p in current.members"
-                :key="p.id"
-                @click="adjust(p)"
+                class="action"
+                :disabled="!guestValid"
+                @click="applyGuests"
               >
-                {{ p.name }} · Remove from this date
-              </button></template
-            >
-            <select
-              class="app-field"
-              v-if="panel === 'Add attendee' && data.anonymous"
-              v-model="replaceGuest"
-            >
-              <option value="no">Additional attendee</option>
-              <option v-if="data.first" value="first">
-                Replace anonymous first visit
-              </option>
-              <option v-if="data.anonymous > data.first" value="other">
-                Replace other anonymous guest
-              </option>
-            </select>
-            <input
-              class="app-field"
-              type="search"
-              placeholder="Search Flocki by name"
-              v-model="search"
-            />
-            <button
-              class="meeting"
-              v-for="p in results.filter(
-                (x) =>
-                  panel !== 'Check group list' ||
-                  !current?.members?.some((y) => y.id === x.id),
-              )"
-              :key="p.id"
-              @click="
-                panel === 'Helpers'
-                  ? save('helpers', [...current.helpers, p.id])
-                  : panel === 'Convert to person'
-                    ? convert(p)
-                    : panel === 'Check group list'
-                      ? adjust(p)
-                      : add(p)
-              "
-            >
-              {{ p.name }} ·
-              {{
-                panel === "Helpers"
-                  ? "Assign"
-                  : panel === "Convert to person"
-                    ? "Link"
-                    : "Add"
-              }}
-            </button>
-            <template
-              v-if="panel !== 'Helpers' && panel !== 'Check group list'"
-            >
-              <h3>
-                {{
-                  panel === "Add attendee"
-                    ? "Named visitor"
-                    : "New visitor profile"
-                }}
-              </h3>
-              <template v-if="panel === 'Add attendee'"
-                ><button
-                  v-for="p in current.visitors?.filter(
-                    (v) =>
-                      !v.personId &&
-                      !data!.extra.some((a) => a.visitorId === v.id),
-                  )"
-                  :key="p.id"
-                  @click="add(undefined, p)"
-                >
-                  Returning · {{ p.name }}
-                </button></template
-              >
-              <input
-                class="app-field"
-                placeholder="Full name"
-                maxlength="100"
-                v-model="visitor"
-              />
-              <label v-if="panel === 'Add attendee'"
-                ><input type="checkbox" v-model="first" /> First time at
-                church</label
-              >
-              <button
-                class="primary"
-                :disabled="!visitor.trim()"
-                @click="panel === 'Add attendee' ? add() : convert()"
-              >
-                {{
-                  panel === "Add attendee" ? "Add visitor" : "Create and link"
-                }}
+                Save guest count
               </button>
-            </template></template
-          >
-        </fieldset>
-      </dialog>
-    </template>
-  </div>
+            </template>
+            <template v-else>
+              <label
+                v-if="
+                  ['Named visitor', 'Already in Flocki'].includes(panel) &&
+                  data.anonymous
+                "
+                >How should this person be counted?
+                <select class="field" v-model="replaceGuest">
+                  <option value="no">Additional attendee</option>
+                  <option value="first" v-if="data.first">
+                    Replace anonymous first visit
+                  </option>
+                  <option value="other" v-if="data.anonymous > data.first">
+                    Replace other anonymous guest
+                  </option>
+                </select></label
+              >
+              <template v-if="panel === 'Named visitor'">
+                <label
+                  >Full name<input
+                    class="field"
+                    maxlength="100"
+                    v-model="visitor"
+                    placeholder="Find or add a visitor"
+                /></label>
+                <div v-if="returning.length">
+                  <h3>Returning visitors</h3>
+                  <button
+                    class="item"
+                    v-for="p in returning"
+                    :key="p.id"
+                    @click="add(undefined, p)"
+                  >
+                    <span class="grow">{{ p.name }}</span
+                    ><Icon name="add" />
+                  </button>
+                </div>
+                <label v-if="replaceGuest === 'no'" class="check"
+                  ><input type="checkbox" v-model="first" />First time at
+                  church</label
+                >
+                <button
+                  class="action"
+                  :disabled="!visitor.trim()"
+                  @click="add()"
+                >
+                  Add visitor
+                </button>
+              </template>
+              <template v-else>
+                <p v-if="panel === 'Helpers'">
+                  Helpers can record attendance for this date only.
+                </p>
+                <p v-if="panel === 'Check group list'">
+                  Add a missing regular or remove someone for this date only.
+                </p>
+                <p v-if="panel === 'Convert to person'">
+                  Link previous visits to an existing person or create a
+                  profile.
+                </p>
+                <label
+                  >Search Flocki by name<input
+                    type="search"
+                    class="field"
+                    v-model="search"
+                    maxlength="80"
+                    placeholder="Type at least two letters"
+                /></label>
+                <small
+                  role="status"
+                  v-if="search.trim().length >= 2 && !candidates.length"
+                  >{{ searching ? "Searching…" : "No matches found." }}</small
+                >
+                <div v-if="candidates.length">
+                  <button
+                    class="item"
+                    v-for="p in candidates"
+                    :key="p.id"
+                    @click="select(p)"
+                  >
+                    <span class="grow">{{ p.name }}</span
+                    >{{
+                      panel === "Helpers"
+                        ? "Assign"
+                        : panel === "Convert to person"
+                          ? "Link"
+                          : "Add"
+                    }}
+                  </button>
+                </div>
+                <div v-if="panel === 'Helpers'">
+                  <button
+                    class="item"
+                    v-for="id in current.helpers"
+                    :key="id"
+                    @click="
+                      save(
+                        'helpers',
+                        current.helpers.filter((x) => x !== id),
+                      )
+                    "
+                  >
+                    <span class="grow">{{
+                      current.helperNames?.find((p) => p.id === id)?.name ||
+                      "Helper #" + id
+                    }}</span
+                    >Remove
+                  </button>
+                </div>
+                <template v-if="panel === 'Check group list'">
+                  <div>
+                    <button
+                      class="item"
+                      v-for="p in current.members"
+                      :key="p.id"
+                      @click="adjust(p)"
+                    >
+                      <span class="grow">{{ p.name }}</span
+                      >Remove
+                    </button>
+                  </div>
+                  <button class="action" @click="dialog?.close()">Done</button>
+                </template>
+                <template v-if="panel === 'Convert to person'">
+                  <label
+                    >New visitor profile<input
+                      class="field"
+                      maxlength="100"
+                      v-model="visitor"
+                  /></label>
+                  <button
+                    class="action"
+                    :disabled="!visitor.trim() || searching"
+                    @click="convert()"
+                  >
+                    Create and link
+                  </button>
+                </template>
+              </template>
+            </template>
+          </fieldset>
+        </dialog>
+      </template>
+    </div>
+  </main>
 </template>
-<style scoped>
-.attendance {
-  max-width: 1180px;
-  overflow-wrap: anywhere;
-  padding-bottom: 100px;
-}
-.panel,
-.hero,
-dialog {
-  background: white;
-  border: 1px solid #dde6ef;
-  border-radius: 15px;
-  padding: 18px;
-  margin: 14px 0;
-}
-.hero {
-  background: linear-gradient(110deg, #103857, #075e7b);
-  color: white;
-  padding: 26px;
-}
-.hero h2 {
-  font-size: 24px;
-  color: white;
-  margin: 9px 0;
-}
-.hero span {
-  font-size: 12px;
-  letter-spacing: 0.08em;
-  color: #a4ebe5;
-}
-.hero button {
-  margin-top: 16px;
-}
-.line,
-.person,
-.meeting,
-nav,
-.foot,
-.choices {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-.line,
-.meeting,
-.person,
-.foot {
-  justify-content: space-between;
-}
-.person,
-.meeting {
-  padding: 10px 0;
-  border-top: 1px solid #e4ebf2;
-  margin-top: 8px;
-}
-button {
-  min-height: 44px;
-  padding: 8px 12px;
-  border: 1px solid #ccd9e6;
-  border-radius: 9px;
-  color: #075985;
-  background: white;
-  font-size: 14px;
-  font-weight: 600;
-}
-button.meeting {
-  width: 100%;
-  text-align: left;
-  border-width: 1px 0 0;
-  border-radius: 0;
-}
-button:hover {
-  background: #eef8ff;
-}
-button:disabled {
-  opacity: 0.6;
-}
-.primary,
-button[aria-pressed="true"] {
-  background: #0369a1;
-  color: white;
-}
-.choices button[aria-pressed="true"] {
-  background: #dcf6eb;
-  color: #116143;
-  border-color: #169870;
-}
-.choices button:nth-child(2)[aria-pressed="true"] {
-  background: #ffeded;
-  color: #a0343b;
-  border-color: #d56868;
-}
-.choices button:nth-child(3)[aria-pressed="true"] {
-  background: #fff3d8;
-  color: #834806;
-  border-color: #e3af54;
-}
-small {
-  display: block;
-  color: #566a80;
-  font-size: 14px;
-}
-.alert {
-  background: #fff1e3;
-  color: #89411a;
-  padding: 10px;
-}
-.layout {
-  display: grid;
-  gap: 16px;
-  grid-template-columns: minmax(0, 1fr) 310px;
-  align-items: start;
-}
-aside {
-  position: sticky;
-  top: 80px;
-  display: grid;
-  gap: 13px;
-}
-dialog {
-  margin: auto;
-  width: min(460px, 96vw);
-  max-height: 90dvh;
-}
-dialog::backdrop {
-  background: #14263b80;
-}
-dialog fieldset {
-  display: grid;
-  gap: 14px;
-  margin-top: 14px;
-}
-fieldset {
-  min-width: 0;
-}
-.line input {
-  max-width: 320px;
-}
-@media (max-width: 1100px) {
-  .layout {
-    display: block;
-  }
-  .foot {
-    position: fixed;
-    bottom: 0;
-    right: 0;
-    left: 0;
-    background: white;
-    padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
-    box-shadow: 0 -3px 16px #1232;
-    z-index: 15;
-  }
-  aside {
-    position: static;
-  }
-}
-@media (max-width: 650px) {
-  .panel {
-    padding: 12px;
-  }
-  .choices {
-    width: 100%;
-    gap: 4px;
-  }
-  .choices button {
-    flex: 1;
-    padding: 6px 2px;
-    font-size: 13px;
-  }
-  dialog {
-    margin: auto auto 0;
-    width: 100%;
-    max-width: 100%;
-    border-radius: 18px 18px 0 0;
-  }
-}
-</style>

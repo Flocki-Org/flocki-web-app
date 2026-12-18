@@ -41,7 +41,9 @@ export function totals(r: Register, mode: string) {
   const present = count(1),
     minimum = present + r.extra.length + r.anonymous;
   const room = ["both", "room"].includes(mode);
+  const roomValid=!room || (Number.isInteger(r.room) && r.room!=null && r.room>=minimum && r.room<=999999)
   return {
+    roomValid,
     present,
     absent: count(2),
     apologies: count(3),
@@ -49,12 +51,12 @@ export function totals(r: Register, mode: string) {
     known,
     named: r.extra.length - known,
     first: r.first + r.extra.filter((e) => e.first).length,
-    total: room ? r.room : minimum,
+    total: room ? (roomValid ? r.room : null) : minimum,
     minimum,
     valid:
       !count(0) &&
       r.first <= r.anonymous &&
-      (!room || (r.room != null && r.room >= minimum)),
+      roomValid,
   };
 }
 export function remaining(marks: number[]) {
@@ -68,4 +70,26 @@ export function streak(rows: Meeting[], id: number) {
     count++;
   }
   return count;
+}
+export const labels = ["Unmarked", "Present", "Absent", "Apologies"];
+export function initials(name: string) {
+  const words = name.trim().split(/\s+/);
+  return (
+    (words[0]?.[0] || "") + (words.length > 1 ? words.at(-1)?.[0] || "" : "")
+  ).toUpperCase();
+}
+export function attendanceRate(meetings: Meeting[]) {
+  const expected = meetings.reduce(
+    (sum, m) => sum + (m.members?.length || 0),
+    0,
+  );
+  const present = meetings.reduce(
+    (sum, m) => sum + (m.published?.marks.filter((x) => x === 1).length || 0),
+    0,
+  );
+  return {
+    expected,
+    present,
+    rate: expected ? Math.round((present * 100) / expected) + "%" : "—",
+  };
 }
