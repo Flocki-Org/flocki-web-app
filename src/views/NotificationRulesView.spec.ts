@@ -247,3 +247,23 @@ it('requires explicit review and leaves an incompatible legacy rule disabled unt
   expect(api.put).toHaveBeenCalledWith(path+'/42',expect.objectContaining({scopeId:null,scopeRoleId:null,enabled:false}))
   view.unmount()
 })
+
+it('blocks incompatible email templates and saves a compatible group rule', async () => {
+  const page = makePage()
+  api.get.mockResolvedValue({ data: { ...page, emailConfigured: true,
+    types: page.types.map(t => ({ ...t, variables: t.key === 'person.created' ? ['person.name'] : [] })),
+    emailTemplates: [{ id: 3, name: 'Welcome', variables: ['person.name'] }],
+  } })
+  const view = await render()
+  await button(view, 'Add rule').trigger('click')
+  await view.get('[name="activity-type"]').setValue('sermon.created')
+  await view.get('[name="delivery"]').setValue('email')
+  await view.get('[name="recipient-kind"]').setValue('group')
+  await view.get('[name="recipient"]').setValue('5')
+  await view.get('[name="email-template"]').setValue('3')
+  expect(view.text()).toContain('Unavailable for this activity')
+  expect(button(view, 'Save rule').attributes('disabled')).toBeDefined()
+  await view.get('[name="activity-type"]').setValue('person.created')
+  await view.get('form').trigger('submit')
+  expect(api.post).toHaveBeenCalledWith(path, expect.objectContaining({ targetKind: 'email_group', templateId: 3 }))
+})

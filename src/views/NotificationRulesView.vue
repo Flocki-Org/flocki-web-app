@@ -2,22 +2,27 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { axios } from '@/axios'
 
-type TargetKind = 'person' | 'group' | 'role' | 'slack_dm' | 'slack_dm_group' | 'slack_dm_role' | 'channel'
-type Delivery = 'inbox' | 'slack_dm' | 'channel'
+import EmailBuilder from './EmailBuilder.vue'
+
+type TargetKind = 'email' | 'email_group' | 'email_role' | 'person' | 'group' | 'role' | 'slack_dm' | 'slack_dm_group' | 'slack_dm_role' | 'channel'
+type Delivery = 'email' | 'inbox' | 'slack_dm' | 'channel'
 type RecipientKind = 'person' | 'group' | 'role'
 const routing: Record<Exclude<Delivery, 'channel'>, Record<RecipientKind, TargetKind>> = {
+  email: { person: 'email', group: 'email_group', role: 'email_role' },
   inbox: { person: 'person', group: 'group', role: 'role' },
   slack_dm: { person: 'slack_dm', group: 'slack_dm_group', role: 'slack_dm_role' },
 }
 const deliveryFor = (kind: TargetKind): Delivery =>
-  kind === 'channel' ? 'channel' : kind.startsWith('slack_dm') ? 'slack_dm' : 'inbox'
+  kind.startsWith('email') ? 'email' : kind === 'channel' ? 'channel' : kind.startsWith('slack_dm') ? 'slack_dm' : 'inbox'
 const recipientFor = (kind: TargetKind): RecipientKind =>
-  kind === 'group' || kind === 'slack_dm_group' ? 'group' : kind === 'role' || kind === 'slack_dm_role' ? 'role' : 'person'
+  kind === 'email_group' || kind === 'group' || kind === 'slack_dm_group' ? 'group' : kind === 'email_role' || kind === 'role' || kind === 'slack_dm_role' ? 'role' : 'person'
 type Option = { id: string | number; label: string; scopeIds?: number[] }
-type EventType = { key: string; label: string; scopeKind: 'global' | 'group' | 'optional' | 'party'; filterKinds?: ('group' | 'role')[] }
-type RuleInput = { eventType: string; scopeId: number | null; scopeRoleId: number | null; targetKind: TargetKind; targetId: string; enabled: boolean }
+type EventType = { variables?: string[]; key: string; label: string; scopeKind: 'global' | 'group' | 'optional' | 'party'; filterKinds?: ('group' | 'role')[] }
+type RuleInput = { templateId?: number; eventType: string; scopeId: number | null; scopeRoleId: number | null; targetKind: TargetKind; targetId: string; enabled: boolean }
 type Rule = Omit<RuleInput, 'scopeRoleId'> & { id: number; scopeRoleId?: number | null; needsReview?: boolean }
 type RulesPage = {
+  emailConfigured?: boolean
+  emailTemplates?: { id:number; variables:string[]; name:string; subject:string; heading:string; body:string; button:string; footer:string; accent:string }[]
   canManage: boolean
   admin: boolean
   types: EventType[]
@@ -71,6 +76,7 @@ const delivery = computed<Delivery>({
   get: () => deliveryFor(draft.value?.targetKind ?? 'person'),
   set: (value) => {
     if (!draft.value) return
+    delete draft.value.templateId
     draft.value.targetKind = value === 'channel' ? 'channel' : routing[value][recipientFor(draft.value.targetKind)]
     draft.value.targetId = ''
   },
@@ -104,10 +110,20 @@ const targets = computed(() => {
 })
 const canAdd = computed(() => Boolean(state.value?.canManage && activityTypes.value.length
   && (state.value.admin || state.value.groups.length)))
+const templates = computed(()=>state.value?.emailTemplates ?? [])
+const variables = computed(()=>[...new Set(activityTypes.value.flatMap(t=>t.variables ?? []))])
+const chosen = computed(()=>templates.value.find(t=>t.id===draft.value?.templateId))
+const missing = computed(()=>chosen.value?.variables.filter(v=>!selectedType.value?.variables?.includes(v)) ?? [])
+async function templateSaved(id:number|null){
+  if (draft.value && delivery.value==='email' && id) draft.value.templateId=id
+  feedback.value=id?'Email template saved.':'Email template deleted.'
+  await load()
+}
 const valid = computed(() => {
   const row = draft.value
   const page = state.value
   if (!row || !page?.canManage || !selectedType.value) return false
+  if (delivery.value==='email' && (!chosen.value || missing.value.length || (row.enabled && !page.emailConfigured))) return false
   const validScope = row.scopeId != null
     ? row.scopeRoleId == null && permitGroup.value && page.groups.some(group => Number(group.id) === row.scopeId)
     : row.scopeRoleId != null
@@ -164,6 +180,7 @@ async function openEditor(rule?: Rule) {
   editing.value = rule?.id ?? null
   reviewingFilter.value = rule?.needsReview === true
   draft.value = rule ? {
+    ...(rule.templateId ? { templateId: rule.templateId } : {}),
     eventType: rule.eventType,
     scopeId: reviewingFilter.value ? null : rule.scopeId,
     scopeRoleId: reviewingFilter.value ? null : rule.scopeRoleId ?? null,
@@ -245,7 +262,7 @@ function scopeLabel(rule: Rule) {
   return type && filtersFor(type).length ? 'Any activity' : null
 }
 
-const targetLabels: Record<Delivery, string> = { inbox: 'Flocki inbox', channel: 'Slack channel', slack_dm: 'Slack DM' }
+const targetLabels: Record<Delivery, string> = { email: 'Email', inbox: 'Flocki inbox', channel: 'Slack channel', slack_dm: 'Slack DM' }
 
 function destinationLabel(rule: Rule) {
   const destination = destinations(rule.targetKind).find(row => String(row.id) === String(rule.targetId))?.label
@@ -286,6 +303,7 @@ onMounted(load)
         </p>
         <p v-if="feedback" role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{{ feedback }}</p>
 
+        <EmailBuilder v-if="state.admin && state.emailTemplates" :templates="templates" :variables="variables" @saved="templateSaved" />
         <form v-if="draft" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5"
           aria-labelledby="notification-rule-editor" @submit.prevent="save">
           <h2 id="notification-rule-editor" ref="editorHeading" tabindex="-1" class="mb-4 text-lg font-semibold">
@@ -324,6 +342,7 @@ onMounted(load)
               Deliver to
               <select v-model="delivery" name="delivery" class="app-field mt-1 w-full">
                 <option value="inbox">Flocki inbox</option>
+                <option v-if="state.emailTemplates" value="email">Email</option>
                 <option value="slack_dm">Slack DM</option>
                 <option value="channel">An approved Slack channel</option>
               </select>
@@ -352,6 +371,18 @@ onMounted(load)
             <p v-if="delivery === 'slack_dm' && recipientKind !== 'person'" class="text-sm text-slate-600 sm:col-span-2">
               Only eligible members of the selected {{ recipientKind }} who linked Slack and enabled Slack DMs will receive this.
             </p>
+            <div v-if="delivery==='email'" class="space-y-2 text-sm sm:col-span-2">
+              <label>Email template
+                <select v-model="draft.templateId" name="email-template" class="app-field w-full" required>
+                  <option disabled :value="undefined">Choose a template</option>
+                  <option v-for="t in templates" :key="t.id" :value="t.id">{{t.name}}</option>
+                </select>
+              </label>
+              <p v-if="!templates.length">{{state.admin?'Create a template under Email templates above.':'Ask an administrator to create a template.'}}</p>
+              <p v-if="selectedType && missing.length" role="alert" class="text-amber-800">Unavailable for this activity — {{ missing.join(', ') }}. Choose another template.</p>
+              <p v-if="!state.emailConfigured" class="text-amber-800">Email delivery is off or incomplete. Uncheck Enable this rule to save it paused.</p>
+              <p>Recipients without access receive a generic message with a sign-in link.</p>
+            </div>
             <label class="flex items-center gap-2 text-sm font-medium sm:col-span-2">
               <input v-model="draft.enabled" type="checkbox" class="size-4 rounded border-slate-300" />
               Enable this rule
@@ -383,7 +414,7 @@ onMounted(load)
                 </div>
                 <p class="mt-1 text-sm text-slate-600">
                   <template v-if="scopeLabel(rule)">{{ scopeLabel(rule) }} <span aria-hidden="true">·</span> </template>
-                  {{ targetLabels[deliveryFor(rule.targetKind)] }}: {{ destinationLabel(rule) }}
+                  {{ targetLabels[deliveryFor(rule.targetKind)] }}: {{ destinationLabel(rule) }} <span v-if="rule.templateId"> · {{ templates.find(t=>t.id===rule.templateId)?.name }}</span>
                 </p>
               </div>
               <div class="flex shrink-0 flex-wrap gap-2">
