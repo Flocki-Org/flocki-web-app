@@ -1,15 +1,31 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { axios } from '@/axios'
 
 const token = window.location.hash.slice(1)
 const state = ref<'ready'|'saving'|'done'|'invalid'|'error'>(token ? 'ready' : 'invalid')
 
+const options = ref<{key:string;label:string}[]>([])
+const choices = ref<string[]>([])
+const all = ref(false)
+const loading = ref(true)
+async function loadOptions(){
+  if (!token) return
+  loading.value=true
+  try{
+    options.value=(await axios.post('/notification-rules/email-options',{token})).data
+    state.value='ready'
+  }catch(e){
+    state.value=(e as {response?:{status:number}}).response?.status===400?'invalid':'error'
+  }finally{loading.value=false}
+}
+onMounted(loadOptions)
+
 async function unsubscribe() {
   if (!['ready','error'].includes(state.value)) return
   state.value = 'saving'
   try {
-    await axios.post('/notification-rules/email-unsubscribe', { token })
+    await axios.post('/notification-rules/email-unsubscribe', { token, choices: all.value ? ['all'] : choices.value })
     state.value = 'done'
     window.history.replaceState(window.history.state, '', window.location.pathname)
   } catch (error) {
@@ -25,19 +41,28 @@ async function unsubscribe() {
       <p class="font-bold text-sky-800">Flocki</p>
       <template v-if="state === 'done'">
         <h1 role="status" class="text-2xl font-semibold">You’re unsubscribed</h1>
-        <p>All email notifications from this church are off. To turn them back on, open the notification bell in Flocki and select Subscriptions.</p>
+        <p>{{ all ? 'All notification emails from this church are off.' : 'Stopped emails for ' + options.filter(o=>choices.includes(o.key)).map(o=>o.label).join(', ') + '.' }} To turn them back on, open the notification bell in Flocki and select Subscriptions.</p>
       </template>
       <template v-else-if="state === 'invalid'">
         <h1 class="text-2xl font-semibold">This link is invalid</h1>
         <p>Use the link in a recent email or open the notification bell in Flocki and turn off Email notifications under Subscriptions.</p>
       </template>
+      <p v-else-if="loading">Loading email options…</p>
+      <button v-else-if="!options.length" @click="loadOptions">Couldn’t load options. Try again</button>
       <template v-else>
-        <h1 class="text-2xl font-semibold">Stop all email notifications?</h1>
-        <p>This turns off all notification emails from this church for the account that received this message.</p>
+        <h1 class="text-2xl font-semibold">Which emails should stop?</h1>
+        <p>Choose one or more categories. Other email preferences will stay as they are.</p>
+        <fieldset :disabled="state==='saving'" class="space-y-3">
+          <label v-for="o in options" :key="o.key" class="flex items-center gap-3">
+            <input v-model="choices" type="checkbox" :value="o.key" :disabled="all">{{o.label}}
+          </label>
+          <p v-if="options.some(o=>o.key.startsWith('mute:group:'))" class="text-sm text-slate-600">A team selection stops emails sent through that team. You may still receive the same activity directly or through another group.</p>
+          <label class="flex items-center gap-3 border-t pt-4 font-semibold"><input v-model="all" type="checkbox">All notification emails from this church</label>
+        </fieldset>
         <p class="text-sm text-slate-600">Your Flocki inbox, Slack notifications and account security emails won’t change.</p>
         <p v-if="state === 'error'" role="alert">We couldn’t confirm your request. Please try again.</p>
-        <button type="button" class="w-full rounded-lg bg-sky-800 py-3 font-semibold text-white disabled:opacity-60" :disabled="state === 'saving'" @click="unsubscribe">
-          {{ state === 'saving' ? 'Unsubscribing…' : 'Unsubscribe from all' }}
+        <button type="button" class="w-full rounded-lg bg-sky-800 py-3 font-semibold text-white disabled:opacity-60" :disabled="state === 'saving' || (!all && !choices.length)" @click="unsubscribe">
+          {{ state === 'saving' ? 'Unsubscribing…' : all ? 'Unsubscribe from all' : 'Unsubscribe from selected' }}
         </button>
         <p class="text-center text-sm text-slate-600">Close this page to keep your preferences.</p>
       </template>

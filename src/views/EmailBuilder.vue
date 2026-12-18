@@ -157,7 +157,7 @@ async function save(remove=false){
           </div>
           <span class="inline-block rounded-md px-4 py-3 font-semibold text-white" :style="{backgroundColor:fields.accent}">{{preview(fields.button)}}</span>
           <p class="mt-6 border-t pt-4 text-sm text-slate-500">{{preview(fields.footer)}}</p>
-          <p class="mt-5 text-center text-sm text-slate-600 underline">Unsubscribe from all email notifications</p>
+          <p class="mt-5 text-center text-sm text-slate-600 underline">Manage email preferences or unsubscribe</p>
         </div>
         <p v-if="selected" class="mt-4 text-sm">Saving updates all rules using this template.</p>
         <p v-if="unknown || error" role="alert" class="mt-4 text-red-700">{{unknown?'Use a variable from the list with double braces.':error}}</p>
