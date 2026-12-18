@@ -2,6 +2,7 @@
 import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
+import RosterStatus from './RosterStatus.vue'
 import QuickRosterEntry from './QuickRosterEntry.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import { rostersApi, type Duty, type DutyInput, type Roster, type RosterService } from '@/api/rosters'
@@ -120,7 +121,7 @@ async function cancel(slot: Duty) {
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-sky-700">{{ services?.ministryName || 'Ministries' }}</p>
           <h1 class="mt-1 text-3xl font-semibold text-slate-900">{{ bibleReading ? 'Bible Reading' : 'Roster' }}</h1>
-          <p class="mt-1 text-sm text-slate-600">Assign people or teams, then publish when the roster is ready.</p>
+          <p class="mt-1 text-sm text-slate-600">Publish to invite each person or team member to respond by Slack or email.</p>
         </div>
         <div v-if="services?.canEdit && !quick" class="flex flex-wrap gap-2">
         <button class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" :disabled="busy || saving || !start"
@@ -181,9 +182,10 @@ async function cancel(slot: Duty) {
             <div><p class="font-semibold text-slate-900">{{ dateLabel(service.date) }}</p><p class="text-xs text-slate-600">{{ service.time?.slice(0, 5) }} {{ service.status === 'cancelled' ? 'Cancelled' : '' }}</p></div>
             <div class="min-w-0"><p class="text-sm font-medium text-slate-700">{{ service.title }}</p>
               <div v-if="forService(service).length" class="mt-2 flex flex-wrap gap-2">
-                <div v-for="slot in forService(service)" :key="slot.id" class="flex min-w-0 max-w-full items-center gap-1 rounded-md pl-2 text-xs"
+                <div v-for="slot in forService(service)" :key="slot.id" class="flex min-w-0 max-w-full flex-wrap items-center gap-1 rounded-md pl-2 text-xs"
                   :class="slot.state === 'draft' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'">
                   <span class="min-w-0 break-words py-1.5 pr-2 font-medium">{{ slot.assigneeName }} · {{ slot.label }} · {{ slot.state === 'draft' ? 'Draft' : 'Published' }}</span>
+                  <RosterStatus :slot="slot" />
                   <button v-if="services.canEdit" type="button"
                     class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-r-md px-2 font-semibold text-slate-700 underline underline-offset-2 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-sky-600"
                     :aria-label="'Edit ' + slot.label + ' for ' + slot.assigneeName + ', ' + dateLabel(service.date)"
@@ -207,6 +209,7 @@ async function cancel(slot: Duty) {
         <ul class="space-y-2"><li v-for="slot in standalone" :key="slot.id" class="flex flex-wrap items-center gap-2 text-sm">
           <span class="font-medium">{{ dateLabel(slot.dutyDate!) }} {{ slot.startTime?.slice(0, 5) }}</span>
           <span>{{ slot.label }} · {{ slot.assigneeName }} · {{ slot.state }}</span>
+          <RosterStatus :slot="slot" />
           <button v-if="services.canEdit" class="app-link-btn ml-auto" type="button" :aria-label="'Edit ' + slot.label + ' for ' + slot.assigneeName + ', ' + dateLabel(slot.dutyDate!)" @click="open(undefined, slot)">Edit</button>
         </li></ul>
       </section>

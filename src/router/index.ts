@@ -38,6 +38,11 @@ const router = createRouter({
       },
       children: [
         {
+          path: 'my-assignments',
+          name: 'my-assignments',
+          component: () => import('@/views/Ministries/MyAssignments.vue'),
+        },
+        {
           path: 'profile',
           name: 'my-profile',
           component: () => import('@/views/Access/MyProfileView.vue'),

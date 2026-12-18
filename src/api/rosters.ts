@@ -1,6 +1,27 @@
 import { axios } from '@/axios'
 import type { Plan } from '@/api/events'
 
+export type RosterAnswer = 'accepted' | 'tentative' | 'declined'
+export interface Invitation {
+  label: string
+  ministry: string
+  team: string | null
+  service: string | null
+  date: string
+  time: string | null
+}
+export interface MyAssignment extends Invitation {
+  id: number
+  revision: number
+  response: RosterAnswer | null
+}
+export interface AssignmentWindow {
+  linked: boolean
+  start: string
+  end: string
+  assignments: MyAssignment[]
+}
+
 export interface DutyInput {
   label: string
   serviceSeriesId: number | null
@@ -16,7 +37,8 @@ export interface Duty extends DutyInput {
   departmentId: number
   revision: number
   state: 'draft' | 'published' | 'cancelled'
-  response?: 'accepted' | 'declined' | 'withdrawn' | null
+  response?: RosterAnswer | 'withdrawn' | null
+  teamReplies?: { name: string; response: RosterAnswer | null }[]
   responseSource?: 'automatic' | 'assignee' | null
   assigneeName: string
 }
@@ -53,6 +75,13 @@ const readingPath = (series: string, date: string, item: number, slot: number) =
   '/ministry-rosters/service-reading/' + [series, date, item, slot].map(encodeURIComponent).join('/')
 
 export const rostersApi = {
+  mine: (offset: number) => axios.get<AssignmentWindow>('/ministry-rosters/mine', { params: { offset } }).then(r => r.data),
+  answer: ({ id, revision, date, time }: MyAssignment, response: RosterAnswer) =>
+    axios.post<{response: RosterAnswer}>('/ministry-rosters/mine/' + id, { revision, date, time, response }).then(r => r.data),
+  preview: (token: string) =>
+    axios.post<Invitation>('/ministry-rosters/invitation/preview', { token }).then(r => r.data),
+  confirm: (token: string, { date, time }: Invitation, response: RosterAnswer) =>
+    axios.post<{response: RosterAnswer}>('/ministry-rosters/invitation/reply', { token, date, time, response }).then(r => r.data),
   readerOptions: (series: string, date: string, item: number, slot: number) =>
     axios.get<{ revision: number; people: DutyOption[] }>(readingPath(series, date, item, slot) + '/readers').then(r => r.data),
   replaceReader: (series: string, date: string, item: number, slot: number, revision: number, personId: number) =>
