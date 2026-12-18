@@ -247,3 +247,39 @@ it('requires explicit review and leaves an incompatible legacy rule disabled unt
   expect(api.put).toHaveBeenCalledWith(path+'/42',expect.objectContaining({scopeId:null,scopeRoleId:null,enabled:false}))
   view.unmount()
 })
+
+it('blocks incompatible email templates and saves a compatible group rule', async () => {
+  const page = makePage()
+  api.get.mockResolvedValue({ data: { ...page, emailConfigured: true,
+    types: page.types.map(t => ({ ...t, variables: t.key === 'person.created' ? ['person.name'] : [] })),
+    emailTemplates: [{ id: 3, name: 'Welcome', variables: ['person.name'] }],
+  } })
+  const view = await render()
+  await button(view, 'Add rule').trigger('click')
+  await view.get('[name="activity-type"]').setValue('sermon.created')
+  await view.get('[name="delivery"]').setValue('email')
+  await view.get('[name="recipient-kind"]').setValue('group')
+  await view.get('[name="recipient"]').setValue('5')
+  await view.get('[name="email-template"]').setValue('3')
+  expect(view.text()).toContain('Unavailable for this activity')
+  expect(button(view, 'Save rule').attributes('disabled')).toBeDefined()
+  await view.get('[name="activity-type"]').setValue('person.created')
+  await view.get('form').trigger('submit')
+  expect(api.post).toHaveBeenCalledWith(path, expect.objectContaining({ targetKind: 'email_group', templateId: 3 }))
+})
+
+it('reorders email content and restores a historical version without publishing it', async () => {
+  const template = { id: 8, name: 'News', subject: 'Update', heading: 'Hello', body: 'First\nSecond',
+    footer: '', accent: '#075985', button: 'Open', variables: [] }
+  api.get.mockResolvedValueOnce({data: {...makePage(), emailTemplates:[template]}})
+    .mockResolvedValueOnce({data:[{id:1, createdAt:'2026-12-18T10:00', snapshot:{...template, body:'Older'}}]})
+  const view = await render()
+  await button(view,'Email templates').trigger('click')
+  await view.get('select').setValue('8')
+  await flushPromises()
+  await view.get('[aria-label="Move down"]').trigger('click')
+  expect((view.get('textarea').element as HTMLTextAreaElement).value).toBe('Second')
+  await button(view,'Restore draft').trigger('click')
+  expect((view.get('textarea').element as HTMLTextAreaElement).value).toBe('Older')
+  expect(api.put).not.toHaveBeenCalled()
+})
