@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useAuth } from '@websanova/vue-auth'
+import { useRoute } from 'vue-router'
 import { browserLoginUrl, cookieSessionAvailable } from '@/browserSession'
 import Button from '@/components/Forms/Button.vue'
 import Label from '@/components/Forms/Label.vue'
@@ -9,6 +10,7 @@ import { churchLogo } from '@/churchLogo'
 import flockiLogo from '@/assets/flocki_logo.jpg'
 
 const auth = useAuth()
+const route = useRoute()
 const logoSrc = ref(churchLogo.value)
 const useFallbackLogo = () => {
   logoSrc.value = flockiLogo
@@ -53,6 +55,7 @@ const login = async () => {
     auth
       .login({
         url: cookieReady.value ? browserLoginUrl : 'auth/web-login',
+        redirect: route.redirectedFrom?.name === 'my-assignments' ? '/my-assignments' : '/',
         data: params.toString(),
         // The published LoginOptions type omits headers. The axios driver still forwards them.
         headers: {

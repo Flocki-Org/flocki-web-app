@@ -5,9 +5,10 @@ import { useRouter, useRoute } from 'vue-router'
 type Names = Record<string,string>
 type LegacyRule = { owner:string; kind:string; channel:string; private:boolean; recipients:number[]; trusted_only?:boolean | null }
 type ChannelMapping = { owner:string; channel:string; trusted_only:boolean }
-type EmailMatch = { uid:number; member:string; person:string; slack_name:string; proof:string }
+type EmailMatch = { uid?:number; person_id?:number; member:string; person:string; slack_name:string; proof:string }
 type Status = { manage:boolean; email_matching?:boolean; workspace?:string; muted:boolean; linked:boolean; enabled:boolean
   users: Names; owners: Names; accounts: Names; routes: LegacyRule[]; fields:Record<string,string[]>
+  profile_links?: {person_id:number; person:string; member:string}[]
   channel_mappings?: ChannelMapping[]
   jobs:{ id:string; kind:string; created:number; status:string }[] }
 const url='/integrations/slack'
@@ -88,9 +89,10 @@ async function linkEmailMatches(){
   busy.value=true
   note.value=''
   try {
+    const profiles=matches.value?.some(m=>m.person_id && selectedProofs.value.includes(m.proof))
     const {data}=await axios.post<{linked:number}>(url+'/email-matches',{proofs:selectedProofs.value})
     resetMatches()
-    note.value=`Linked ${data.linked} ${data.linked===1?'account':'accounts'}.`
+    note.value=profiles ? 'Linked selected Slack members.' : `Linked ${data.linked} ${data.linked===1?'account':'accounts'}.`
     await load().catch(()=>{note.value+=' Refresh to see the updated list.'})
   }catch{
     resetMatches()
@@ -145,7 +147,7 @@ onMounted(async()=>{
       <section v-if="tab==='Users'">
         <div v-if="state.email_matching !== undefined" class="email-matching">
           <h2>Match by email</h2>
-          <p>Review exact, one-to-one email matches. Selected accounts are linked without sending a code.</p>
+          <p>Review exact, one-to-one email matches. People without a Flocki account can receive roster invitations by Slack DM. Linking a profile does not create an account.</p>
           <button v-if="!state.email_matching" type="button" @click="run('reconnect')">Reconnect to allow email matching</button>
           <button v-else type="button" @click="reviewEmailMatches">Find email matches</button>
           <template v-if="matches">
@@ -154,7 +156,7 @@ onMounted(async()=>{
               <li v-for="match in matches" :key="match.proof">
                 <label>
                   <input type="checkbox" :value="match.proof" v-model="selectedProofs">
-                  <span>{{match.person}} <span aria-hidden="true">↔</span> Slack: {{match.slack_name}}</span>
+                  <span>{{match.person}}<small v-if="match.person_id"> · Roster invitations only</small> <span aria-hidden="true">↔</span> Slack: {{match.slack_name}}</span>
                 </label>
               </li>
             </ul>
@@ -162,6 +164,15 @@ onMounted(async()=>{
             <button v-if="matches.length" type="button" class="primary" :disabled="!selectedProofs.length || selectedProofs.length>50" @click="linkEmailMatches">Link selected ({{selectedProofs.length}})</button>
           </template>
         </div>
+        <template v-if="state.profile_links?.length">
+          <h2>Linked People profiles</h2>
+          <ul>
+            <li v-for="link in state.profile_links" :key="link.person_id">
+              {{link.person}} · {{directory.members[link.member] || link.member}}
+              <button type="button" @click="run('unlink-profile',{person_id:link.person_id})">Unlink profile</button>
+            </li>
+          </ul>
+        </template>
         <h2>Link with a code</h2>
         <p>Each person confirms the code from Slack in their own settings within ten minutes.</p>
         <select aria-label="Flocki user" v-model="uid"><option value="">Choose Flocki user</option>

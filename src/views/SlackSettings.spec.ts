@@ -200,3 +200,17 @@ it('accepts multiple channels for one group but rejects a duplicate mapping pair
  expect(api.post).not.toHaveBeenCalled()
  view.unmount()
 })
+
+it('identifies and revokes profile-only roster links without a Flocki account', async () => {
+  api.get.mockReset().mockImplementation(async (path: string) => ({ data: path.endsWith('/directory') ? directory :
+    { ...fixture(), email_matching: true, profile_links: [{ person_id: 17, member: 'U2', person: 'Paige' }] } }))
+  api.post.mockReset().mockResolvedValue({ data: null })
+  const view = renderSlack()
+  await flushPromises()
+  await press(view, 'Users')
+  await flushPromises()
+  expect(view.text()).toContain('Paige · Example Elder')
+  expect(view.text()).toContain('without a Flocki account')
+  await press(view, 'Unlink profile')
+  expect(api.post).toHaveBeenCalledWith('/integrations/slack/settings/unlink-profile', { person_id: 17 })
+})

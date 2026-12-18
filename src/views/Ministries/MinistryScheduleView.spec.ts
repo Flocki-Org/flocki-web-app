@@ -49,3 +49,14 @@ it('does not present Edit for a read-only roster, but still shows who is assigne
   expect(view.find('form').exists()).toBe(false)
   view.unmount()
 })
+
+it('distinguishes team members who declined from those still to reply', async () => {
+  load.mockResolvedValue({ ...roster, slots: [{ ...slot, teamReplies: [
+    { name: 'Alex', response: 'declined' }, { name: 'Blair', response: null },
+  ] }] })
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  expect(view.get('summary').text()).toContain('1/2 replied')
+  expect(view.get('summary').text()).toContain('1 declined')
+  expect(view.get('details').text()).toContain('Awaiting reply')
+})

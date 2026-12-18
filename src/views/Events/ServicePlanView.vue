@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { answerLabel, answerTone } from '@/views/Ministries/rosterAnswers'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import { hasAnyScope, hasPermission } from '@/accessSession'
@@ -959,7 +960,7 @@ const searchPeople = async (index: number) => {
 }
 
 const eligibleReaders = computed(() => (plan.value?.rosterDuties ?? []).filter(duty =>
-  duty.planItemKind === 'reading' && duty.personId !== null && duty.response === 'accepted'))
+  duty.planItemKind === 'reading' && duty.personId !== null && duty.response !== 'declined' && duty.response !== 'withdrawn'))
 const rosterChoices = (item: PlanItem) => eligibleReaders.value.filter(duty =>
   !items.value.some(other => other !== item && other.rosterAssignmentId === duty.id))
 function assignRosterReader(item: PlanItem, dutyId: number) {
@@ -1344,6 +1345,7 @@ const printPlan = () => window.print()
         <ul class="mt-2 space-y-1 text-sm text-slate-700">
           <li v-for="duty in plan?.rosterDuties" :key="duty.id">
             <strong>{{ duty.personName }}</strong> · {{ duty.label }} <span class="text-slate-500">({{ duty.ministry }})</span>
+            <span v-if="duty.personId" class="ml-1 rounded-md px-2 py-1 text-xs font-semibold" :class="answerTone(duty.response)">{{ answerLabel(duty.response) }}</span>
             <span v-if="items.some(item => item.rosterAssignmentId === duty.id && item.personId === duty.personId)" class="text-sky-800"> · Linked</span>
           </li>
         </ul>
