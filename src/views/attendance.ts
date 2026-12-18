@@ -72,12 +72,6 @@ export function streak(rows: Meeting[], id: number) {
   return count;
 }
 export const labels = ["Unmarked", "Present", "Absent", "Apologies"];
-export function initials(name: string) {
-  const words = name.trim().split(/\s+/);
-  return (
-    (words[0]?.[0] || "") + (words.length > 1 ? words.at(-1)?.[0] || "" : "")
-  ).toUpperCase();
-}
 export function attendanceRate(meetings: Meeting[]) {
   const expected = meetings.reduce(
     (sum, m) => sum + (m.members?.length || 0),

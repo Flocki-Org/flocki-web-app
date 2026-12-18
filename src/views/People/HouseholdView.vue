@@ -7,6 +7,7 @@ import { useRepo } from 'pinia-orm'
 import Toaster from '@/components/Widgets/Toaster.vue'
 import ImageCropperUploader from '../../components/ImageCropperUploader.vue'
 import { getHouseholdImageUrl } from '@/imageUtils'
+import AvatarBadge from '@/components/AvatarBadge.vue'
 import CachedImage from '@/components/CachedImage.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import { hasPermission } from '@/accessSession'
@@ -299,7 +300,7 @@ const handleImageUploadFailed = () => {
         <div class="overflow-hidden rounded-xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
           <button type="button" class="block w-full p-3" @click="toggleDropdown">
             <CachedImage v-if="household.householdImage" class="max-h-[70vh] w-full rounded-lg object-contain" :src="getHouseholdImageUrl(household)" alt="" />
-            <img v-else class="max-h-80 w-full rounded-lg object-contain" src="@/assets/default-user-profile.png" alt="">
+            <AvatarBadge v-else :name="household.leader?.lastName || household.name" :identity="'household:' + household.id" class="mx-auto my-5 h-24 w-24 text-4xl" />
           </button>
           <div class="flex items-center justify-between gap-3 px-4 py-3">
             <p class="text-sm text-gray-500">Household photo</p>

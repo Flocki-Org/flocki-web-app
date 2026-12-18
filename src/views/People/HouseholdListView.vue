@@ -7,6 +7,7 @@ import {onBeforeRouteUpdate, useRouter} from 'vue-router'
 import { useRepo } from 'pinia-orm'
 
 import { getHouseholdImageUrl } from '@/imageUtils';
+import AvatarBadge from '@/components/AvatarBadge.vue'
 import CachedImage from '@/components/CachedImage.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import AddressEntry from '@/components/AddressEntry.vue'
@@ -252,10 +253,9 @@ const redirectToPersonPage = (member) =>  {
                 </td>
                 <td>
                   <div class="flex items-center gap-2.5 leading-none">
-                    <span class="relative inline-flex h-7 w-7 shrink-0 overflow-hidden rounded-full bg-gray-100 ring-1 ring-inset ring-gray-200">
-                      <img class="h-full w-full object-cover" src="@/assets/default-user-profile.png" alt="">
+                    <AvatarBadge :name="household.leader.lastName || household.name" :identity="'household:' + household.id" class="h-7 w-7 text-[11px]">
                       <CachedImage v-if="getHouseholdImageUrl(household)" class="absolute inset-0 h-full w-full object-cover" :src="getHouseholdImageUrl(household)" alt="" />
-                    </span>
+                    </AvatarBadge>
                     <router-link class="truncate text-sm font-medium leading-none text-gray-900 no-underline hover:text-sky-700" :to="{ name: 'household', params: { id: household.id } }">{{ household.leader.lastName }}</router-link>
                   </div>
                 </td>

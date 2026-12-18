@@ -566,27 +566,9 @@
     font-weight: 550;
   }
   .avatar {
-    display: grid;
-    place-content: center;
-    flex-shrink: 0;
-    background: #deefff;
-    color: #135989;
     width: 34px;
     height: 34px;
     font-size: 0.78rem;
-    border-radius: 50%;
-  }
-  :nth-child(4n + 3) .avatar {
-    background: #efe9ff;
-    color: #6448a0;
-  }
-  :nth-child(4n + 4) .avatar {
-    background: #def6ec;
-    color: #146348;
-  }
-  :nth-child(4n + 5) .avatar {
-    background: #ffedd8;
-    color: #934e10;
   }
   .mark {
     width: 100%;
