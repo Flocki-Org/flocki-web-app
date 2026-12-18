@@ -267,3 +267,19 @@ it('blocks incompatible email templates and saves a compatible group rule', asyn
   await view.get('form').trigger('submit')
   expect(api.post).toHaveBeenCalledWith(path, expect.objectContaining({ targetKind: 'email_group', templateId: 3 }))
 })
+
+it('reorders email content and restores a historical version without publishing it', async () => {
+  const template = { id: 8, name: 'News', subject: 'Update', heading: 'Hello', body: 'First\nSecond',
+    footer: '', accent: '#075985', button: 'Open', variables: [] }
+  api.get.mockResolvedValueOnce({data: {...makePage(), emailTemplates:[template]}})
+    .mockResolvedValueOnce({data:[{id:1, createdAt:'2026-12-18T10:00', snapshot:{...template, body:'Older'}}]})
+  const view = await render()
+  await button(view,'Email templates').trigger('click')
+  await view.get('select').setValue('8')
+  await flushPromises()
+  await view.get('[aria-label="Move down"]').trigger('click')
+  expect((view.get('textarea').element as HTMLTextAreaElement).value).toBe('Second')
+  await button(view,'Restore draft').trigger('click')
+  expect((view.get('textarea').element as HTMLTextAreaElement).value).toBe('Older')
+  expect(api.put).not.toHaveBeenCalled()
+})

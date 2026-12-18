@@ -381,7 +381,7 @@ onMounted(load)
               <p v-if="!templates.length">{{state.admin?'Create a template under Email templates above.':'Ask an administrator to create a template.'}}</p>
               <p v-if="selectedType && missing.length" role="alert" class="text-amber-800">Unavailable for this activity — {{ missing.join(', ') }}. Choose another template.</p>
               <p v-if="!state.emailConfigured" class="text-amber-800">Email delivery is off or incomplete. Uncheck Enable this rule to save it paused.</p>
-              <p>Recipients without access receive a generic message with a sign-in link.</p>
+              <p>Only accounts subscribed to email notifications receive messages. Recipients without access receive a generic message with a sign-in link.</p>
             </div>
             <label class="flex items-center gap-2 text-sm font-medium sm:col-span-2">
               <input v-model="draft.enabled" type="checkbox" class="size-4 rounded border-slate-300" />
@@ -398,7 +398,7 @@ onMounted(load)
         <div v-if="!state.rules.length" class="rounded-xl border border-dashed border-slate-300 p-6">
           <h2 class="font-semibold">No notification rules yet</h2>
           <p class="mt-1 text-sm text-slate-600">
-            {{ canAdd ? 'Add a rule to send a Flocki inbox notification, Slack DM, or channel post.' : 'No activities or group scopes are available for your account.' }}
+            {{ canAdd ? 'Add a rule to send a Flocki inbox notification, email, Slack DM, or channel post.' : 'No activities or group scopes are available for your account.' }}
           </p>
         </div>
         <ul v-else class="space-y-3" aria-label="Configured notification rules">
