@@ -11,6 +11,11 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/unsubscribe',
+      name: 'email-unsubscribe',
+      component: () => import('@/views/EmailUnsubscribe.vue'),
+    },
+    {
       path: '/login',
       name: 'login',
       component: () => import('@/views/LoginView.vue'),
@@ -307,7 +312,7 @@ const router = createRouter({
     }
     if (to.name === 'songs' && from.name === 'songs') return false
     if (savedPosition) return savedPosition
-    if (to.hash && to.name !== 'accept-invite') {
+    if (to.hash && to.name !== 'email-unsubscribe' && to.name !== 'accept-invite') {
       return { el: to.hash }
     }
 
@@ -341,7 +346,7 @@ router.afterEach((to, _from, failure) => {
 
 router.beforeEach((to, from, next) => {
   // The church was resolved on entry; avoid blocking drill-down and Back on a network round trip.
-  if (to.name === 'login' || to.name === 'accept-invite' || (isSongLibraryRoute(to.name) && isSongLibraryRoute(from.name))) {
+  if (to.name === 'email-unsubscribe' || to.name === 'login' || to.name === 'accept-invite' || (isSongLibraryRoute(to.name) && isSongLibraryRoute(from.name))) {
     next()
     return
   }
@@ -356,3 +361,4 @@ router.beforeEach((to, from, next) => {
       next()
     })
 })
+
