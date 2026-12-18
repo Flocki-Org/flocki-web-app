@@ -75,7 +75,7 @@ function toggleInitialVenue(id: number) {
 }
 
 function chooseGroup(groupId: number | null) {
-  patch({ groupId, excludedVenueIds: [], ...(!groupId && rotating.value ? { venueMode: 'fixed' } : {}), ...(savedVenue.value && props.modelValue.venueId !== CHURCH_VENUE_ID ? { venueId: null, venueName: null } : {}) })
+  patch({ groupId, attendanceMode: props.modelValue.attendanceMode === "group" && !groupId ? "both" : props.modelValue.attendanceMode, excludedVenueIds: [], ...(!groupId && rotating.value ? { venueMode: 'fixed' } : {}), ...(savedVenue.value && props.modelValue.venueId !== CHURCH_VENUE_ID ? { venueId: null, venueName: null } : {}) })
 }
 
 function chooseVenue(value: string) {
@@ -119,10 +119,12 @@ onMounted(async () => {
   }
 })
 
+const attendanceChanged = ref(false)
 const chooseType = (id: number) => {
   const type = types.value.find((entry) => entry.id === id)
   patch({
     eventTypeId: id,
+    ...(props.mode === 'create' && !attendanceChanged.value ? {attendanceMode: type?.tracksAttendance ? 'both' : 'off'} : {}),
     ...(props.mode === 'create' && !rotating.value && props.modelValue.venueId === undefined &&
       type?.defaultLocation === 'church' && venues.value.some(v => v.id === CHURCH_VENUE_ID)
       ? { venueId: CHURCH_VENUE_ID } : {}),
@@ -157,7 +159,7 @@ const saveAddress = async () => {
       </select>
       <p v-if="selectedType && !serviceOnly" class="mt-1 text-xs text-gray-500">
         {{ selectedType.hasOrderOfService ? 'Has an order of service.' : 'No order of service.' }}
-        {{ selectedType.tracksAttendance ? 'Attendance can be tracked later.' : '' }}
+
       </p>
     </div>
 
@@ -171,7 +173,21 @@ const saveAddress = async () => {
       <textarea id="event-description" class="app-field min-h-20" :value="modelValue.description ?? ''" @input="patch({ description: ($event.target as HTMLTextAreaElement).value })" />
     </div>
 
-    <fieldset v-if="seriesFields || onceOff" class="space-y-2 rounded-lg border border-slate-200 p-4 text-sm">
+    <fieldset class="rounded-xl border border-gray-200 p-4 space-y-2">
+      <label class="flex items-center gap-2 font-medium">
+        <input type="checkbox" :checked="!!modelValue.attendanceMode && modelValue.attendanceMode !== 'off'"
+          @change="attendanceChanged = true; patch({attendanceMode: ($event.target as HTMLInputElement).checked ? 'both' : 'off'})">
+        Track attendance
+      </label>
+      <template v-if="modelValue.attendanceMode && modelValue.attendanceMode !== 'off'">
+        <p v-if="modelValue.groupId" class="text-sm text-gray-600">Start with the group list and add visitors for each meeting.</p>
+        <select v-else class="app-field" aria-label="Attendance method" :value="modelValue.attendanceMode"
+          @change="attendanceChanged = true; patch({attendanceMode: ($event.target as HTMLSelectElement).value})">
+          <option value="names">Names</option><option value="room">Headcount only</option><option value="both">Names and headcount</option>
+        </select>
+      </template>
+    </fieldset>
+    <fieldset id="event-website" v-if="seriesFields || onceOff" class="space-y-2 rounded-lg border border-slate-200 p-4 text-sm">
       <legend class="app-label px-1">Church website</legend>
       <label class="flex items-center gap-2 font-medium">
         <input type="checkbox" :checked="modelValue.websitePublic" @change="setWebsitePublic(($event.target as HTMLInputElement).checked)" />

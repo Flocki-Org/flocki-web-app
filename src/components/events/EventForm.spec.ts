@@ -16,7 +16,7 @@ it('requires public visibility for immediate display and clears it when hidden',
     },
   })
   await flushPromises()
-  const [visible, immediate] = view.findAll('fieldset')[0].findAll('input')
+  const [visible, immediate] = view.get('#event-website').findAll('input')
   expect(immediate.attributes('disabled')).toBeDefined()
   await visible.setValue(true)
   await immediate.setValue(true)

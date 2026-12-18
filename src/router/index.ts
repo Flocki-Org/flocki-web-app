@@ -199,6 +199,9 @@ const router = createRouter({
           component: () => import('@/views/Events/EventsCalendarView.vue'),
         },
         {
+          path: 'attendance', name: 'attendance', component: () => import('@/views/Attendance.vue'),
+        },
+        {
           path: 'events/list',
           name: 'event-list',
           component: () => import('@/views/Events/EventListView.vue'),

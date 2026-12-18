@@ -68,6 +68,7 @@ export interface Recurrence {
 }
 
 interface WebsiteVisibility {
+  attendanceMode?: string
   websitePublic?: boolean
   websiteImmediate?: boolean
   websiteDetails?: string | null
@@ -465,6 +466,7 @@ export function planItemPayload(item: PlanItem, worshipTeamGroupId?: number | nu
 
 export function websitePayload(event: WebsiteVisibility) {
   return {
+    ...(event.attendanceMode ? { attendanceMode: event.attendanceMode } : {}),
     websitePublic: !!event.websitePublic,
     websiteImmediate: !!event.websitePublic && !!event.websiteImmediate,
     websiteDetails: event.websiteDetails?.trim() || null,

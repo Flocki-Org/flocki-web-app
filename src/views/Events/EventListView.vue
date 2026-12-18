@@ -70,7 +70,7 @@ function detailLink(event: Occurrence, edit?: 'series' | 'date') {
   <div class="app-page">
     <header class="app-page-header">
       <h1 class="grow min-w-0">Event list</h1>
-      <router-link class="app-link-btn" :to="{ name: 'events' }">Calendar</router-link>
+      <router-link class="app-link-btn" :to="{ name: 'events' }">Calendar</router-link><router-link class="app-link-btn" to="/attendance">Past attendance</router-link>
       <router-link v-if="hasPermission('events.create')" class="app-link-btn" :to="{ name: 'events', query: { create: '1' } }">Add event</router-link>
     </header>
 
