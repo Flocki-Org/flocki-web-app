@@ -169,6 +169,7 @@ function dateChanges(current: Occurrence, value: EventDraft) {
   return {
     title: value.title.trim(),
     description: value.description || null,
+    attendanceMode: value.attendanceMode,
     ...(!current.isRecurring ? websitePayload(value) : {}),
     date: value.startDate === current.date ? undefined : value.startDate,
     startTime: value.startTime || null,
@@ -295,6 +296,7 @@ async function loadBookletRequest() {
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>
       </router-link>
       <h1 class="grow min-w-0" :class="{ 'line-through': occurrence.status === 'cancelled' }">{{ occurrence.title }}</h1>
+      <router-link v-if="occurrence.status !== 'cancelled'" class="app-link-btn" :to="{path:'/attendance',query:{meeting:occurrence.seriesId+':'+occurrence.originalDate,end:occurrence.date}}">Attendance</router-link>
       <span class="rounded-full px-2.5 py-0.5 text-xs font-medium text-white" :style="{ background: typeColour(occurrence.eventType.colour) }">
         {{ occurrence.eventType.name }}
       </span>

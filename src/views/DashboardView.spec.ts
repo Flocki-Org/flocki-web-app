@@ -1,7 +1,7 @@
 import { flushPromises, mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import DashboardView from './DashboardView.vue'
-vi.mock('@/accessSession', () => ({ hasPermission: () => false, hasAnyScope: () => false }))
+vi.mock('@/accessSession', () => ({ accessIdentity: {value:null}, hasPermission: () => false, hasAnyScope: () => false }))
 vi.mock('@/api/events', () => ({ eventsApi: {} }))
 it('does not fetch restricted data and preserves the chosen layout when reset fails', async () => {
   const widgets = [{ id: 'this_week', visible: false }, { id: 'services_to_plan', visible: true }]

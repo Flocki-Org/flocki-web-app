@@ -9,6 +9,7 @@ export type AccessIdentity = {
   grants: Grant[]
   roles: { id: number; name: string; key: string }[]
   superadmin: boolean
+  canRecordAttendance?: boolean
   ledStudyIds?: number[]
   ledMinistryIds?: number[]
   administeredGroupIds?: number[]
@@ -78,6 +79,7 @@ const routePermissions: Record<string, string[]> = {
 }
 
 export function canOpenRoute(name: unknown): boolean {
+  if (name === 'attendance') return !!(accessIdentity.value?.canRecordAttendance || accessIdentity.value?.superadmin || accessIdentity.value?.ledStudyIds?.length || hasPermission('events.create'))
   if (name === 'my-tasks') return hasPermission('people_flows.view') && hasPermission('people.view')
   if (name === 'ministry-rosters' || name === 'bible-reading') return hasPermission('departments.view') || hasPermission('departments.edit') || Boolean(accessIdentity.value?.ledMinistryIds?.length)
 

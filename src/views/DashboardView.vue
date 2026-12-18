@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { hasAnyScope, hasPermission } from '@/accessSession'
+import { accessIdentity, hasAnyScope, hasPermission } from '@/accessSession'
 import { sectionIcons } from '@/components/SectionIconData'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
-import { computed, inject, ref } from 'vue'
+import { computed, inject, ref, onMounted } from 'vue'
 import { eventsApi, type Occurrence, type SongUsage } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
@@ -143,6 +143,16 @@ const resetLayout = async () => {
 const personName = (person: Record<string, any>) =>
   [person.preferredName || person.firstName, person.lastName].filter(Boolean).join(' ')
 
+const pendingAttendance = ref<{key:string, title:string, date:string}[]>([])
+onMounted(async () => {
+  if (!accessIdentity.value?.canRecordAttendance) return
+  try {
+    pendingAttendance.value = (await axios.get('/attendance/outstanding')).data
+  } catch {
+    // A failed shortcut should not block the rest of the dashboard.
+    pendingAttendance.value = []
+  }
+})
 const statusLabel = (status: string) => status.replaceAll('_', ' ')
 </script>
 
@@ -162,6 +172,18 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
       </template>
     </div>
 
+    <section v-if="pendingAttendance.length" class="app-panel p-4 mb-4">
+      <header class="flex items-center justify-between">
+        <h2>Attendance to complete · {{pendingAttendance.length}}</h2>
+        <router-link to="/attendance">View all</router-link>
+      </header>
+      <router-link v-for="meeting in pendingAttendance.slice(0,3)" :key="meeting.key"
+        :to="{path:'/attendance',query:{meeting:meeting.key}}"
+        class="flex items-center justify-between py-3 border-t border-gray-100 mt-2">
+        <span>{{meeting.title}} · {{dayjs(meeting.date).format('D MMM')}}</span>
+        <span>Take attendance →</span>
+      </router-link>
+    </section>
     <LoadingIndicator v-if="loading" label="Loading dashboard…" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
       Couldn't load the dashboard. <button type="button" class="app-link-btn" @click="load">Try again</button>

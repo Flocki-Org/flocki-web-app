@@ -318,7 +318,7 @@ const addEvent = () => {
       </router-link>
       <h1 class="grow min-w-0">
         {{ group?.name }}
-      </h1>
+      </h1><router-link v-if="group" class="app-link-btn" :to="{path:'/attendance',query:{group:group.id}}">Attendance</router-link>
       <span v-if="group?.status" class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium capitalize text-sky-800">{{ group.status }}</span>
       <RouterLink v-if="group?.status === 'active' && (ledStudy || hasPermission('addresses.view'))" class="app-link-btn" :to="{ name: 'member-maps', params: { kind: 'groups', id: group.id } }">Address map</RouterLink>
       <Button v-if="group && hasPermission('groups.edit')" stealth @click="openEdit">Edit group</Button>
