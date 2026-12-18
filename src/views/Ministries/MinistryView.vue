@@ -290,7 +290,7 @@ const unassignGroup = async (groupId: number, name: string) => {
                       <span class="block text-xs text-slate-600">{{ group.memberCount ?? group.members?.length ?? 0 }} {{ (group.memberCount ?? group.members?.length) === 1 ? 'member' : 'members' }}</span>
                     </span>
                     <span class="hidden shrink-0 gap-1 sm:flex" aria-hidden="true">
-                      <PersonAvatar v-for="person in (group.members || []).filter((person: MinistryMember) => person.profileImage?.id || person.externalImageUrl).slice(0, 3)"
+                      <PersonAvatar v-for="person in (group.members || []).slice(0, 3)"
                         :key="person.personId" :person="person" />
                     </span>
                     <svg viewBox="0 0 24 24" class="size-5 shrink-0 text-slate-500 group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>

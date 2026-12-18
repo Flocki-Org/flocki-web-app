@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest'
-import {actionLabel,definition,initials,nextStep,type Flow,type Card} from './peopleFlows'
+import {actionLabel,definition,nextStep,type Flow,type Card} from './peopleFlows'
 
 const f={steps:[1,2,3,4].map(id=>({id,name:'Class '+id,audience:['group'],actions:[],instructions:''}))} as Flow
 const c={step:2,credits:[1]} as Card
@@ -14,7 +14,6 @@ describe('People Flows',()=>{
  it('keeps audience previews out of writes',()=>{
  expect(definition(f).steps[0]).not.toHaveProperty('audience')
  })
- it('uses initials in place of missing photos',()=>expect(initials('Anne   Smith')).toBe('AS'))
 })
 
 it('preserves same-day deadlines and clears removed defaults', () => {

@@ -16,14 +16,12 @@ import Icon from "./FlowIcon.vue";
 import { useRoute, onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import type { AxiosInstance } from "axios";
 import { accessIdentity, hasPermission } from "@/accessSession";
-import CachedImage from "@/components/CachedImage.vue";
-import { getPersonImageUrl } from "@/imageUtils";
+import PersonAvatar from "@/components/people/PersonAvatar.vue";
 import {
   actionLabel,
   taskOwner,
   sharedReminder,
   definition,
-  initials,
   nextStep,
   type Flow,
   type Card,
@@ -123,8 +121,7 @@ const selected = ref<number>(),
   message = ref(""),
   error = ref("");
 const dragging = ref<Card>(),
-  adding = ref(false),
-  failed = ref<number[]>([]);
+  adding = ref(false);
 const available = computed(() =>
   flows.value.filter(
     (f) =>
@@ -943,12 +940,10 @@ const days = (c: Card) =>
                 "
                 draggable="false"
               >
-                <CachedImage
-                  v-if="c.image && !failed.includes(c.id)"
+                <PersonAvatar
                   class="avatar"
-                  :src="getPersonImageUrl({ profileImage: { id: c.image } })"
-                  @error="failed.push(c.id)"
-                /><span v-else class="avatar">{{ initials(c.name) }}</span>
+                  :person="{ id: c.person, name: c.name, profileImage: { id: c.image } }"
+                />
                 <span
                   >{{ c.name
                   }}<small v-if="!compact" class="row" :title="date(c.entered)"
@@ -1382,20 +1377,9 @@ button.identity {
   height: 14px;
 }
 .avatar {
-  flex: none;
-  display: grid;
-  place-items: center;
   width: 41px;
   height: 41px;
-  border-radius: 50%;
-  background: #dff0fa;
-  color: #145e8c;
   font-size: 14px;
-  object-fit: cover;
-}
-.card:nth-child(odd) .avatar {
-  background: #dff3ed;
-  color: #155f56;
 }
 .advance {
   width: 100%;

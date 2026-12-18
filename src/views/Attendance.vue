@@ -2,12 +2,12 @@
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { onBeforeRouteLeave, useRoute } from "vue-router";
 import { axios } from "@/axios";
+import AvatarBadge from "@/components/AvatarBadge.vue";
 import dayjs from "dayjs";
 import {
   totals,
   remaining,
   labels,
-  initials,
   type Meeting,
   type Member,
   type Register,
@@ -691,10 +691,7 @@ function discard() {
                     :key="person.id"
                   >
                     <div class="identity" role="rowheader">
-                      <span aria-hidden="true" class="avatar">{{
-                        initials(person.name)
-                      }}</span
-                      ><b>{{ person.name }}</b>
+                      <AvatarBadge class="avatar" :name="person.name" :identity="person.personId ?? person.id" /><b>{{ person.name }}</b>
                     </div>
                     <div v-for="n in [1, 2, 3]" role="cell" :key="n">
                       <button

@@ -71,16 +71,6 @@ export function definition(f: Flow) {
     })),
   };
 }
-export function initials(name: string) {
-  return name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((w) => w[0])
-    .join("")
-    .toUpperCase();
-}
-
 export function taskOwner(card: Card, userId?: number) {
   const key = card.ownerKey ?? card.assignee;
   const kind = key?.split(":")[0];

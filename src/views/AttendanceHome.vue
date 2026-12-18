@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
+import AvatarBadge from "@/components/AvatarBadge.vue";
 import dayjs from "dayjs";
 import Icon from "./AttendanceIcon.vue";
 import {
-  initials,
   labels,
   streak,
   totals,
@@ -429,7 +429,7 @@ const individual = computed(() =>
           historyDialog?.showModal();
         "
       >
-        <span class="avatar">{{ initials(person.name) }}</span>
+        <AvatarBadge class="avatar" :name="person.name" :identity="person.personId ?? person.id" />
         <span class="grow"
           ><b>{{ person.name }}</b
           ><small

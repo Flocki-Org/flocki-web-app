@@ -1,14 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import AvatarBadge from '@/components/AvatarBadge.vue'
 import { accessIdentity } from '@/accessSession'
 import { axios } from '@/axios'
 import { loadProfileAvatar } from '@/profileAvatarCache'
 
 const url = ref('')
-const initials = computed(() => {
-  const user = accessIdentity.value?.user
-  return [user?.firstName, user?.lastName]
-    .map(name => Array.from(name?.trim() || '')[0] || '').join('').toUpperCase() || '·'
+const name = computed(() => {
+  const identity = accessIdentity.value
+  return [identity?.person?.firstName ?? identity?.user.firstName,
+    identity?.person?.lastName ?? identity?.user.lastName].filter(Boolean).join(' ')
+})
+const identityKey = computed(() => {
+  const identity = accessIdentity.value
+  return identity?.person?.id ?? identity?.user.personId ?? (identity ? `account:${identity.user.id}` : null)
 })
 
 const photo = computed(() => {
@@ -47,8 +52,7 @@ watch(() => photo.value ? JSON.stringify(photo.value) : null,
 </script>
 
 <template>
-  <span class="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-sky-100 font-semibold text-sky-800" aria-hidden="true">
-    <img v-if="url" :src="url" alt="" class="h-full w-full object-cover">
-    <span v-else>{{ initials }}</span>
-  </span>
+  <AvatarBadge :name="name" :identity="identityKey">
+    <img v-if="url" :src="url" alt="" class="absolute inset-0 h-full w-full object-cover" @error="url = ''">
+  </AvatarBadge>
 </template>
