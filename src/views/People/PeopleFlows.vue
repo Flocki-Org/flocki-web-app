@@ -494,7 +494,9 @@ function command(
       (c && owner(c).shared ? owner(c).label + ". " + sharedReminder + "\n" : "") +
       (audience
         ? "Notify eligible recipients from the selected " + audience + "."
-        : "No notifications will be sent."),
+        : ["enrol", "advance", "complete", "assign"].includes(op)
+          ? "Matching notification rules will apply."
+          : "No step notifications will be sent."),
     buttons[op] || "Confirm",
     (reason) => {
       opened.value = undefined;
@@ -585,7 +587,7 @@ function lifecycle(f: Flow, action: string) {
             " · " +
             (s.audience.length
               ? "Notify by " + s.audience.join(", ")
-              : "No notifications"),
+              : "No step entry rules"),
         )
         .join("\n"),
       "Publish",

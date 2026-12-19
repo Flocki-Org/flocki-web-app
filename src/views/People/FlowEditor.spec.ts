@@ -4,6 +4,9 @@ import { reactive } from "vue";
 import { describe, it, expect, vi } from "vitest";
 import FlowEditor from "./FlowEditor.vue";
 import type { Flow } from "@/api/peopleFlows";
+vi.mock("../NotificationRulesView.vue", () => ({
+  default: { props: ["stepId"], template: '<div class="shared-rules">{{ stepId }}</div>' },
+}));
 vi.mock("vue-router", () => ({
   onBeforeRouteLeave: vi.fn(),
   onBeforeRouteUpdate: vi.fn(),
@@ -53,28 +56,17 @@ describe("Flow editor", () => {
     expect(wrapper.find('option[value="group:2"]').exists()).toBe(true);
   });
   it("keeps the selected step, instructions and recipients together when reordered", async () => {
-    const { wrapper, draft, click } = editor();
+    const { wrapper, draft } = editor();
     await wrapper.get("textarea").setValue("Arrive early");
-    await click("Add notification");
-    await wrapper.get("input[type=search]").setValue("elder");
-    expect(wrapper.findAll(".results label")).toHaveLength(1);
-    await wrapper.get(".results input").setValue(true);
-    await click("Done");
+    const rule = { eventType: "people_flow.step_entered", targetKind: "group" as const,
+      targetId: "2", enabled: true, scopeId: null, scopeRoleId: null };
+    draft.steps[0].rules = [rule];
     await wrapper.get('[aria-label="Move down"]').trigger("click");
     expect(draft.steps[1].instructions).toBe("Arrive early");
-    expect(draft.steps[1].actions[0].targets).toEqual(["group:2"]);
+    expect(draft.steps[1].rules).toEqual([rule]);
     expect(wrapper.get("[aria-current]").text()).toContain("Introduction");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("save")).toHaveLength(1);
-  });
-  it("opens the invalid step instead of submitting a notification without recipients", async () => {
-    const { wrapper, click } = editor();
-    await click("Add notification");
-    await wrapper.get("select").setValue("1");
-    await wrapper.get("form").trigger("submit");
-    expect(wrapper.get("[role=alert]").text()).toContain("Introduction");
-    expect(wrapper.find(".picker").exists()).toBe(true);
-    expect(wrapper.emitted("save")).toBeUndefined();
   });
   it("protects enrolled flows while allowing instructions and notification changes", async () => {
     const { wrapper } = editor(true);
@@ -84,8 +76,16 @@ describe("Flow editor", () => {
     expect(
       wrapper.get('[aria-label="Allow steps to be completed in any order"]').attributes("disabled"),
     ).toBeDefined();
-    expect(
-      wrapper.get('[aria-label="Notify the operator"]').attributes("disabled"),
-    ).toBeUndefined();
+    expect(wrapper.find('[aria-label="Notify the operator"]').exists()).toBe(false);
+  });
+  it("binds the shared rule editor to the selected saved step", async () => {
+    const { wrapper, draft } = editor();
+    draft.steps[0].id = 15;
+    draft.steps[1].id = 28;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get(".shared-rules").text()).toBe("15");
+    expect(wrapper.text()).not.toContain("Add notification");
+    await wrapper.get('[aria-label="Select step"]').setValue("1");
+    expect(wrapper.get(".shared-rules").text()).toBe("28");
   });
 });
