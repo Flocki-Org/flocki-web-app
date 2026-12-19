@@ -136,9 +136,7 @@ export const defaultMenu: MenuSection[] = [
     subMenu: [
       { name: "All Services", to: { name: 'services' }, openForPath: '/services' },
       { name: "Sermons", to: { name: 'sermons' }, openForPath: '/sermons' },
-      { name: "All Service Templates", to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
-      { name: "Service Leaders", to: { name: 'service-leaders' } },
-      { name: "Bible Reading", to: { name: 'bible-reading' }, openForPath: '/services/bible-reading' },
+      { name: "Service templates", to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
     ],
   },
   {

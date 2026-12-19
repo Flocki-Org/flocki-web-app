@@ -38,6 +38,7 @@ onMounted(loadTypes)
           <option value="custom">Custom type</option>
         </select>
       </label>
+      <p v-if="type === 'service-leading'" class="mt-2 text-sm text-sky-800">The coordinator schedules services. Add eligible leaders through Groups and review automatic roles under Users &amp; Access.</p>
       <p v-if="failed" role="alert" class="text-sm text-red-700">Could not load ministry types. <button type="button" class="app-link-btn" @click="loadTypes">Try again</button></p>
       <p v-else class="text-xs text-slate-500">Each type can be used once. Renaming a ministry doesn’t change its type.</p>
     </div>

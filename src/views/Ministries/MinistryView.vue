@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { accessIdentity, hasPermission } from '@/accessSession'
+import LeaderMigration from './LeaderMigration.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { computed, inject, ref } from 'vue'
@@ -39,7 +40,7 @@ const roleName = ref('')
 const renaming = ref(false)
 const editing = ref(false)
 const saving = ref(false)
-const draft = ref({ name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, ministryType: '', customTypeLabel: '' })
+const draft = ref({ active: true, name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, ministryType: '', customTypeLabel: '' })
 const addingGroup = ref(false)
 const groupMode = ref<'new' | 'existing'>('new')
 const groupDraft = ref({ name: '', description: '' })
@@ -52,12 +53,12 @@ const messageOf = (err: unknown, fallback: string) => {
 
 function canViewGroup(id: number) {
   return hasPermission('groups.view') || accessIdentity.value?.ledStudyIds?.includes(id) ||
-    accessIdentity.value?.administeredGroupIds?.includes(id)
+    accessIdentity.value?.coordinatedGroupIds?.includes(id) || accessIdentity.value?.administeredGroupIds?.includes(id)
 }
 
 function canManageMembers(id: number) {
   return hasPermission('groups.edit') || hasPermission('groups.assign_leaders') ||
-    accessIdentity.value?.administeredGroupIds?.includes(id)
+    accessIdentity.value?.coordinatedGroupIds?.includes(id) || accessIdentity.value?.administeredGroupIds?.includes(id)
 }
 
 const loadUnassigned = () => {
@@ -130,6 +131,7 @@ const saveRoleName = async () => {
 const openEdit = () => {
   if (!ministry.value) return
   draft.value = {
+    active: ministry.value.active !== false,
     name: ministry.value.name || '',
     description: ministry.value.description || '',
     icon: ministry.value.icon ?? null,
@@ -152,7 +154,7 @@ const saveMinistry = async () => {
       name: draft.value.name.trim(),
       description: draft.value.description.trim() || null,
       icon: draft.value.icon,
-      ...(accessIdentity.value?.superadmin ? { showInMainMenu: draft.value.showInMainMenu } : {}),
+      ...(accessIdentity.value?.superadmin ? { showInMainMenu: draft.value.showInMainMenu, active: draft.value.active } : {}),
       addressMapEnabled: draft.value.addressMapEnabled,
       rosterEnabled: draft.value.rosterEnabled,
       ...(draft.value.ministryType ? { ministryType: draft.value.ministryType } : {}),
@@ -248,11 +250,18 @@ const unassignGroup = async (groupId: number, name: string) => {
         <h1 class="flex min-w-0 items-center gap-2"><MinistryIcon :icon="ministry?.icon" class="size-6 shrink-0 text-sky-800" /><span class="min-w-0 break-words">{{ ministry?.name }}</span></h1>
         <p v-if="ministry?.ministryTypeLabel" class="mt-1 text-sm text-slate-600">{{ ministry.ministryTypeLabel }}</p>
       </div>
-      <RouterLink v-if="ministry?.rosterEnabled" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
+      <RouterLink v-if="ministry?.rosterEnabled && ministry.active !== false" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
       <RouterLink v-if="ministry?.addressMapEnabled && hasPermission('addresses.view')" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
+      <RouterLink v-if="ministry && accessIdentity?.superadmin" class="app-link-btn" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">Ministry roles</RouterLink>
       <Button v-if="ministry && hasPermission('departments.edit')" stealth @click="openEdit">Edit ministry</Button>
     </div>
 
+    <template v-if="ministry && accessIdentity?.superadmin">
+      <p v-if="ministry.accessConfigured === false" class="mb-4 rounded-xl bg-sky-50 p-3 text-sm text-sky-950">
+        Automatic roles have not been configured. <RouterLink class="underline" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">Review suggested roles</RouterLink>
+      </p>
+      <LeaderMigration v-if="ministry.active !== false && ministry.ministryType === 'service-leading'" @linked="loadMinistry(route.params.id)" />
+    </template>
     <div class="app-detail-grid" v-if="ministry">
       <div class="app-detail-primary space-y-4">
         <section class="app-panel">
@@ -357,6 +366,10 @@ const unassignGroup = async (groupId: number, name: string) => {
     <div class="space-y-3">
       <label class="block text-sm"><span class="app-label">Name</span><input v-model="draft.name" class="app-field" /></label>
       <label class="block text-sm"><span class="app-label">Description</span><textarea v-model="draft.description" class="app-field" rows="3"></textarea></label>
+      <label v-if="accessIdentity?.superadmin" class="flex items-start gap-2 text-sm">
+        <input v-model="draft.active" type="checkbox" class="mt-1 accent-sky-700">
+        <span>Active ministry<span class="block text-xs text-slate-600">Deactivation suspends inherited roles and hides the ministry from the menu. Reactivating restores current members’ roles.</span></span>
+      </label>
       <MinistryIconPicker v-if="editing" v-model="draft.icon" />
       <MinistrySettingsFields v-if="editing" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"

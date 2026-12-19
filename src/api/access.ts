@@ -1,6 +1,6 @@
 import { axios } from '@/axios'
 
-export type Scope = 'global' | 'assigned' | 'own' | 'team'
+export type Scope = 'global' | 'assigned' | 'own' | 'team' | 'ministry' | 'leading' | 'group'
 export type Grant = { permission: string; scope: Scope }
 export interface Permission {
   key: string
@@ -18,6 +18,7 @@ export interface Role {
   grants: Grant[]
 }
 export interface PersonAccess {
+  ministrySources?: { roleId: number; ministry: string; groupName?: string; position: string }[]
   personId: number
   personName?: string | null
   roleIds: number[]
@@ -53,6 +54,9 @@ export type RoleInput = Pick<Role, 'name' | 'description' | 'grants'>
 
 export const scopes: Record<Scope, string> = {
   global: 'Church-wide',
+  ministry: 'Granting ministry only',
+  leading: 'Services led',
+  group: 'Group',
   assigned: 'Assigned records',
   own: 'Own records',
   team: 'Team records',

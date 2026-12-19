@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { accessIdentity, hasPermission } from '@/accessSession'
+import MinistryRolesPanel from './MinistryRolesPanel.vue'
 import GroupAccessPanel from './GroupAccessPanel.vue'
 import AccountsAccessPanel from './AccountsAccessPanel.vue'
 import RoleAccessPanel from './RoleAccessPanel.vue'
@@ -14,15 +15,19 @@ const tabs = [
   { id: 'roles', label: 'Roles & permissions', grants: ['roles.view'] },
   { id: 'people', label: 'People & access', grants: ['roles.view'] },
   { id: 'groups', label: 'Group access', grants: ['roles.view'] },
+  { id: 'ministries', label: 'Ministry roles', grants: ['roles.view'] },
   { id: 'audit', label: 'Access audit', grants: ['audit.view'] },
 ] as const
 type Tab = (typeof tabs)[number]['id']
 const selected = ref<Tab>('accounts')
 const person = ref<PersonChoice>()
 const route = useRoute()
-const available = computed(() => tabs.filter(choice => (choice.id !== "groups" || accessIdentity.value?.superadmin) && choice.grants.some(grant => hasPermission(grant, 'global'))))
+const available = computed(() => tabs.filter(choice => (!["groups", "ministries"].includes(choice.id) || accessIdentity.value?.superadmin) && choice.grants.some(grant => hasPermission(grant, 'global'))))
 const tab = computed(() => available.value.find(choice => choice.id === selected.value)?.id ?? available.value[0]?.id)
 
+watch(() => route.query.ministryType, value => {
+  if (typeof value === 'string') selected.value = 'ministries'
+}, { immediate: true })
 watch(() => route.query.person, value => {
   if (typeof value !== 'string' || !/^\d+$/.test(value)) return
   const id = Number(value)
@@ -59,6 +64,7 @@ function selectPerson(value: PersonChoice) {
       <RoleAccessPanel v-else-if="tab === 'roles'" />
       <PersonAccessPanel v-else-if="tab === 'people'" :initial-person="person" />
       <GroupAccessPanel v-else-if="tab === 'groups'" />
+      <MinistryRolesPanel v-else-if="tab === 'ministries'" :initial-type="String(route.query.ministryType || '')" />
       <AccessAuditPanel v-else-if="tab === 'audit'" />
       <p v-else class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-600">Your account does not have access-management permissions.</p>
     </main>

@@ -245,8 +245,7 @@ const router = createRouter({
         {
           path: 'services/service-leaders',
           name: 'service-leaders',
-          component: () => import('@/views/Events/MinistryRosterView.vue'),
-          props: { kind: 'serviceLeaders' },
+          component: () => import('@/views/Ministries/ServiceLeadersRedirect.vue'),
         },
         {
           path: 'services/templates',

@@ -39,7 +39,6 @@ const statusLabel: Record<string, string> = {
   <div class="app-page">
     <div class="app-page-header">
       <h1 class="grow">Services</h1>
-      <router-link v-if="hasPermission('services.assign_leader')" class="app-link-btn" :to="{ name: 'service-leaders' }">Service leaders</router-link>
       <router-link v-if="hasPermission('service_templates.view')" class="app-link-btn" :to="{ name: 'named-service-templates' }">Manage templates</router-link>
       <router-link v-if="hasPermission('events.create')" class="rounded-md bg-sky-600 px-3.5 py-2 text-sm font-medium text-white no-underline hover:bg-sky-700" :to="{ name: 'new-service-plan' }">Create service plan</router-link>
       <router-link v-if="hasPermission('service_templates.create')" class="app-link-btn" :to="{ name: 'new-service-template' }">Create template</router-link>
@@ -64,6 +63,7 @@ const statusLabel: Record<string, string> = {
               <tr>
                 <th>Date</th>
                 <th>Service</th>
+                <th v-if="services.some(s => s.leaderEnabled)">Leader</th>
                 <th>Plan</th>
                 <th></th>
               </tr>
@@ -80,6 +80,12 @@ const statusLabel: Record<string, string> = {
                     <span class="mr-1 inline-block h-2 w-2 rounded-full" :style="{ background: typeColour(service.eventType.colour) }" />
                     {{ service.eventType.name }}
                   </p>
+                </td>
+                <td v-if="services.some(s => s.leaderEnabled)">
+                  <span v-if="service.leaderReply === 'declined' || service.leaderReply === 'unavailable'" class="text-amber-800">Needs replacement</span>
+                  <template v-else>{{ service.leaderName || 'Unassigned' }}
+                    <span v-if="service.leaderReply" class="block text-xs capitalize text-slate-500">{{ service.leaderReply }}</span>
+                  </template>
                 </td>
                 <td>
                   <span class="rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">

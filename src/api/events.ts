@@ -107,6 +107,9 @@ export type CreatedEventSeries = EventSeries & {
 }
 
 export interface Occurrence extends WebsiteVisibility {
+  leaderEnabled?: boolean
+  leaderName?: string | null
+  leaderReply?: string | null
   key: string
   id?: number | null
   seriesId: number
@@ -205,6 +208,14 @@ export interface Plan {
   effectiveWorshipTeamGroupId?: number | null
   effectiveWorshipTeamGroupName?: string | null
   occurrence: Occurrence
+  leadingMinistryId?: number | null
+  leadingRoster?: boolean
+  leaderReply?: string | null
+  leaderReview?: boolean
+  finalLeaderName?: string | null
+  leaderSlotId?: number | null
+  leaderRevision?: number | null
+  canAssignLeader?: boolean
   serviceLeader?: { id: number; name: string } | null
   initialised: boolean
   status: 'draft' | 'final'

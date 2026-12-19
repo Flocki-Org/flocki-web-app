@@ -19,10 +19,11 @@ const series = computed(() => {
   return [...options.values()].sort((left, right) => right.count - left.count)
 })
 const filter = ref(series.value[0]?.id ?? 0)
-const mode = ref<'services' | 'weekly'>(allServices.value.length ? 'services' : 'weekly')
+const leading = computed(() => props.ministryType === 'service-leading')
+const mode = ref<'services' | 'weekly'>(leading.value || allServices.value.length ? 'services' : 'weekly')
 const corporate = computed(() => props.ministryType === 'corporate-bible-reading')
 const readersOnly = computed(() => corporate.value && mode.value === 'services')
-const label = ref(corporate.value ? 'Corporate Scripture reading' : props.ministryType === 'preaching' ? 'Preach' : props.ministryName.slice(0, 120))
+const label = ref(leading.value ? 'Lead service' : corporate.value ? 'Corporate Scripture reading' : props.ministryType === 'preaching' ? 'Preach' : props.ministryName.slice(0, 120))
 const time = ref('')
 const weekday = ref(new Date(props.start + 'T12:00:00').getDay())
 const choices = ref<Record<string, string>>({})
@@ -59,7 +60,7 @@ const rostered = computed(() => {
 })
 const options = computed(() => [
   ...props.people.map(person => ({ ...person, key: 'person:' + person.id })),
-  ...(readersOnly.value ? [] : props.teams.map(team => ({ ...team, key: 'team:' + team.id }))),
+  ...(leading.value || readersOnly.value ? [] : props.teams.map(team => ({ ...team, key: 'team:' + team.id }))),
 ])
 const available = computed(() => displayed.value.filter(row => !rostered.value.has(row.key)))
 const selected = computed<DutyInput[]>(() => (mode.value === 'weekly' ? weeklyRows.value : serviceRows.value).flatMap(row => {
@@ -129,7 +130,7 @@ function close() {
         </div>
         <button type="button" class="app-link-btn shrink-0" :disabled="saving" @click="close">Close</button>
       </div>
-      <div class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Schedule type">
+      <div v-if="!leading" class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Schedule type">
         <button v-for="option in (['services', 'weekly'] as const)" :key="option" type="button"
           class="rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
           :class="mode === option ? 'border-sky-300 bg-sky-100 text-sky-900' : 'border-slate-200 bg-white text-slate-700'"
@@ -151,7 +152,7 @@ function close() {
             <option v-for="(name, day) in ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']" :key="day" :value="day">{{ name }}</option>
           </select>
         </label>
-        <label v-if="!readersOnly" class="block text-sm font-medium text-slate-700">
+        <label v-if="!leading && !readersOnly" class="block text-sm font-medium text-slate-700">
           Duty name
           <input v-model="label" class="app-field mt-1" :disabled="saving" maxlength="120" required />
         </label>
@@ -164,7 +165,7 @@ function close() {
 
     <details v-if="available.length && options.length" class="border-b border-slate-100 px-4 py-3 sm:px-5">
       <summary class="cursor-pointer text-sm font-semibold text-sky-800">Paste names from a spreadsheet</summary>
-      <p class="mt-2 text-sm text-slate-600">Paste one column of {{ readersOnly ? 'full names' : 'person or team names' }}, starting at the first open date below. Leave a blank line to skip a date. Check the rows before saving.</p>
+      <p class="mt-2 text-sm text-slate-600">Paste one column of {{ leading || readersOnly ? 'full names' : 'person or team names' }}, starting at the first open date below. Leave a blank line to skip a date. Check the rows before saving.</p>
       <textarea v-model="pasteText" class="app-field mt-2 w-full" rows="4" aria-label="Names to paste" :disabled="saving" />
       <div class="mt-2 flex flex-wrap items-center gap-3">
         <button type="button" class="app-link-btn" :disabled="saving || !pasteText.trim()" @click="pasteNames">Fill matching names</button>
@@ -173,7 +174,7 @@ function close() {
     </details>
 
     <p v-if="error" class="border-b border-red-100 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{{ error }}</p>
-    <p v-if="!options.length" class="px-4 py-3 text-sm text-amber-900">Add active {{ readersOnly ? 'members' : 'members or teams' }} to this ministry before making assignments.</p>
+    <p v-if="!options.length" class="px-4 py-3 text-sm text-amber-900">Add active {{ leading || readersOnly ? 'members' : 'members or teams' }} to this ministry before making assignments.</p>
     <p v-if="!displayed.length" class="p-4 text-sm text-slate-600">No active services in this date range.</p>
     <ul v-else class="divide-y divide-slate-100">
       <li v-for="row in displayed" :key="row.key" class="grid gap-2 px-4 py-3 sm:grid-cols-[10rem_1fr_minmax(12rem,2fr)] sm:items-center sm:px-5">
@@ -188,11 +189,11 @@ function close() {
         <select v-else :value="choices[row.key] || ''" class="app-field" :class="{ 'sm:col-span-2': !row.title }"
           :aria-label="'Assignment for ' + pretty(row.date) + (row.title ? ' ' + row.title : '')" :disabled="saving || !options.length"
           @change="choices[row.key] = ($event.target as HTMLSelectElement).value">
-          <option value="">{{ readersOnly ? 'Choose a reader' : 'Choose a person or team' }}</option>
+          <option value="">{{ leading ? 'Choose a leader' : readersOnly ? 'Choose a reader' : 'Choose a person or team' }}</option>
           <optgroup v-if="people.length" label="People">
             <option v-for="person in people" :key="person.id" :value="'person:' + person.id">{{ person.name }}</option>
           </optgroup>
-          <optgroup v-if="!readersOnly && teams.length" label="Teams">
+          <optgroup v-if="!leading && !readersOnly && teams.length" label="Teams">
             <option v-for="team in teams" :key="team.id" :value="'team:' + team.id">{{ team.name }}</option>
           </optgroup>
         </select>

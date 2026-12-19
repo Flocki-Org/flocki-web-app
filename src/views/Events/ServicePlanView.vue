@@ -153,6 +153,12 @@ async function saveCopyAsTemplate() {
 }
 const axios = inject<AxiosInstance>('axios')!
 const plan = ref<Plan | null>(null)
+function updateLeader(latest: Plan) {
+  // Keep unsaved edits to the order of service in place.
+  if (plan.value?.occurrence.key !== latest.occurrence.key) return
+  plan.value = latest
+  serviceLeader.value = latest.serviceLeader ?? null
+}
 const fullEditor = computed(() => isTemplate.value
   ? hasPermission(namedTemplateId.value || !props.namedTemplate ? 'service_templates.edit' : 'service_templates.create')
   : plan.value?.canEdit === true)
@@ -1249,9 +1255,9 @@ const printPlan = () => window.print()
       </label>
       <LoadingIndicator v-if="loading" label="Loading the order of service…" />
       <p v-else-if="loadFailed" class="app-empty-state"><button type="button" class="app-link-btn" @click="load">Try loading again</button></p>
-      <ServiceLeaderPicker v-if="!loading && !loadFailed && plan && !isTemplate && hasPermission('services.assign_leader')"
-        :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :assigned="serviceLeader"
-        :cancelled="plan.occurrence.status === 'cancelled'" @assigned="serviceLeader = $event" />
+      <ServiceLeaderPicker v-if="!loading && !loadFailed && plan?.leadingMinistryId && !isTemplate"
+        :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :plan="plan"
+        @updated="updateLeader" />
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
       <ServiceWorshipTeam v-if="!isTemplate && plan && (fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam)"
@@ -1663,7 +1669,7 @@ const printPlan = () => window.print()
     :title="heading" :date-label="dayjs(plan.occurrence.date).format('dddd D MMMM YYYY')"
     :items="items.map(item => ({ ...item, assignedGroupName: effectiveGroupName(item) }))" :starts="items.map((_, index) => plannedStart(index))" />
   <ServicePlanPrint v-if="!loading && !loadFailed && (plan || isTemplate)"
-    :title="namedTemplate ? templateName.trim() || heading : heading" :occurrence="plan?.occurrence" :is-template="isTemplate" :service-leader="serviceLeader?.name"
+    :title="namedTemplate ? templateName.trim() || heading : heading" :occurrence="plan?.occurrence" :is-template="isTemplate" :service-leader="plan?.leaderReview ? plan.finalLeaderName ?? undefined : serviceLeader?.name"
     :service-theme="serviceTheme" :status="status" :unsaved="hasUnsavedPlan" :items="items.map(item => ({ ...item, assignedGroupName: effectiveGroupName(item) }))"
     :starts="items.map((_, index) => plannedStart(index))" />
 </template>

@@ -13,7 +13,7 @@ const id = computed(() => String(props.ministryId ?? route.params.id))
 const dateString = (d: Date) => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
 const shift = (iso: string, days: number) => { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + days); return dateString(d) }
 const dateLabel = (iso: string) => new Intl.DateTimeFormat('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(iso + 'T12:00:00'))
-const start = ref(dateString(new Date()))
+const start = ref(typeof route.query?.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.start) ? route.query.start : dateString(new Date()))
 const end = computed(() => shift(start.value, 90))
 const services = ref<Roster | null>(null)
 const busy = ref(false)
@@ -40,6 +40,7 @@ watch([id, start], async () => {
 
 const slots = computed(() => services.value?.slots.filter(s => s.state !== 'cancelled') ?? [])
 const drafts = computed(() => slots.value.filter(s => s.state === 'draft'))
+const leading = computed(() => services.value?.ministryType === 'service-leading')
 const readingMinistry = computed(() => services.value?.ministryType === 'corporate-bible-reading')
 const forService = (service: RosterService) => slots.value.filter(s => s.serviceSeriesId === service.seriesId && s.serviceOriginalDate === service.originalDate)
 const standalone = computed(() => slots.value.filter(s => s.dutyDate).sort((a, b) => a.dutyDate!.localeCompare(b.dutyDate!)))
@@ -47,7 +48,7 @@ const open = (service?: RosterService, slot?: Duty) => {
   editing.value = slot || null
   chosen.value = slot ? (slot.personId ? 'person:' + slot.personId : 'team:' + slot.groupId) : ''
   draft.value = slot ? { ...slot } : {
-    label: readingMinistry.value ? 'Corporate Scripture reading' : service && services.value?.ministryType === 'preaching' ? 'Preach' : '',
+    label: leading.value ? 'Lead service' : readingMinistry.value ? 'Corporate Scripture reading' : service && services.value?.ministryType === 'preaching' ? 'Preach' : '',
     dutyDate: service ? null : start.value, serviceSeriesId: service?.seriesId ?? null,
     serviceOriginalDate: service?.originalDate ?? null, startTime: null, personId: null, groupId: null,
     planItemKind: service && readingMinistry.value ? 'reading' : null,
@@ -98,6 +99,10 @@ async function publish() {
   error.value = ''
   try {
     const result = await rostersApi.publish(id.value, drafts.value)
+    if (leading.value && services.value) {
+      services.value.slots = services.value.slots.filter(slot => !result.some(next =>
+        slot.serviceSeriesId === next.serviceSeriesId && slot.serviceOriginalDate === next.serviceOriginalDate))
+    }
     result.forEach(update)
     notice.value = result.length === 1 ? 'One assignment published.' : result.length + ' assignments published.'
   } catch (e) { error.value = detail(e, 'Could not publish the roster.') }
@@ -126,13 +131,14 @@ async function cancel(slot: Duty) {
         <div v-if="services?.canEdit && !quick" class="flex flex-wrap gap-2">
         <button class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" :disabled="busy || saving || !start"
           @click="quick = true; draft = null; error = ''">{{ readingMinistry ? 'Quick entry readings' : 'Quick entry' }}</button>
-        <button class="app-link-btn inline-flex gap-2" type="button" :disabled="busy || saving" @click="open()">
+        <button v-if="!leading" class="app-link-btn inline-flex gap-2" type="button" :disabled="busy || saving" @click="open()">
           <span aria-hidden="true">+</span> Standalone duty
         </button>
         </div>
       </div>
     </header>
 
+    <p v-if="leading && services?.canEdit" class="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">Choose one leader per service. A draft replacement leaves the published leader in place until you publish.</p>
     <div v-if="!quick" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
       <div class="flex flex-wrap items-center gap-2">
         <button type="button" class="app-link-btn" aria-label="Previous 13 weeks" @click="start = shift(start, -91)"><span aria-hidden="true">‹</span></button>
@@ -157,7 +163,7 @@ async function cancel(slot: Duty) {
         <label class="text-sm">Person or team<select v-model="chosen" class="app-field mt-1" required>
           <option value="">Choose someone</option>
           <optgroup v-if="services?.people.length" label="People"><option v-for="person in services.people" :key="person.id" :value="'person:' + person.id">{{ person.name }}</option></optgroup>
-          <optgroup v-if="services?.teams.length" label="Teams"><option v-for="team in services.teams" :key="team.id" :value="'team:' + team.id">{{ team.name }}</option></optgroup>
+          <optgroup v-if="!leading && services?.teams.length" label="Teams"><option v-for="team in services.teams" :key="team.id" :value="'team:' + team.id">{{ team.name }}</option></optgroup>
         </select></label>
         <div v-if="!draft.serviceSeriesId" class="text-sm"><label for="roster-duty-date">Date</label><DatePickerField id="roster-duty-date" v-model="draft.dutyDate" wrapper-class="mt-1" required /></div>
         <label v-if="!draft.serviceSeriesId" class="text-sm">Time (optional)<input v-model="draft.startTime" class="app-field mt-1" type="time"></label>
@@ -199,8 +205,8 @@ async function cancel(slot: Duty) {
               </div>
               <p v-else class="mt-1 text-xs text-slate-500">No one rostered</p>
             </div>
-            <button v-if="services.canEdit && service.status !== 'cancelled'" type="button" class="app-link-btn inline-flex items-center gap-1 justify-self-start"
-              @click="open(service)"><span aria-hidden="true">+</span> Add duty</button>
+            <button v-if="services.canEdit && service.status !== 'cancelled' && (!leading || !forService(service).length)" type="button" class="app-link-btn inline-flex items-center gap-1 justify-self-start"
+              @click="open(service)"><span aria-hidden="true">+</span> {{ leading ? 'Assign leader' : 'Add duty' }}</button>
           </li>
         </ul>
       </section>

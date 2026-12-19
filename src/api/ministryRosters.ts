@@ -20,8 +20,8 @@ export const ministryRosters = {
   },
   add: (groupId: number, personId: number) => axios.post(`/groups/${groupId}/members`, { personId, roleName: 'Member' }),
   remove: (groupId: number, personId: number) => axios.delete(`/groups/${groupId}/members/${personId}`),
-  assign: (seriesId: string, date: string, personId: number | null) =>
-    axios.put<RosterPerson | null>(`/events/occurrences/${seriesId}/${date}/service-leader`, { personId }).then(response => response.data),
+  assign: (seriesId: string, date: string, personId: number | null, slotId?: number | null, revision?: number | null) =>
+    axios.put<RosterPerson | null>(`/events/occurrences/${seriesId}/${date}/service-leader`, { personId, slotId, revision }).then(response => response.data),
 }
 
 export function rosterError(error: unknown, fallback: string) {

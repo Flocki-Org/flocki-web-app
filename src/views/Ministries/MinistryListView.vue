@@ -5,7 +5,7 @@ import MinistryIconPicker from '@/components/ministries/MinistryIconPicker.vue'
 import MinistrySettingsFields from './MinistrySettingsFields.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
-import { computed, inject, reactive, ref } from 'vue'
+import { computed, inject, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
@@ -25,6 +25,7 @@ const showError = ref(false)
 const errorMessage = ref("Couldn't load ministries. Please try again.")
 const creating = ref(false)
 const isSaving = ref(false)
+const useDefaults = ref(true)
 const leader = ref<PersonHit | null>(null)
 const draft = reactive({
   name: '',
@@ -34,8 +35,17 @@ const draft = reactive({
   groupNames: [''],
 })
 
+watch(() => draft.ministryType, (type, previous) => {
+  if (type === 'service-leading') {
+    if (!draft.name.trim()) draft.name = 'Service Leaders'
+    draft.rosterEnabled = true
+  } else if (previous === 'service-leading') {
+    if (draft.name === 'Service Leaders') draft.name = ''
+    draft.rosterEnabled = false
+  }
+})
 const showInMainMenu = computed({
-  get: () => draft.pinPreference ?? (draft.ministryType === 'worship'),
+  get: () => draft.pinPreference ?? ['worship', 'service-leading'].includes(draft.ministryType),
   set: value => { draft.pinPreference = value },
 })
 
@@ -49,7 +59,7 @@ const loadMinistries = () => {
   isLoading.value = true
   loadFailed.value = false
   axios
-    .get('/departments')
+    .get('/departments', accessIdentity.value?.superadmin ? { params: { include_inactive: true } } : undefined)
     .then((response) => {
       if (request !== loadSequence) return
       ministries.value = response.data || []
@@ -79,6 +89,7 @@ const resetDraft = () => {
 
 const openCreate = () => {
   resetDraft()
+  useDefaults.value = true
   creating.value = true
 }
 
@@ -114,6 +125,7 @@ const createMinistry = async () => {
       addressMapEnabled: draft.addressMapEnabled,
       rosterEnabled: draft.rosterEnabled,
       leaderPersonId: leader.value.id,
+      applyRoleDefaults: Boolean(accessIdentity.value?.superadmin && useDefaults.value),
       groupNames: draft.groupNames.map((name) => name.trim()).filter(Boolean),
     })
     window.dispatchEvent(new Event('flocki-pinned-ministries-changed'))
@@ -165,6 +177,7 @@ const createMinistry = async () => {
                     <MinistryIcon :icon="ministry.icon" class="size-5 shrink-0 text-sky-800" />
                     <div>
                       <router-link class="font-medium no-underline" :to="{ name: 'ministry', params: { id: ministry.id } }">{{ ministry.name }}</router-link>
+                      <span v-if="ministry.active === false" class="ml-2 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">Inactive</span>
                       <p v-if="ministry.ministryTypeLabel" class="mt-0.5 text-xs text-slate-600">{{ ministry.ministryTypeLabel }}</p>
                     </div>
                   </div>
@@ -203,8 +216,15 @@ const createMinistry = async () => {
       <MinistrySettingsFields v-if="creating" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" :can-pin="accessIdentity?.superadmin" />
+      <label v-if="accessIdentity?.superadmin && draft.ministryType" class="flex gap-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-950">
+        <input v-model="useDefaults" type="checkbox" class="mt-1 self-start accent-sky-700">
+        <span><strong>Use suggested roles if no mapping exists</strong>
+          <span class="block">Leaders receive Ministry Coordinator for this ministry. Members receive Ministry Member{{ draft.ministryType === 'preaching' ? ' and Preacher' : ['worship','corporate-bible-reading'].includes(draft.ministryType) ? ' and Team Member' : draft.ministryType === 'service-leading' ? ' and Service Leader' : '' }}.</span>
+          <span v-if="draft.ministryType === 'service-leading'" class="mt-1 block font-medium text-amber-900">Service Leader can edit and finalise all services. Use Ministry roles to choose rostered services only.</span>
+        </span>
+      </label>
       <div class="text-sm">
-        <span class="app-label">Leader</span>
+        <span class="app-label">{{ draft.ministryType === 'service-leading' ? 'Ministry coordinator' : 'Leader' }}</span>
         <div v-if="leader" class="flex items-center gap-3 rounded-md border border-gray-200 px-3 py-2">
           <PersonAvatar :person="leader" />
           <span class="min-w-0 grow text-gray-800">{{ leader.firstName }} {{ leader.lastName }}</span>

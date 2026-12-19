@@ -3,7 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { axios } from '@/axios'
 
 type Group = { id:number; name:string; status:string; roleIds:number[] }
-type Role = { id:number; name:string; key:string; description:string }
+type Role = { id:number; name:string; key:string; description:string; grants?: {scope:string}[] }
 const groups = ref<Group[]>([])
 const roles = ref<Role[]>([])
 const selected = ref<number>()
@@ -22,7 +22,7 @@ async function load(){
   try {
     const [g,r] = await Promise.all([axios.get<Group[]>('/access/group-roles'),axios.get<Role[]>('/access/roles')])
     groups.value = g.data
-    roles.value = r.data.filter(role => role.key !== 'superadmin')
+    roles.value = r.data.filter(role => role.key !== 'superadmin' && !role.grants?.some(g => g.scope === 'ministry'))
   } catch { error.value = 'Unable to load group access.' }
   finally { busy.value = false }
 }
