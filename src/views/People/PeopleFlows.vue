@@ -465,7 +465,7 @@ function command(
     ? dest?.audience
         .map(
           (k) =>
-            ({ user: "accounts", role: "access roles", group: "groups" })[k] ||
+            ({ user: "accounts", group: "groups" })[k] ||
             k,
         )
         .join(", ")

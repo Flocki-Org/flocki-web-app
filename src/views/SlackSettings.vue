@@ -188,7 +188,7 @@ onMounted(async()=>{
           <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{name}}</option></select>
         <button :disabled="!channel" @click="run('test',{channel})">Send test</button>
         <h2>Channel mappings</h2>
-        <p>Map Flocki groups and roles to Slack channels. Mappings only choose where notifications can go.
+        <p>Map Flocki groups to Slack channels. Mappings only choose where notifications can go.
           Use <RouterLink :to="{ name: 'notification-rules' }" class="text-sky-700 underline">Notification rules</RouterLink>
           to decide when they are sent.</p>
         <p class="text-sm">Existing Slack deliveries are kept for compatibility. Invite the Flocki app to channels before using them.</p>
@@ -198,8 +198,8 @@ onMounted(async()=>{
         <template v-else>
           <p v-if="!state.channel_mappings?.length" class="rounded-lg bg-slate-50 p-3 text-sm">No channel mappings yet.</p>
           <article v-for="(mapping,i) in state.channel_mappings" :key="i" aria-label="Channel mapping">
-            <select v-model="mapping.owner" aria-label="Group or role"><option value="">Choose group or role</option>
-              <option v-if="mapping.owner && !state.owners[mapping.owner]" :value="mapping.owner">Unavailable group or role</option>
+            <select v-model="mapping.owner" aria-label="Group"><option value="">Choose group</option>
+              <option v-if="mapping.owner && !state.owners[mapping.owner]" :value="mapping.owner">Unavailable group</option>
               <option v-for="(name,id) in state.owners" :key="id" :value="id">{{name}}</option>
             </select>
             <select v-model="mapping.channel" aria-label="Slack channel"><option value="">Choose channel</option>
@@ -212,7 +212,7 @@ onMounted(async()=>{
             <button type="button" @click="state.channel_mappings?.splice(i,1)">Remove mapping</button>
           </article>
           <p v-if="state.channel_mappings?.length && !mappingsValid" class="text-sm">
-            Choose a group or role and channel for each mapping. The same pair can only be added once.
+            Choose a group and channel for each mapping. The same pair can only be added once.
           </p>
           <button type="button" @click="addMapping">Add mapping</button>
           <button type="button" class="primary" :disabled="!mappingsValid" @click="saveMappings">Save mappings</button>
