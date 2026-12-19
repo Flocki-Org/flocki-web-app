@@ -4,6 +4,9 @@ import { reactive } from "vue";
 import { describe, it, expect, vi } from "vitest";
 import FlowEditor from "./FlowEditor.vue";
 import type { Flow } from "@/api/peopleFlows";
+vi.mock("../NotificationRulesView.vue", () => ({
+  default: { props: ["stepId"], template: '<div class="shared-rules">{{ stepId }}</div>' },
+}));
 vi.mock("vue-router", () => ({
   onBeforeRouteLeave: vi.fn(),
   onBeforeRouteUpdate: vi.fn(),
@@ -79,8 +82,16 @@ describe("Flow editor", () => {
     expect(
       wrapper.get('[aria-label="Allow steps to be completed in any order"]').attributes("disabled"),
     ).toBeDefined();
-    expect(
-      wrapper.get('[aria-label="Notify the operator"]').attributes("disabled"),
-    ).toBeUndefined();
+    expect(wrapper.find('[aria-label="Notify the operator"]').exists()).toBe(false);
+  });
+  it("binds the shared rule editor to the selected saved step", async () => {
+    const { wrapper, draft } = editor();
+    draft.steps[0].id = 15;
+    draft.steps[1].id = 28;
+    await wrapper.vm.$nextTick();
+    expect(wrapper.get(".shared-rules").text()).toBe("15");
+    expect(wrapper.text()).not.toContain("Add notification");
+    await wrapper.get('[aria-label="Select step"]').setValue("1");
+    expect(wrapper.get(".shared-rules").text()).toBe("28");
   });
 });

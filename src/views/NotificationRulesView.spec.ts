@@ -282,3 +282,26 @@ it('reorders email content and restores a historical version without publishing 
   expect((view.get('textarea').element as HTMLTextAreaElement).value).toBe('Older')
   expect(api.put).not.toHaveBeenCalled()
 })
+
+it('shows only the selected step and writes to the central rule endpoint', async () => {
+  const page = makePage()
+  const eventType = 'people_flow.step_entered'
+  const entry = { ...rule, eventType, stepId: 9, notifyActor: false }
+  api.get.mockResolvedValue({ data: {
+    ...page, types: [...page.types, { key: eventType, label: 'Step entered', scopeKind: 'global' }],
+    flowSteps: [{ id: 9, label: 'Membership / Interview', state: 'published' }],
+    rules: [entry, rule],
+  } })
+  const view = mount(NotificationRulesView, { props: { stepId: 9 } })
+  await flushPromises()
+  expect(view.text()).toContain('Membership / Interview')
+  expect(view.text()).not.toContain('Sermon created')
+  await view.findAll('button').find(b => b.text() === 'Edit')!.trigger('click')
+  await view.get('[name="notify-actor"]').setValue(true)
+  await view.get('form').trigger('submit')
+  expect(api.put).toHaveBeenCalledWith(path + '/42', expect.objectContaining({ stepId: 9, notifyActor: true }))
+  const central = await render()
+  expect(central.text()).toContain('Membership / Interview')
+  await button(central, 'Edit').trigger('click')
+  expect((central.get('[name="flow-step"]').element as HTMLSelectElement).value).toBe('9')
+})

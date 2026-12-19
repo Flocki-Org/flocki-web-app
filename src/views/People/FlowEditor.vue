@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, onMounted, onUnmounted, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
+import NotificationRulesView from "../NotificationRulesView.vue";
 import FlowOptions from "./FlowOptions.vue";
 import Icon from "./FlowIcon.vue";
 import type { Flow, Step } from "@/api/peopleFlows";
@@ -155,7 +156,8 @@ async function save() {
 }
 </script>
 <template>
-  <form class="editor" @submit.prevent="save">
+  <div class="editor">
+    <form id="flow-definition" @submit.prevent="save">
     <header class="row split">
       <div class="row">
         <button
@@ -174,7 +176,7 @@ async function save() {
       <div class="row wide">
         <button type="button" @click="discard() && emit('cancel')">
           Cancel</button
-        ><button class="primary">
+        ><button form="flow-definition" type="submit" class="primary">
           <Icon name="check" />{{
             busy
               ? "Saving…"
@@ -202,6 +204,7 @@ async function save() {
       /></label>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
+    </form>
     <div class="workspace">
       <aside>
         <div class="row split">
@@ -301,7 +304,7 @@ async function save() {
         </div>
         <label
           >Step name<input
-            ref="nameInput"
+            ref="nameInput" form="flow-definition"
             v-model="step.name"
             maxlength="120"
             :disabled="f.locked"
@@ -324,9 +327,11 @@ async function save() {
           </select>
         </label>
         <label>Due after (days)
-          <input type="number" min="0" max="3650" step="1" v-model.number="step.dueDays" placeholder="No deadline" />
+          <input form="flow-definition" type="number" min="0" max="3650" step="1" v-model.number="step.dueDays" placeholder="No deadline" />
         </label>
         <p>Use 0 for the day of entry. Defaults also apply to current cards unless overridden.</p>
+        <NotificationRulesView v-if="step.id" :key="step.id" :step-id="step.id" />
+        <template v-else>
         <div class="row split notify">
           <h3 class="row"><Icon name="bell" />Entry notifications</h3>
           <button
@@ -338,6 +343,7 @@ async function save() {
             <Icon name="plus" />Add notification
           </button>
         </div>
+        <p>Saving creates inbox rules for this new step. Reopen the saved step to add email, Slack or completion rules.</p>
         <p>Recipients without board access can see only this person’s name, flow, current step, instructions and due date.</p>
         <div class="action" v-for="(a, j) in step.actions" :key="j">
           <div class="row split">
@@ -422,6 +428,7 @@ async function save() {
             </div>
           </div>
         </div>
+        </template>
         <div class="row split pager" v-if="f.steps.length > 1">
           <button
             type="button"
@@ -455,7 +462,7 @@ async function save() {
 
     <div class="row narrow footer">
       <button type="button" @click="discard() && emit('cancel')">Cancel</button
-      ><button class="primary">
+      ><button form="flow-definition" type="submit" class="primary">
         {{
           busy
             ? "Saving…"
@@ -465,7 +472,7 @@ async function save() {
         }}
       </button>
     </div>
-  </form>
+  </div>
 </template>
 <style scoped src="./flows.css"></style>
 <style scoped>
