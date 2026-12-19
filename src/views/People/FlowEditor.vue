@@ -37,20 +37,20 @@ const step = computed(() => f.steps[current.value]);
 const nameInput = ref<HTMLInputElement>(),
   flowName = ref<HTMLInputElement>(),
   findInput = ref<HTMLInputElement>();
-const types = { user: "Account", group: "Group", role: "Access role" } as const;
+const types = { user: "Account", group: "Group" } as const;
 const kind = (key: string) => key.split(":")[0] as keyof typeof types;
 const byKey = computed(() => new Map(props.targets.map((t) => [t.key, t])));
 const target = (key: string) => byKey.value.get(key);
 const matches = computed(() =>
   props.targets.filter((t) =>
-    kind(t.key) !== "role" &&
+    kind(t.key) in types &&
     (types[kind(t.key)] + " " + t.name)
       .toLowerCase()
       .includes(term.value.trim().toLowerCase()),
   ),
 );
 function audience(s: Step) {
-  const counts = { user: 0, group: 0, role: 0 };
+  const counts = { user: 0, group: 0 };
   for (const k of new Set(
     s.actions.filter((a) => a.enabled).flatMap((a) => a.targets),
   ))
@@ -319,7 +319,7 @@ async function save() {
         <label>Default assignee
           <select v-model="step.owner">
             <option :value="step.owner == null ? step.owner : null">Unassigned</option>
-            <option v-for="t in targets" :key="t.key"
+            <option v-for="t in targets.filter(t => kind(t.key) in types)" :key="t.key"
               :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ types[kind(t.key)] }} · {{ t.name }}</option>
           </select>
         </label>

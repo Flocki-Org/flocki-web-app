@@ -47,6 +47,11 @@ function editor(locked = false) {
   return { wrapper, draft, click };
 }
 describe("Flow editor", () => {
+  it("excludes security roles from task assignment even with old directory data", () => {
+    const { wrapper } = editor();
+    expect(wrapper.find('option[value="role:1"]').exists()).toBe(false);
+    expect(wrapper.find('option[value="group:2"]').exists()).toBe(true);
+  });
   it("keeps the selected step, instructions and recipients together when reordered", async () => {
     const { wrapper, draft, click } = editor();
     await wrapper.get("textarea").setValue("Arrive early");

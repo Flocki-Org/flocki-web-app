@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import GroupReview from './GroupReview.vue'
 import { axios } from '@/axios'
 
-type Group = { id:number; name:string; status:string; roleIds:number[] }
+type Group = { id:number; name:string; status:string; linked?:boolean; roleIds:number[] }
 type Role = { id:number; name:string; key:string; description:string; grants?: {scope:string}[] }
 const groups = ref<Group[]>([])
 const roles = ref<Role[]>([])
@@ -22,7 +23,7 @@ async function load(){
   try {
     const [g,r] = await Promise.all([axios.get<Group[]>('/access/group-roles'),axios.get<Role[]>('/access/roles')])
     groups.value = g.data
-    roles.value = r.data.filter(role => role.key !== 'superadmin' && !role.grants?.some(g => g.scope === 'ministry'))
+    roles.value = r.data.filter(role => role.key !== 'superadmin' && !role.grants?.some(g => ['ministry', 'led_group'].includes(g.scope)))
   } catch { error.value = 'Unable to load group access.' }
   finally { busy.value = false }
 }
@@ -54,18 +55,20 @@ async function save(){
 </script>
 <template>
 <section class="app-panel p-5 space-y-4">
+  <GroupReview />
   <h2 class="font-semibold text-slate-900">Group access</h2>
-  <p class="text-sm text-slate-600">Active members inherit these roles while the group is active. Individual roles stay in place. Only a Superadmin can change membership or group status while roles are assigned.</p>
+  <p class="text-sm text-slate-600">Configure standalone groups here. Ministry groups inherit their access from Ministry access. Active members inherit these roles while the group is active. Individual roles stay in place. Only a Superadmin can change membership or group status while roles are assigned.</p>
   <label class="block text-sm font-medium">Group
     <select class="mt-2 block w-full rounded-lg border border-slate-300 p-2" :disabled="busy" :value="selected ?? ''" @change="choose">
       <option disabled value="">Choose a group</option>
-      <option v-for="g in groups" :key="g.id" :value="g.id">{{g.name}} · #{{g.id}} {{g.status==='active'?'':'· '+g.status}} · {{g.roleIds.length}} roles</option>
+      <option v-for="g in groups" :key="g.id" :value="g.id">{{g.name}} {{g.linked ? '· Review existing access' : ''}} · #{{g.id}} {{g.status==='active'?'':'· '+g.status}} · {{g.roleIds.length}} roles</option>
     </select>
   </label>
   <form v-if="group" @submit.prevent="save">
+    <p v-if="group.linked" class="mb-2 text-amber-900">This ministry group has earlier grants. Remove them after reviewing Ministry access.</p>
     <fieldset :disabled="busy" class="grid gap-2 sm:grid-cols-2">
       <legend class="mb-2 font-semibold">Access roles</legend>
-      <label v-for="role in roles" :key="role.id" class="flex gap-3 items-start rounded-lg border border-slate-200 p-3 text-sm">
+      <label v-for="role in roles.filter(r => !group?.linked || group.roleIds.includes(r.id))" :key="role.id" class="flex gap-3 items-start rounded-lg border border-slate-200 p-3 text-sm">
         <input v-model="checked" type="checkbox" class="mt-1" :value="role.id" :disabled="group.status!=='active'&&!group.roleIds.includes(role.id)">
         <span><strong>{{role.name}}</strong><span class="block text-slate-600">{{role.description}}</span></span>
       </label>

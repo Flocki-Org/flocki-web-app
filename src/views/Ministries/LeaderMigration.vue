@@ -42,7 +42,7 @@ async function migrate() {
     <p v-if="notice" role="status">{{ notice }}</p>
     <template v-if="preview">
       <p v-if="preview.blocked">Review the existing group “{{ preview.groupName }}”. It is inactive or already linked to another ministry.</p>
-      <p v-if="preview.link">Link “{{ preview.groupName }}” and add {{ preview.newMembers.length }} members. Check Ministry roles before linking. The full Service Leader role can edit and finalise all services.</p>
+      <p v-if="preview.link">Link “{{ preview.groupName }}” and add {{ preview.newMembers.length }} members. Check Ministry access before linking. The full Service Leader role can edit and finalise all services.</p>
       <ul class="max-h-48 overflow-y-auto">
         <li v-for="item in preview.assignments" :key="item.id">{{ item.day }} · {{ item.name }} · {{ item.eligible ? 'Ready to import' : 'Review manually' }}</li>
       </ul>

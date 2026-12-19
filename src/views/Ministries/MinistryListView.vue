@@ -109,7 +109,7 @@ const removeGroupRow = (index: number) => {
 const createMinistry = async () => {
   if (isSaving.value) return
   if (!draft.name.trim() || !draft.ministryType || !leader.value) {
-    errorMessage.value = 'A ministry needs a name, a type and a leader.'
+    errorMessage.value = 'A ministry needs a name, a type and a coordinator.'
     showError.value = true
     return
   }
@@ -166,7 +166,7 @@ const createMinistry = async () => {
             <thead>
               <tr>
                 <th>Name</th>
-                <th>Leader</th>
+                <th>Coordinator</th>
                 <th>Groups</th>
               </tr>
             </thead>
@@ -219,12 +219,12 @@ const createMinistry = async () => {
       <label v-if="accessIdentity?.superadmin && draft.ministryType" class="flex gap-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-950">
         <input v-model="useDefaults" type="checkbox" class="mt-1 self-start accent-sky-700">
         <span><strong>Use suggested roles if no mapping exists</strong>
-          <span class="block">Leaders receive Ministry Coordinator for this ministry. Members receive Ministry Member{{ draft.ministryType === 'preaching' ? ' and Preacher' : ['worship','corporate-bible-reading'].includes(draft.ministryType) ? ' and Team Member' : draft.ministryType === 'service-leading' ? ' and Service Leader' : '' }}.</span>
-          <span v-if="draft.ministryType === 'service-leading'" class="mt-1 block font-medium text-amber-900">Service Leader can edit and finalise all services. Use Ministry roles to choose rostered services only.</span>
+          <span class="block">Coordinators manage groups and rosters for this ministry. Members receive Ministry Member{{ draft.ministryType === 'eldership' ? ' and Elder' : draft.ministryType === 'diaconate' ? ' and Deacon' : draft.ministryType === 'preaching' ? ' and Preacher' : ['worship','corporate-bible-reading'].includes(draft.ministryType) ? ' and Team Member' : draft.ministryType === 'service-leading' ? ' and Service Leader' : '' }}.</span>
+          <span v-if="draft.ministryType === 'service-leading'" class="mt-1 block font-medium text-amber-900">Service Leader can edit and finalise all services. Use Ministry access to choose rostered services only.</span>
         </span>
       </label>
       <div class="text-sm">
-        <span class="app-label">{{ draft.ministryType === 'service-leading' ? 'Ministry coordinator' : 'Leader' }}</span>
+        <span class="app-label">Ministry coordinator</span>
         <div v-if="leader" class="flex items-center gap-3 rounded-md border border-gray-200 px-3 py-2">
           <PersonAvatar :person="leader" />
           <span class="min-w-0 grow text-gray-800">{{ leader.firstName }} {{ leader.lastName }}</span>

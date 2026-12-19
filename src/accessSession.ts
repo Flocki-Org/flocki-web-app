@@ -13,6 +13,7 @@ export type AccessIdentity = {
   ledStudyIds?: number[]
   ledMinistryIds?: number[]
   administeredGroupIds?: number[]
+  managedGroupIds?: number[]
   coordinatedGroupIds?: number[]
   rosterMinistryIds?: number[]
   avatarVersion?: string | null
@@ -73,7 +74,7 @@ const routePermissions: Record<string, string[]> = {
   'service-template': ['service_templates.view'], 'named-service-templates': ['service_templates.view'],
   'named-service-template': ['service_templates.view'], 'new-service-template': ['service_templates.create'],
   songs: ['songs.view'], song: ['songs.view'], 'ccli-report': ['song_usage.export'],
-  'song-booklet-builder': ['song_sheets.view'], 'worship-group': ['groups.view'],
+  'song-booklet-builder': ['song_sheets.view'],
   'church-settings': ['church.view'],
   'venue-settings': ['church.view', 'church.edit'],
   'users-and-access': ['users.view', 'users.invite', 'roles.view', 'roles.assign', 'audit.view'],
@@ -81,6 +82,7 @@ const routePermissions: Record<string, string[]> = {
 }
 
 export function canOpenRoute(name: unknown): boolean {
+  if (name === 'ministry-leadership') return hasPermission('departments.view') || Boolean(accessIdentity.value?.coordinatedGroupIds?.length)
   if (name === 'attendance') return !!(accessIdentity.value?.canRecordAttendance || accessIdentity.value?.superadmin || accessIdentity.value?.ledStudyIds?.length || hasPermission('events.create'))
   if (name === 'my-tasks') return hasPermission('people_flows.view') && hasPermission('people.view')
   if (name === 'ministry-rosters' || name === 'bible-reading') return hasPermission('departments.view') || hasPermission('departments.edit') || Boolean(accessIdentity.value?.ledMinistryIds?.length || accessIdentity.value?.rosterMinistryIds?.length)
@@ -88,7 +90,7 @@ export function canOpenRoute(name: unknown): boolean {
   if (name === 'people-address-map') return hasPermission('addresses.view')
   if (name === 'ministry-groups') return canOpenRoute('groups')
   if (name === 'member-maps' || name === 'ministry-address-map') return hasPermission('addresses.view') || Boolean(accessIdentity.value?.ledStudyIds?.length)
-  if ((name === 'group' || name === 'groups') && (accessIdentity.value?.ledStudyIds?.length || accessIdentity.value?.coordinatedGroupIds?.length || accessIdentity.value?.administeredGroupIds?.length)) return true
+  if ((name === 'group' || name === 'groups') && (accessIdentity.value?.ledStudyIds?.length || accessIdentity.value?.managedGroupIds?.length || accessIdentity.value?.coordinatedGroupIds?.length || accessIdentity.value?.administeredGroupIds?.length)) return true
   if (typeof name !== 'string' || !(name in routePermissions)) return true
   return accessIdentity.value?.superadmin === true || routePermissions[name].some(hasAnyScope)
 }

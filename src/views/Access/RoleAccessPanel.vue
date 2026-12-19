@@ -67,7 +67,7 @@ async function load() {
   try {
     const [roleList, permissions] = await Promise.all([accessApi.roles(), accessApi.permissions()])
     roles.value = roleList
-    catalogue.value = permissions
+    catalogue.value = permissions.map(p => ({ ...p, scopes: p.scopes.filter(s => s !== 'led_group') })).filter(p => p.scopes.length)
     if (!selected.value) selectedId.value = roles.value[0]?.id ?? null
   } catch (err) {
     pageError.value = accessError(err, 'Could not load roles and permissions.')

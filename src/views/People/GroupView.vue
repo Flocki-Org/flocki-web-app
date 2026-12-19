@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { accessIdentity, hasPermission } from '@/accessSession'
-import MemberHomeAddress from '@/components/people/MemberHomeAddress.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { computed, inject, ref } from 'vue'
@@ -37,18 +36,27 @@ const isLoading = ref(true)
 const showError = ref(false)
 const notice = ref('')
 const actionError = ref('')
-const roles = ref<{ id: number; name: string; isLeader: boolean }[]>([])
 const categories = ref<{ id: number; name: string }[]>([])
 const ministries = ref<{ id: number; name: string }[]>([])
 const ledStudy = computed(() => accessIdentity.value?.ledStudyIds?.includes(Number(route.params.id)))
 const canAssign = computed(() => hasPermission('groups.assign_leaders') || accessIdentity.value?.administeredGroupIds?.includes(Number(route.params.id)))
-const canManageMembers = computed(() => hasPermission('groups.edit') || accessIdentity.value?.coordinatedGroupIds?.includes(Number(route.params.id)))
-const selectableRoles = computed(() => roles.value.filter(role => role.isLeader ? canAssign.value : canManageMembers.value))
-const addressMember = ref<{ id: number; firstName: string; lastName: string } | null>(null)
-const adminName = ref('')
-const renamingAdmin = ref(false)
-const pickedAdmin = ref<PersonHit | null>(null)
-const addingAdmin = ref(false)
+const delegated = computed(() => accessIdentity.value?.coordinatedGroupIds?.includes(Number(route.params.id)) ||
+  accessIdentity.value?.managedGroupIds?.includes(Number(route.params.id)))
+const canManageMembers = computed(() => hasPermission('groups.edit') || delegated.value)
+const standalone = computed(() => !group.value?.ministry && !group.value?.linked)
+const transfer = ref<{ id: number; firstName: string; lastName: string }>()
+const destination = ref<number>()
+async function moveMember() {
+  if (!group.value || !transfer.value || !destination.value || adding.value) return
+  adding.value = true
+  try {
+    await axios.post('/access/move-member/' + group.value.id + '/' + transfer.value.id, { destination: destination.value })
+    notice.value = 'Member moved.'
+    transfer.value = undefined
+    loadGroup(group.value.id)
+  } catch (err) { actionError.value = messageOf(err, 'Could not move this member.') }
+  finally { adding.value = false }
+}
 const editing = ref(false)
 const venues = ref<Venue[]>([])
 const venuesReady = ref(false)
@@ -98,7 +106,6 @@ async function loadVenues() {
 }
 const saving = ref(false)
 const adding = ref(false)
-const roleName = ref(canManageMembers.value ? 'Member' : 'Leader')
 const draft = ref({
   name: '',
   description: '',
@@ -119,7 +126,6 @@ const loadGroup = (id) => {
     .get(`/groups/${id}`, { params: { include_members: true } })
     .then((response) => {
       group.value = response.data
-      adminName.value = response.data.administratorRoleName || 'Group Administrator'
       void loadApprovedVenues(Number(id))
       isLoading.value = false
     })
@@ -145,11 +151,6 @@ const loadSeries = async (id: unknown) => {
 }
 
 loadGroup(route.params.id)
-axios.get('/groups/roles').then((response) => {
-  roles.value = response.data || []
-}).catch(() => {
-  roles.value = []
-})
 axios.get('/groups/categories').then((response) => {
   categories.value = response.data || []
 }).catch(() => {
@@ -206,9 +207,8 @@ const saveGroup = async () => {
 interface ReviewQueue { roles: string[]; requests: { id: number; name: string }[] }
 const queue = ref<ReviewQueue>()
 const queuePath = '/access/membership-requests/' + route.params.id
-const coordinator = computed(() => accessIdentity.value?.coordinatedGroupIds?.includes(Number(route.params.id)))
-const needsApproval = computed(() => coordinator.value && !accessIdentity.value?.superadmin && Boolean(queue.value?.roles?.length))
-if (accessIdentity.value?.superadmin || coordinator.value) {
+const needsApproval = computed(() => delegated.value && !accessIdentity.value?.superadmin && Boolean(queue.value?.roles?.length))
+if (accessIdentity.value?.superadmin || delegated.value) {
   axios.get<ReviewQueue>(queuePath).then(({ data }) => { queue.value = data }).catch(() => {
     actionError.value = 'Could not check membership approvals. Reload the group to try again.'
   })
@@ -239,7 +239,6 @@ const addMember = async (person: PersonHit) => {
     }
     await axios.post(`/groups/${group.value.id}/members`, {
       personId: person.id,
-      roleName: roleName.value || 'Member',
     })
     notice.value = `${person.firstName} ${person.lastName} added.`
     const response = await axios.get(`/groups/${group.value.id}`, { params: { include_members: true } })
@@ -255,10 +254,10 @@ const changeRole = async (personId: number, nextRole: string) => {
   if (!group.value) return
   try {
     await axios.put(`/groups/${group.value.id}/members/${personId}`, { roleName: nextRole })
-    notice.value = 'Role updated.'
+    notice.value = nextRole === 'Leader' ? 'Group leader appointed.' : 'Leadership ended. Membership retained.'
     loadGroup(group.value.id)
   } catch (err) {
-    actionError.value = messageOf(err, "Couldn't change that role.")
+    actionError.value = messageOf(err, "Couldn't update leadership.")
   }
 }
 
@@ -287,46 +286,6 @@ const assignMinistry = async (event: Event) => {
   }
 }
 
-const adminIds = () => (group.value?.administrators || []).map((admin: { person: { id: number } }) => admin.person.id)
-
-const addAdministrator = async () => {
-  if (!group.value || !pickedAdmin.value) return
-  addingAdmin.value = true
-  try {
-    const response = await axios.post(`/groups/${group.value.id}/administrators`, { personId: pickedAdmin.value.id })
-    group.value = response.data
-    pickedAdmin.value = null
-  } catch (err) {
-    actionError.value = messageOf(err, "Couldn't add that administrator.")
-  } finally {
-    addingAdmin.value = false
-  }
-}
-
-const removeAdministrator = async (personId: number, name: string) => {
-  if (!group.value || !confirm(`Remove ${name} as an administrator of this group?`)) return
-  try {
-    const response = await axios.delete(`/groups/${group.value.id}/administrators/${personId}`)
-    group.value = response.data
-  } catch (err) {
-    actionError.value = messageOf(err, "Couldn't remove that administrator.")
-  }
-}
-
-const renameAdministratorRole = async () => {
-  const name = adminName.value.trim()
-  if (!name) return
-  renamingAdmin.value = true
-  try {
-    await axios.patch('/groups/administrator-role', { name })
-    notice.value = 'Role renamed for every group.'
-    if (group.value) loadGroup(group.value.id)
-  } catch (err) {
-    actionError.value = messageOf(err, "Couldn't rename that role.")
-  } finally {
-    renamingAdmin.value = false
-  }
-}
 
 const addEvent = () => {
   if (!group.value) return
@@ -390,16 +349,9 @@ const addEvent = () => {
                 </template>
               </div>
             </section>
-            <div v-if="canAssign || canManageMembers" class="app-panel-pad space-y-3 border-b border-gray-100 pb-4">
+            <div v-if="canManageMembers && (!delegated || queue || accessIdentity?.superadmin)" class="app-panel-pad space-y-3 border-b border-gray-100 pb-4">
               <p class="text-sm font-medium text-gray-700">{{ needsApproval ? 'Request membership' : 'Add a person' }}</p>
               <p v-if="needsApproval" class="text-sm text-amber-800">A Superadmin must approve membership because this group grants additional access.</p>
-              <div v-else class="flex flex-wrap items-center gap-2">
-                <label class="text-sm text-gray-500" for="new-member-role">Role</label>
-                <select id="new-member-role" v-model="roleName" class="app-field max-w-48" :disabled="adding">
-                  <option v-for="role in selectableRoles" :key="role.id" :value="role.name">{{ role.name }}</option>
-                  <option v-if="roles.length === 0" value="Member">Member</option>
-                </select>
-              </div>
               <PersonSearch :assignment-lookup="!hasPermission('people.view')" :exclude-ids="memberIds()" @select="addMember" />
               <p class="text-xs text-gray-400">{{ adding ? 'Saving…' : needsApproval ? 'Choose a name to request approval.' : 'Click a name to add them.' }}</p>
             </div>
@@ -420,23 +372,24 @@ const addEvent = () => {
                     <PersonAvatar :person="member.person" size="md" />
                     <span class="min-w-0">
                       <span class="block break-words text-sm font-semibold text-slate-900">{{ member.person.preferredName || member.person.firstName }} {{ member.person.lastName }}</span>
-                      <span v-if="member.role?.name" class="block text-xs text-slate-600">{{ member.role.name }}</span>
+                      <span v-if="member.role?.mainLeader" class="block text-xs font-medium text-sky-800">Group leader</span>
                     </span>
                   </span>
                 </component>
-                <div class="flex min-w-0 flex-wrap items-center gap-2 pl-11 sm:justify-end sm:pl-0">
-                  <button v-if="ledStudy || hasPermission('addresses.view')" type="button" class="app-link-btn" @click="addressMember = member.person">Address</button>
-                  <select v-if="canAssign || (canManageMembers && !member.role?.isLeader)"
-                    class="app-field w-auto max-w-full text-xs" :value="member.role?.name"
-                    :aria-label="'Role for ' + member.person.firstName + ' ' + member.person.lastName"
-                    @change="changeRole(member.person.id, ($event.target as HTMLSelectElement).value)">
-                    <option v-for="role in (member.role?.isLeader && canAssign ? roles : selectableRoles)" :key="role.id" :value="role.name">{{ role.name }}</option>
-                  </select>
-                  <button type="button" class="px-1 py-2 text-xs text-slate-500 hover:text-red-700"
-                    v-if="!needsApproval && (member.role?.isLeader ? canAssign : canManageMembers)"
-                    :aria-label="'Remove ' + member.person.firstName + ' ' + member.person.lastName"
-                    @click="removeMember(member.person.id, `${member.person.firstName} ${member.person.lastName}`)">Remove</button>
-                </div>
+                <details v-if="(!needsApproval && !member.role?.isLeader && canManageMembers) || (standalone && canAssign) || (hasPermission('people.view') && member.person.id)" class="relative self-end sm:self-auto">
+                  <summary class="cursor-pointer list-none rounded-lg px-3 py-1 text-xl text-slate-600 hover:bg-slate-100" :aria-label="'Actions for ' + member.person.firstName + ' ' + member.person.lastName">⋮</summary>
+                  <div class="absolute right-0 z-20 grid w-52 gap-1 rounded-xl border border-slate-200 bg-white p-2 text-left text-sm shadow-lg">
+                    <RouterLink v-if="hasPermission('people.view')" class="rounded-lg p-2 hover:bg-slate-50" :to="{name:'person', params:{id:member.person.id}}">View profile</RouterLink>
+                    <button v-if="standalone && canAssign" class="rounded-lg p-2 text-left hover:bg-slate-50"
+                      @click="changeRole(member.person.id, member.role?.mainLeader ? 'Member' : 'Leader')">{{ member.role?.mainLeader ? 'End leadership' : 'Make group leader' }}</button>
+                    <template v-if="canManageMembers && !needsApproval && !member.role?.isLeader">
+                      <button v-if="group.destinations?.length" class="rounded-lg p-2 text-left hover:bg-slate-50"
+                        @click="transfer = member.person; destination = undefined">Move to another group</button>
+                      <button class="rounded-lg p-2 text-left text-red-700 hover:bg-red-50"
+                        @click="removeMember(member.person.id, member.person.firstName + ' ' + member.person.lastName)">Remove from group</button>
+                    </template>
+                  </div>
+                </details>
               </li>
             </ul>
           </template>
@@ -444,36 +397,17 @@ const addEvent = () => {
       </div>
       <div class="app-detail-aside space-y-4">
         <div class="app-panel app-panel-pad py-6">
-          <h2>Ministry</h2>
-          <p class="mt-1 text-sm text-gray-500">Leave this empty until the group should belong to a ministry.</p>
+          <h2>{{ group.ministry?.name || (group.linked ? 'Linked ministries' : 'Standalone group') }}</h2>
+          <p v-if="group.coordinators?.length" class="mt-2 text-sm text-slate-600">Ministry coordinators · {{ group.coordinators.join(', ') }}</p>
+          <RouterLink v-if="group.ministry && (hasPermission('departments.view') || accessIdentity?.coordinatedGroupIds?.includes(group.id))" class="app-link-btn mt-3"
+            :to="hasPermission('departments.view') ? {name:'ministry',params:{id:group.ministry.id}, query:{tab:'leadership'}} : {name:'ministry-leadership',params:{id:group.ministry.id}}">View ministry leadership</RouterLink>
+          <p v-if="standalone" class="mt-1 text-sm text-slate-600">Group leaders manage this group’s members.</p>
+          <label v-if="hasPermission('groups.edit')" class="app-label mt-4 block">Ministry
           <select v-if="hasPermission('groups.edit')" class="app-field mt-3" :value="group.ministry?.id || ''" aria-label="Ministry" @change="assignMinistry">
             <option value="">No ministry</option>
             <option v-for="ministry in ministries" :key="ministry.id" :value="ministry.id">{{ ministry.name }}</option>
           </select>
-        </div>
-        <div class="app-panel app-panel-pad py-6">
-          <h2>{{ group.administratorRoleName || 'Group Administrator' }}</h2>
-          <p class="mt-1 text-sm text-gray-500">Who can manage this group. Assigning someone here does not add them to the member list. The role name is shared by every group.</p>
-          <form class="mt-3 flex gap-2" v-if="hasPermission('groups.edit')" @submit.prevent="renameAdministratorRole">
-            <input v-model="adminName" class="app-field" :placeholder="group.administratorRoleName" aria-label="Administrator role name" />
-            <Button type="submit" stealth :show-loader="renamingAdmin">Rename</Button>
-          </form>
-          <ul class="mt-4 space-y-2">
-            <li v-for="admin in group.administrators || []" :key="admin.person.id" class="flex items-center gap-2 text-sm">
-              <UserProfilePopup class="min-w-0 grow" :person="admin.person">
-                <span class="inline-flex min-w-0 items-center gap-2">
-                  <PersonAvatar :person="admin.person" />
-                  <span class="truncate font-medium text-gray-800">{{ admin.person.firstName }} {{ admin.person.lastName }}</span>
-                </span>
-              </UserProfilePopup>
-              <button type="button" class="text-gray-400 hover:text-red-600" v-if="hasPermission('roles.assign')" @click="removeAdministrator(admin.person.id, `${admin.person.firstName} ${admin.person.lastName}`)">Remove</button>
-            </li>
-          </ul>
-          <div v-if="hasPermission('roles.assign')" class="mt-3 space-y-2">
-            <PersonSearch :exclude-ids="adminIds()" @select="pickedAdmin = $event" />
-            <p v-if="pickedAdmin" class="text-sm text-gray-700">{{ pickedAdmin.firstName }} {{ pickedAdmin.lastName }}</p>
-            <Button :show-loader="addingAdmin" :disabled="!pickedAdmin" @click="addAdministrator">Add administrator</Button>
-          </div>
+          </label>
         </div>
         <section class="app-panel app-panel-pad space-y-3 py-6" aria-label="Group venues">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -538,5 +472,13 @@ const addEvent = () => {
     </template>
   </Dialog>
   <VenueEditor v-if="creatingVenue && group" :group-id="group.id" @close="creatingVenue = false" @saved="groupVenueCreated" />
-  <MemberHomeAddress v-if="addressMember"  :key="addressMember.id" :member="addressMember" :editable="!!ledStudy || hasPermission('addresses.edit')" @close="addressMember = null" />
+  <Dialog :show="!!transfer" title="Move member" :is-form="true" @close="transfer = undefined" @submit="moveMember">
+    <p class="mb-3 text-sm">Move {{ transfer?.firstName }} {{ transfer?.lastName }} from {{ group?.name }} to another group in this ministry.</p>
+    <label class="app-label">Destination group
+      <select v-model="destination" class="app-field" required>
+        <option v-for="target in group?.destinations" :key="target.id" :value="target.id">{{ target.name }}</option>
+      </select>
+    </label>
+    <Button type="submit" :disabled="!destination || adding" class="mt-3">Move member</Button>
+  </Dialog>
 </template>

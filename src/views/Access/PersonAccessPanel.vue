@@ -40,7 +40,7 @@ async function choose(selected: PersonChoice) {
   try {
     const [entry, roles, catalogue] = await Promise.all([accessApi.person(selected.id), accessApi.roles(), accessApi.permissions()])
     if (ticket === sequence) {
-      roleChoices.value = roles.filter(r => !r.grants?.some(g => g.scope === 'ministry'))
+      roleChoices.value = roles.filter(r => !r.grants?.some(g => ['ministry', 'led_group'].includes(g.scope)))
       permissions.value = catalogue
       restore(entry)
     }
@@ -92,8 +92,20 @@ function sources(permission: string, wantedScope: string) {
       <p v-if="loading" class="text-sm text-slate-600" role="status">Loading this person’s access…</p>
       <p v-if="error" class="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }} <button v-if="!access" type="button" class="font-semibold underline" @click="choose(person)">Try again</button></p>
       <template v-if="access">
+        <section v-if="access" class="mb-4 rounded-xl bg-slate-50 p-4 text-sm">
+          <h3 class="font-semibold">Church responsibilities</h3>
+          <p v-if="!access.responsibilities?.length" class="text-slate-600">No active ministry appointments or memberships.</p>
+          <p v-for="(item, index) in access.responsibilities" :key="index" class="mt-1">
+            {{ item.ministry }}{{ item.groupName ? ' / ' + item.groupName : '' }} ·
+            {{ item.position === 'leader' ? 'Coordinator' : item.position === 'group_lead' ? 'Group leader' : item.identityLabel || 'Member' }}
+          </p>
+        </section>
+        <h3 class="mb-1 font-semibold">Flocki access</h3>
         <p v-for="(source, index) in access?.ministrySources" :key="index" class="mb-2 text-sm text-slate-700">
-          <strong>{{ access?.roles.find(r => r.id === source.roleId)?.name }}</strong> · {{ source.ministry }} {{ source.groupName ? ' / ' + source.groupName : '' }} · {{ source.position }}
+          <strong>{{ access?.roles.find(r => r.id === source.roleId)?.name }}</strong> · {{ [source.ministry, source.groupName].filter(Boolean).join(' / ') }} ·
+          {{ source.position === 'leader' ? 'Coordinator' : source.position === 'group_lead' ? 'Group leader' : 'Membership' }}
+          <RouterLink v-if="source.groupId && hasPermission('groups.view')" class="text-sky-800 underline" :to="{name:'group',params:{id:source.groupId}}">View group</RouterLink>
+          <RouterLink v-else-if="source.departmentId && hasPermission('departments.view')" class="text-sky-800 underline" :to="{name:'ministry',params:{id:source.departmentId}}">View ministry</RouterLink>
         </p>
         <p v-if="inherited" class="mb-4 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">Inherited roles — {{ inherited }}. The checkboxes below control individual roles only.</p>
         <div class="grid items-start gap-4 lg:grid-cols-2">

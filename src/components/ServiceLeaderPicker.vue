@@ -24,7 +24,7 @@ async function load() {
   if (!canSchedule.value) return
   pending.value = true
   error.value = ''
-  try { people.value = (await ministryRosters.read('serviceLeaders')).members }
+  try { people.value = (await ministryRosters.read()).members }
   catch (err) { error.value = rosterError(err, 'Could not load eligible leaders.') }
   finally { pending.value = false }
 }
