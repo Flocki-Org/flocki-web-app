@@ -2,7 +2,7 @@
 import type { Options } from "@/api/peopleFlows";
 const props = defineProps<{ options: Options; locked?: boolean }>();
 const emit = defineEmits<{ "update:options": [Options] }>();
-const fields: Record<keyof Options, [string, string]> = {
+const fields: Record<Exclude<keyof Options, "notifyActor">, [string, string]> = {
   flexible: [
     "Allow steps to be completed in any order",
     "Mark a later step as complete while keeping the person at their first unfinished step.",
@@ -14,10 +14,6 @@ const fields: Record<keyof Options, [string, string]> = {
   corrections: [
     "Progress corrections",
     "Managers can reopen the most recently completed step by giving a reason. No new notification is sent.",
-  ],
-  notifyActor: [
-    "Notify the operator",
-    "Include the person making the change if they are also a recipient.",
   ],
 };
 function toggle(key: keyof Options) {

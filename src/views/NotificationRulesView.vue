@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { axios } from '@/axios'
 
+import type { RuleInput } from '@/api/peopleFlows'
 import EmailBuilder from './EmailBuilder.vue'
 
 type TargetKind = 'email' | 'email_group' | 'person' | 'group' | 'slack_dm' | 'slack_dm_group' | 'channel'
@@ -18,9 +19,15 @@ const recipientFor = (kind: TargetKind): RecipientKind =>
   kind === 'email_group' || kind === 'group' || kind === 'slack_dm_group' ? 'group' : 'person'
 type Option = { id: string | number; label: string; scopeIds?: number[] }
 type EventType = { variables?: string[]; key: string; label: string; scopeKind: 'global' | 'group' | 'optional' | 'party'; filterKinds?: ('group' | 'role')[] }
-type RuleInput = { templateId?: number; eventType: string; scopeId: number | null; scopeRoleId: number | null; targetKind: TargetKind; targetId: string; enabled: boolean }
+
 type Rule = Omit<RuleInput, 'scopeRoleId'> & { id: number; scopeRoleId?: number | null; needsReview?: boolean }
+const props = defineProps<{ stepId?: number; staged?: RuleInput[] }>()
+const emit = defineEmits<{ 'update:staged': [rules: RuleInput[]] }>()
+const embedded = computed(() => props.stepId !== undefined)
+const creatingStep = computed(() => props.stepId === 0)
+const isStep = (key?: string) => key === 'people_flow.step_entered' || key === 'people_flow.step_completed'
 type RulesPage = {
+  flowSteps?: { id: number; flowId: number; label: string; state: string }[]
   emailConfigured?: boolean
   emailTemplates?: { id:number; variables:string[]; name:string; subject:string; heading:string; body:string; button:string; footer:string; accent:string }[]
   canManage: boolean
@@ -52,7 +59,16 @@ const addButton = ref<HTMLButtonElement | null>(null)
 function filtersFor(type: EventType): ('group' | 'role')[] {
   return type.filterKinds ?? (type.scopeKind === 'global' ? [] : type.scopeKind === 'party' ? ['group', 'role'] : ['group'])
 }
-const activityTypes = computed(() => state.value?.types.filter(type => state.value?.admin || filtersFor(type).includes('group')) ?? [])
+const activityTypes = computed(() => state.value?.types.filter(type =>
+  embedded.value ? isStep(type.key) : state.value?.admin || filtersFor(type).includes('group')) ?? [])
+const visibleRules = computed<Rule[]>(() => creatingStep.value
+  ? (props.staged ?? []).map((rule, index) => ({ ...rule, id: index + 1 }))
+  : state.value?.rules.filter(row => !embedded.value || row.stepId === props.stepId) ?? [])
+const steps = computed(() => state.value?.flowSteps ?? [])
+const stepLabel = (id: number) => {
+  const step = steps.value.find(item => item.id === id)
+  return step ? step.label + (step.state === 'published' ? '' : ' (' + step.state + ')') : 'Unavailable step'
+}
 const selectedType = computed(() => activityTypes.value.find(type => type.key === draft.value?.eventType))
 const permitGroup = computed(() => Boolean(selectedType.value && filtersFor(selectedType.value).includes('group')))
 const permitAny = computed(() => Boolean(state.value?.admin && selectedType.value?.scopeKind !== 'group'))
@@ -123,6 +139,7 @@ const valid = computed(() => {
   const page = state.value
   if (!row || !page?.canManage || !selectedType.value) return false
   if (delivery.value==='email' && (!chosen.value || missing.value.length || (row.enabled && !page.emailConfigured))) return false
+  if (isStep(row.eventType) && !creatingStep.value && !steps.value.some(s => s.id === row.stepId && s.state !== 'archived')) return false
   const validScope = row.scopeId != null
     ? row.scopeRoleId == null && permitGroup.value && page.groups.some(group => Number(group.id) === row.scopeId)
     : row.scopeRoleId != null
@@ -157,11 +174,18 @@ async function load() {
 }
 
 function newDraft(): RuleInput {
-  return { eventType: '', scopeId: null, scopeRoleId: null, targetKind: 'person', targetId: '', enabled: true }
+  return { eventType: embedded.value ? 'people_flow.step_entered' : '',
+    ...(embedded.value ? { stepId: props.stepId || undefined, notifyActor: false } : {}), scopeId: null, scopeRoleId: null, targetKind: 'person', targetId: '', enabled: true }
 }
 
 function changeActivity() {
   if (!draft.value) return
+  if (isStep(draft.value.eventType)) {
+    draft.value.notifyActor ??= false
+  } else {
+    delete draft.value.stepId
+    delete draft.value.notifyActor
+  }
   draft.value.scopeId = null
   draft.value.scopeRoleId = null
   clearIneligibleTarget()
@@ -180,6 +204,7 @@ async function openEditor(rule?: Rule) {
   reviewingFilter.value = rule?.needsReview === true
   draft.value = rule ? {
     ...(rule.templateId ? { templateId: rule.templateId } : {}),
+    ...(isStep(rule.eventType) ? { stepId: rule.stepId, notifyActor: rule.notifyActor } : {}),
     eventType: rule.eventType,
     scopeId: reviewingFilter.value ? null : rule.scopeId,
     scopeRoleId: reviewingFilter.value ? null : rule.scopeRoleId ?? null,
@@ -206,6 +231,14 @@ async function save() {
   if (busy.value || !draft.value || !valid.value) return
   const id = editing.value
   const rule = { ...draft.value }
+  if (creatingStep.value) {
+    const pending = [...(props.staged ?? [])]
+    if (id === null) pending.push(rule)
+    else pending[id - 1] = rule
+    emit('update:staged', pending)
+    closeEditor()
+    return
+  }
   feedback.value = ''
   actionError.value = ''
   busy.value = true
@@ -231,6 +264,11 @@ function confirmRemove(rule: Rule) {
 
 async function remove(rule: Rule) {
   if (busy.value || removing.value !== rule.id) return
+  if (creatingStep.value) {
+    emit('update:staged', (props.staged ?? []).filter((_, i) => i + 1 !== rule.id))
+    removing.value = null
+    return
+  }
   feedback.value = ''
   actionError.value = ''
   busy.value = true
@@ -275,9 +313,14 @@ onMounted(load)
 </script>
 
 <template>
-  <main class="app-page">
-    <header class="app-page-header justify-between">
-      <div class="min-w-0">
+  <section :class="embedded ? 'mt-5 border-t pt-4' : 'app-page'">
+    <header :class="embedded ? 'flex items-start justify-between gap-3' : 'app-page-header justify-between'">
+      <div v-if="embedded" class="min-w-0">
+        <h3 class="font-semibold">Step notifications</h3>
+        <p v-if="creatingStep" class="text-sm text-slate-600">Rules for this new step are created when you save the flow.</p>
+        <p v-else class="text-sm text-slate-600">Rule changes save immediately in Settings → Notification rules. Draft flows stay silent.</p>
+      </div>
+      <div v-else class="min-w-0">
         <p class="text-sm font-medium text-slate-500">Settings</p>
         <h1>Notification rules</h1>
         <p class="mt-1 text-sm text-slate-600">Choose which Flocki activity sends a notification, and where it goes.</p>
@@ -286,7 +329,7 @@ onMounted(load)
         :disabled="busy" @click="openEditor()">Add rule</button>
     </header>
 
-    <div class="app-page-section max-w-5xl space-y-4">
+    <div :class="embedded ? 'mt-3 space-y-3' : 'app-page-section max-w-5xl space-y-4'">
       <p v-if="loading" role="status" class="text-sm text-slate-600">Loading notification rules…</p>
       <p v-else-if="forbidden" role="alert" class="rounded-lg border border-slate-200 p-4">
         You do not have permission to manage notification rules.
@@ -297,12 +340,13 @@ onMounted(load)
       </div>
 
       <template v-else-if="state?.canManage">
-        <p v-if="!state.admin" class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
+        <p v-if="embedded && !activityTypes.length" class="text-sm text-slate-600">Managing step rules requires People Flows and notification management permissions.</p>
+        <p v-else-if="!state.admin" class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
           You can manage rules for the groups you oversee. Only available groups and destinations are listed.
         </p>
         <p v-if="feedback" role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{{ feedback }}</p>
 
-        <EmailBuilder v-if="state.admin && state.emailTemplates" :templates="templates" :variables="variables" @saved="templateSaved" />
+        <EmailBuilder v-if="!embedded && state.admin && state.emailTemplates" :templates="templates" :variables="variables" @saved="templateSaved" />
         <form v-if="draft" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5"
           aria-labelledby="notification-rule-editor" @submit.prevent="save">
           <h2 id="notification-rule-editor" ref="editorHeading" tabindex="-1" class="mb-4 text-lg font-semibold">
@@ -317,6 +361,15 @@ onMounted(load)
               <select v-model="draft.eventType" name="activity-type" required class="app-field mt-1 w-full" @change="changeActivity">
                 <option disabled value="">Choose a Flocki activity</option>
                 <option v-for="type in activityTypes" :key="type.key" :value="type.key">{{ type.label }}</option>
+              </select>
+            </label>
+            <label v-if="isStep(draft.eventType) && !embedded" class="block text-sm font-medium">
+              Flow and step
+              <select v-model="draft.stepId" name="flow-step" class="app-field mt-1 w-full" required>
+                <option disabled :value="undefined">Choose a flow step</option>
+                <option v-for="step in steps" :key="step.id" :value="step.id" :disabled="step.state === 'archived'">
+                  {{ stepLabel(step.id) }}
+                </option>
               </select>
             </label>
             <label v-if="showFilter" class="block min-w-0 text-sm font-medium">
@@ -376,7 +429,7 @@ onMounted(load)
                   <option v-for="t in templates" :key="t.id" :value="t.id">{{t.name}}</option>
                 </select>
               </label>
-              <p v-if="!templates.length">{{state.admin?'Create a template under Email templates above.':'Ask an administrator to create a template.'}}</p>
+              <p v-if="!templates.length">{{state.admin?'Create a template in Settings → Notification rules.':'Ask an administrator to create a template.'}}</p>
               <p v-if="selectedType && missing.length" role="alert" class="text-amber-800">Unavailable for this activity — {{ missing.join(', ') }}. Choose another template.</p>
               <p v-if="!state.emailConfigured" class="text-amber-800">Email delivery is off or incomplete. Uncheck Enable this rule to save it paused.</p>
               <p>Only accounts subscribed to email notifications receive messages. Recipients without access receive a generic message with a sign-in link.</p>
@@ -385,6 +438,13 @@ onMounted(load)
               <input v-model="draft.enabled" type="checkbox" class="size-4 rounded border-slate-300" />
               Enable this rule
             </label>
+            <label v-if="isStep(draft.eventType) && delivery !== 'channel'" class="flex items-center gap-2 text-sm sm:col-span-2">
+              <input v-model="draft.notifyActor" type="checkbox" name="notify-actor" />
+              Include the person making the change if they are a recipient
+            </label>
+            <p v-if="draft.eventType === 'people_flow.step_entered' && delivery === 'inbox'" class="text-xs text-slate-600 sm:col-span-2">
+              Recipients without board access can see the name, current step, flow, instructions and due date while this step is active.
+            </p>
           </fieldset>
           <p v-if="actionError" role="alert" class="mt-3 text-sm text-red-700">{{ actionError }}</p>
           <div class="mt-4 flex flex-wrap justify-end gap-2">
@@ -393,14 +453,14 @@ onMounted(load)
           </div>
         </form>
 
-        <div v-if="!state.rules.length" class="rounded-xl border border-dashed border-slate-300 p-6">
+        <div v-if="!visibleRules.length" class="rounded-xl border border-dashed border-slate-300 p-6">
           <h2 class="font-semibold">No notification rules yet</h2>
           <p class="mt-1 text-sm text-slate-600">
             {{ canAdd ? 'Add a rule to send a Flocki inbox notification, email, Slack DM, or channel post.' : 'No activities or group scopes are available for your account.' }}
           </p>
         </div>
         <ul v-else class="space-y-3" aria-label="Configured notification rules">
-          <li v-for="rule in state.rules" :key="rule.id" class="rounded-xl border border-slate-200 bg-white p-4">
+          <li v-for="rule in visibleRules" :key="rule.id" class="rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div class="min-w-0 break-words">
                 <div class="flex flex-wrap items-center gap-2">
@@ -411,6 +471,7 @@ onMounted(load)
                   </span>
                 </div>
                 <p class="mt-1 text-sm text-slate-600">
+                  <template v-if="rule.stepId">{{ stepLabel(rule.stepId) }} · </template>
                   <template v-if="scopeLabel(rule)">{{ scopeLabel(rule) }} <span aria-hidden="true">·</span> </template>
                   {{ targetLabels[deliveryFor(rule.targetKind)] }}: {{ destinationLabel(rule) }} <span v-if="rule.templateId"> · {{ templates.find(t=>t.id===rule.templateId)?.name }}</span>
                 </p>
@@ -434,5 +495,5 @@ onMounted(load)
         </ul>
       </template>
     </div>
-  </main>
+  </section>
 </template>

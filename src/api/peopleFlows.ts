@@ -1,3 +1,4 @@
+export type RuleInput = { stepId?: number; notifyActor?: boolean; templateId?: number; eventType: string; scopeId: number | null; scopeRoleId: number | null; targetKind: 'email' | 'email_group' | 'person' | 'group' | 'slack_dm' | 'slack_dm_group' | 'channel'; targetId: string; enabled: boolean }
 export type Options = {
   flexible: boolean;
   repeat: boolean;
@@ -5,6 +6,7 @@ export type Options = {
   corrections: boolean;
 };
 export type Step = {
+  rules?: RuleInput[];
   owner?: string | null;
   dueDays?: number | null | "";
   id?: number;
@@ -61,13 +63,14 @@ export function definition(f: Flow) {
     description: f.description,
     revision: f.revision,
     options: f.options,
-    steps: f.steps.map(({ id, name, instructions, actions, owner, dueDays }) => ({
+    steps: f.steps.map(({ id, name, instructions, actions, rules, owner, dueDays }) => ({
       id,
       name,
       instructions,
       owner: owner || null,
       dueDays: dueDays === "" ? null : dueDays ?? null,
       actions,
+      ...(!id && rules?.length ? { rules } : {}),
     })),
   };
 }
