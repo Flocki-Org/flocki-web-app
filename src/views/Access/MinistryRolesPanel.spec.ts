@@ -27,7 +27,7 @@ it('reviews ministry-specific roles, keeps membership separate and saves the exp
   expect(put).not.toHaveBeenCalled()
   await view.get('form').trigger('submit')
   await flushPromises()
-  expect(put).toHaveBeenCalledWith('/access/ministry-roles/service-leading', {revision: 0, leader: [2], member: [3]})
+  expect(put).toHaveBeenCalledWith('/access/ministry-roles/service-leading', {revision: 0, leader: [2], member: [3], groupLeaders: false})
   expect(view.get('[role=status]').text()).toContain('saved')
   confirm.mockRestore()
 })

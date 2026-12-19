@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { accessIdentity, hasPermission } from '@/accessSession'
+import LeadershipPanel from './LeadershipPanel.vue'
 import LeaderMigration from './LeaderMigration.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
@@ -18,6 +19,8 @@ import Toaster from '@/components/Widgets/Toaster.vue'
 
 const axios = inject<AxiosInstance>('axios')!
 const route = useRoute()
+const sections = ['Overview', 'Leadership'] as const
+const section = ref<typeof sections[number]>(route.query.tab === 'leadership' ? 'Leadership' : 'Overview')
 
 const ministry = ref<Record<string, any> | null>(null)
 const memberView = ref<'groups' | 'members'>('groups')
@@ -36,8 +39,6 @@ const notice = ref('')
 const actionError = ref('')
 const addingLeader = ref(false)
 const pickedLeader = ref<PersonHit | null>(null)
-const roleName = ref('')
-const renaming = ref(false)
 const editing = ref(false)
 const saving = ref(false)
 const draft = ref({ active: true, name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, ministryType: '', customTypeLabel: '' })
@@ -53,12 +54,12 @@ const messageOf = (err: unknown, fallback: string) => {
 
 function canViewGroup(id: number) {
   return hasPermission('groups.view') || accessIdentity.value?.ledStudyIds?.includes(id) ||
-    accessIdentity.value?.coordinatedGroupIds?.includes(id) || accessIdentity.value?.administeredGroupIds?.includes(id)
+    accessIdentity.value?.managedGroupIds?.includes(id) || accessIdentity.value?.coordinatedGroupIds?.includes(id) || accessIdentity.value?.administeredGroupIds?.includes(id)
 }
 
 function canManageMembers(id: number) {
   return hasPermission('groups.edit') || hasPermission('groups.assign_leaders') ||
-    accessIdentity.value?.coordinatedGroupIds?.includes(id) || accessIdentity.value?.administeredGroupIds?.includes(id)
+    accessIdentity.value?.managedGroupIds?.includes(id) || accessIdentity.value?.coordinatedGroupIds?.includes(id) || accessIdentity.value?.administeredGroupIds?.includes(id)
 }
 
 const loadUnassigned = () => {
@@ -75,7 +76,6 @@ const loadMinistry = (id) => {
     .get(`/departments/${id}`)
     .then((response) => {
       ministry.value = response.data
-      roleName.value = response.data.leaderRole?.name || ''
       isLoading.value = false
     })
     .catch(() => {
@@ -97,34 +97,19 @@ const addLeader = async () => {
     ministry.value = response.data
     pickedLeader.value = null
   } catch (err) {
-    actionError.value = messageOf(err, "Couldn't add that leader.")
+    actionError.value = messageOf(err, "Couldn't add that coordinator.")
   } finally {
     addingLeader.value = false
   }
 }
 
 const removeLeader = async (personId: number, name: string) => {
-  if (!ministry.value || !confirm(`Remove ${name} as a leader of this ministry?`)) return
+  if (!ministry.value || !confirm(`Remove ${name} as a coordinator of this ministry?`)) return
   try {
     const response = await axios.delete(`/departments/${ministry.value.id}/leaders/${personId}`)
     ministry.value = response.data
   } catch (err) {
-    actionError.value = messageOf(err, "Couldn't remove that leader.")
-  }
-}
-
-const saveRoleName = async () => {
-  if (!ministry.value || !roleName.value.trim()) return
-  renaming.value = true
-  try {
-    const response = await axios.patch(`/departments/${ministry.value.id}/leader-role`, { name: roleName.value.trim() })
-    ministry.value = response.data
-    roleName.value = response.data.leaderRole?.name || roleName.value
-    notice.value = 'Role renamed.'
-  } catch (err) {
-    actionError.value = messageOf(err, "Couldn't rename that role.")
-  } finally {
-    renaming.value = false
+    actionError.value = messageOf(err, "Couldn't remove that coordinator.")
   }
 }
 
@@ -252,7 +237,7 @@ const unassignGroup = async (groupId: number, name: string) => {
       </div>
       <RouterLink v-if="ministry?.rosterEnabled && ministry.active !== false" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
       <RouterLink v-if="ministry?.addressMapEnabled && hasPermission('addresses.view')" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
-      <RouterLink v-if="ministry && accessIdentity?.superadmin" class="app-link-btn" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">Ministry roles</RouterLink>
+      <RouterLink v-if="ministry && accessIdentity?.superadmin" class="app-link-btn" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">Ministry access</RouterLink>
       <Button v-if="ministry && hasPermission('departments.edit')" stealth @click="openEdit">Edit ministry</Button>
     </div>
 
@@ -262,7 +247,34 @@ const unassignGroup = async (groupId: number, name: string) => {
       </p>
       <LeaderMigration v-if="ministry.active !== false && ministry.ministryType === 'service-leading'" @linked="loadMinistry(route.params.id)" />
     </template>
-    <div class="app-detail-grid" v-if="ministry">
+    <nav v-if="ministry" aria-label="Ministry sections" class="mb-4 flex flex-wrap items-center gap-2 border-b border-slate-200">
+      <button v-for="tab in sections" :key="tab" type="button" class="border-b-2 px-4 py-3 text-sm font-semibold" :aria-pressed="section === tab"
+        :class="section === tab ? 'border-sky-700 text-sky-800' : 'border-transparent text-slate-600'" @click="section = tab">{{ tab }}</button>
+    </nav>
+    <section v-if="ministry && section === 'Leadership'" class="space-y-4">
+        <div class="app-panel app-panel-pad py-6">
+          <h2>Ministry coordinators</h2>
+          <p class="mt-1 text-sm text-gray-500">Coordinators oversee this ministry and its groups. Add them to a group separately if they also serve.</p>
+          <ul class="mt-4 space-y-2">
+            <li v-for="person in ministry.leaders" :key="person.personId" class="flex items-center gap-2 text-sm">
+              <UserProfilePopup class="min-w-0 grow" :person="{ ...person, id: person.personId }">
+                <span class="inline-flex min-w-0 items-center gap-2">
+                  <PersonAvatar :person="person" />
+                  <span class="truncate font-medium text-gray-800">{{ person.firstName }} {{ person.lastName }}</span>
+                </span>
+              </UserProfilePopup>
+              <button v-if="hasPermission('departments.assign_leaders')" type="button" class="text-gray-400 hover:text-red-600" @click="removeLeader(person.personId, `${person.firstName} ${person.lastName}`)">Remove</button>
+            </li>
+          </ul>
+          <div v-if="hasPermission('departments.assign_leaders')" class="mt-4 space-y-2">
+            <PersonSearch inline :exclude-ids="leaderIds()" @select="pickedLeader = $event" />
+            <p v-if="pickedLeader" class="text-sm text-gray-700">{{ pickedLeader.firstName }} {{ pickedLeader.lastName }}</p>
+            <Button :show-loader="addingLeader" :disabled="!pickedLeader" @click="addLeader">Add coordinator</Button>
+          </div>
+        </div>
+      <LeadershipPanel :ministry-id="ministry.id" @changed="loadMinistry(ministry.id)" />
+    </section>
+    <div class="app-detail-grid" v-else-if="ministry">
       <div class="app-detail-primary space-y-4">
         <section class="app-panel">
           <header class="app-panel-pad flex flex-wrap items-start justify-between gap-3 py-5">
@@ -330,30 +342,6 @@ const unassignGroup = async (groupId: number, name: string) => {
         </section>
       </div>
       <div class="app-detail-aside space-y-4">
-        <div class="app-panel app-panel-pad py-6">
-          <h2>{{ ministry.leaderRole?.name || 'Leaders' }}</h2>
-          <p class="mt-1 text-sm text-gray-500">People who run this ministry. This is separate from membership of a group.</p>
-          <form v-if="ministry.leaderRole" class="mt-3 flex gap-2" @submit.prevent="saveRoleName">
-            <input v-model="roleName" class="app-field" aria-label="Role name" />
-            <Button type="submit" stealth :show-loader="renaming">Rename</Button>
-          </form>
-          <ul class="mt-4 space-y-2">
-            <li v-for="person in ministry.leaders" :key="person.personId" class="flex items-center gap-2 text-sm">
-              <UserProfilePopup class="min-w-0 grow" :person="{ ...person, id: person.personId }">
-                <span class="inline-flex min-w-0 items-center gap-2">
-                  <PersonAvatar :person="person" />
-                  <span class="truncate font-medium text-gray-800">{{ person.firstName }} {{ person.lastName }}</span>
-                </span>
-              </UserProfilePopup>
-              <button v-if="hasPermission('departments.assign_leaders')" type="button" class="text-gray-400 hover:text-red-600" @click="removeLeader(person.personId, `${person.firstName} ${person.lastName}`)">Remove</button>
-            </li>
-          </ul>
-          <div v-if="hasPermission('departments.assign_leaders')" class="mt-4 space-y-2">
-            <PersonSearch inline :exclude-ids="leaderIds()" @select="pickedLeader = $event" />
-            <p v-if="pickedLeader" class="text-sm text-gray-700">{{ pickedLeader.firstName }} {{ pickedLeader.lastName }}</p>
-            <Button :show-loader="addingLeader" :disabled="!pickedLeader" @click="addLeader">Add leader</Button>
-          </div>
-        </div>
         <div v-if="ministry.description" class="app-panel app-panel-pad py-6">
           <h2>About</h2>
           <p class="mt-2 text-sm leading-6 text-gray-600">{{ ministry.description }}</p>
@@ -375,7 +363,6 @@ const unassignGroup = async (groupId: number, name: string) => {
         v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" :can-pin="accessIdentity?.superadmin"
         :current-label="ministry?.ministryTypeLabel || 'Unclassified'" />
-      <p class="text-xs text-gray-500">Renaming the ministry leaves the leader role name as it is. Rename the role on the ministry page.</p>
     </div>
     <template #controls>
       <div class="flex items-center">

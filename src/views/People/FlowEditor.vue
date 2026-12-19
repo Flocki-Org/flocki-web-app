@@ -35,7 +35,7 @@ const stage = ref<HTMLElement>();
 const step = computed(() => f.steps[current.value]);
 const nameInput = ref<HTMLInputElement>(),
   flowName = ref<HTMLInputElement>();
-const types = { user: "Account", group: "Group", role: "Access role" } as const;
+const types = { user: "Account", group: "Group" } as const;
 const kind = (key: string) => key.split(":")[0] as keyof typeof types;
 function audience(s: Step) {
   return s.id ? s.audience.join(", ") : s.rules?.length ? s.rules.length + " rules" : "";
@@ -262,7 +262,7 @@ async function save() {
         <label>Default assignee
           <select v-model="step.owner">
             <option :value="step.owner == null ? step.owner : null">Unassigned</option>
-            <option v-for="t in targets" :key="t.key"
+            <option v-for="t in targets.filter(t => kind(t.key) in types)" :key="t.key"
               :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ types[kind(t.key)] }} · {{ t.name }}</option>
           </select>
         </label>

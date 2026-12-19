@@ -15,7 +15,7 @@ const tabs = [
   { id: 'roles', label: 'Roles & permissions', grants: ['roles.view'] },
   { id: 'people', label: 'People & access', grants: ['roles.view'] },
   { id: 'groups', label: 'Group access', grants: ['roles.view'] },
-  { id: 'ministries', label: 'Ministry roles', grants: ['roles.view'] },
+  { id: 'ministries', label: 'Ministry access', grants: ['roles.view'] },
   { id: 'audit', label: 'Access audit', grants: ['audit.view'] },
 ] as const
 type Tab = (typeof tabs)[number]['id']

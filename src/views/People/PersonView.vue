@@ -32,8 +32,8 @@ const router = useRouter()
 const isLoadingPerson = ref(true)
 const showLoadingError = ref(false)
 const person = ref<Person | null>(null)
-const ministryLinks = ref<{ departmentId: number; name: string; roleName: string }[]>([])
-const groupAdminLinks = ref<{ groupId: number; groupName: string; roleName: string }[]>([])
+const ministryLinks = ref<{ departmentId: number; name: string; responsibilities: string[] }[]>([])
+
 
 const dropdownVisible = ref(false);
 const profileImageFailed = ref(false)
@@ -91,11 +91,11 @@ const loadPerson = (id) => {
     axios.get('/people/' + id),
     axios.get(`/people/${id}/groups`).catch(() => ({ data: [] })),
     axios.get(`/people/${id}/relationships`).catch(() => ({ data: [] })),
-    axios.get(`/people/${id}/ministries`).catch(() => ({ data: { ministries: [], groupAdministrations: [] } })),
+    axios.get(`/people/${id}/ministries`).catch(() => ({ data: { ministries: [] } })),
   ])
       .then(([personResponse, groupsResponse, relationshipsResponse, ministriesResponse]) => {
         ministryLinks.value = ministriesResponse.data?.ministries || []
-        groupAdminLinks.value = ministriesResponse.data?.groupAdministrations || []
+
         useRepo(Person).save({
           ...personResponse.data,
           groups: groupsResponse.data || [],
@@ -487,17 +487,11 @@ const handleImageUploadFailed = () => {
                   <ul v-if="ministryLinks.length" class="space-y-1">
                     <li v-for="ministry in ministryLinks" :key="ministry.departmentId">
                       <router-link :to="{ name: 'ministry', params: { id: ministry.departmentId } }">{{ ministry.name }}</router-link>
-                      <span class="text-gray-400"> · {{ ministry.roleName }}</span>
+                      <span class="text-gray-400"> · {{ ministry.responsibilities.join(' · ') }}</span>
                     </li>
                   </ul>
-                  <ul v-if="groupAdminLinks.length" class="mt-1 space-y-1">
-                    <li v-for="admin in groupAdminLinks" :key="admin.groupId">
-                      <router-link :to="{ name: 'group', params: { id: admin.groupId } }">{{ admin.groupName }}</router-link>
-                      <span class="text-gray-400"> · {{ admin.roleName }}</span>
-                    </li>
-                  </ul>
-                  <p v-if="person?.ministryInvolvement" :class="{ 'mt-1': ministryLinks.length || groupAdminLinks.length }">{{ person.ministryInvolvement }}</p>
-                  <template v-if="!ministryLinks.length && !groupAdminLinks.length && !person?.ministryInvolvement">—</template>
+                  <p v-if="person?.ministryInvolvement" :class="{ 'mt-1': ministryLinks.length }">{{ person.ministryInvolvement }}</p>
+                  <template v-if="!ministryLinks.length && !person?.ministryInvolvement">—</template>
                 </td>
               </tr>
               <tr class="odd:bg-gray-50 even:bg-white">

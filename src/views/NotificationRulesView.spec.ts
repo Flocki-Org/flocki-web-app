@@ -134,7 +134,7 @@ it('defaults offered filters to Any, hides unsupported filters, and clears the p
   expect(view.find('[name="event-scope"]').exists()).toBe(false)
   await view.get('[name="activity-type"]').setValue('people_flow.task_completed')
   expect((view.get('[name="event-scope"]').element as HTMLSelectElement).value).toBe('any')
-  expect(view.get('[name="event-scope"]').text()).toContain('Team Lead')
+  expect(view.get('[name="event-scope"]').text()).not.toContain('Team Lead')
   await view.get('[name="event-scope"]').setValue('group:5')
   expect(view.get('[name="recipient"]').text()).toContain('Alex Meyer')
   expect(view.get('[name="recipient"]').text()).not.toContain('Beth Nova')
@@ -213,19 +213,19 @@ it.each([
   view.unmount()
 })
 
-it('shows only the predefined filter kinds for each activity and keeps role filter separate from recipients', async () => {
+it('shows only the predefined filter kinds for each activity and excludes security roles from filters', async () => {
   const view = await render()
   await button(view, 'Add rule').trigger('click')
   await view.get('[name="activity-type"]').setValue('sermon.created')
   expect(view.find('optgroup[label="Groups"]').exists()).toBe(true)
   expect(view.find('optgroup[label="Roles"]').exists()).toBe(false)
   await view.get('[name="activity-type"]').setValue('people_flow.task_completed')
-  await view.get('[name="event-scope"]').setValue('role:7')
+  expect(view.find('optgroup[label="Roles"]').exists()).toBe(false)
   await view.get('[name="recipient"]').setValue('12')
   await view.get('form').trigger('submit')
   await flushPromises()
   expect(api.post).toHaveBeenCalledWith(path, {
-    eventType:'people_flow.task_completed',scopeId:null,scopeRoleId:7,targetKind:'person',targetId:'12',enabled:true,
+    eventType:'people_flow.task_completed',scopeId:null,scopeRoleId:null,targetKind:'person',targetId:'12',enabled:true,
   })
   view.unmount()
 })

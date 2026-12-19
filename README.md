@@ -27,3 +27,7 @@ npm run build
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for testing and coverage, [deployment](docs/deployment.md) for Docker and Render, and [Opengrep](docs/opengrep.md) for static scans.
+
+## Architecture
+
+[Church organisation and software access](docs/organisation-and-access.md)

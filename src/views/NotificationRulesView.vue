@@ -18,8 +18,7 @@ const deliveryFor = (kind: TargetKind): Delivery =>
 const recipientFor = (kind: TargetKind): RecipientKind =>
   kind === 'email_group' || kind === 'group' || kind === 'slack_dm_group' ? 'group' : 'person'
 type Option = { id: string | number; label: string; scopeIds?: number[] }
-type EventType = { variables?: string[]; key: string; label: string; scopeKind: 'global' | 'group' | 'optional' | 'party'; filterKinds?: ('group' | 'role')[] }
-
+type EventType = { variables?: string[]; key: string; label: string; scopeKind: 'global' | 'group' | 'optional' | 'party'; filterKinds?: 'group'[] }
 type Rule = Omit<RuleInput, 'scopeRoleId'> & { id: number; scopeRoleId?: number | null; needsReview?: boolean }
 const props = defineProps<{ stepId?: number; staged?: RuleInput[] }>()
 const emit = defineEmits<{ 'update:staged': [rules: RuleInput[]] }>()
@@ -36,7 +35,6 @@ type RulesPage = {
   rules: Rule[]
   people: Option[]
   groups: Option[]
-  roles?: Option[]
   channels: Option[]
   directMessages?: Option[]
 }
@@ -56,8 +54,8 @@ const removing = ref<number | null>(null)
 const editorHeading = ref<HTMLElement | null>(null)
 const addButton = ref<HTMLButtonElement | null>(null)
 
-function filtersFor(type: EventType): ('group' | 'role')[] {
-  return type.filterKinds ?? (type.scopeKind === 'global' ? [] : type.scopeKind === 'party' ? ['group', 'role'] : ['group'])
+function filtersFor(type: EventType): 'group'[] {
+  return type.filterKinds ?? (type.scopeKind === 'global' ? [] : type.scopeKind === 'party' ? ['group'] : ['group'])
 }
 const activityTypes = computed(() => state.value?.types.filter(type =>
   embedded.value ? isStep(type.key) : state.value?.admin || filtersFor(type).includes('group')) ?? [])
@@ -72,19 +70,17 @@ const stepLabel = (id: number) => {
 const selectedType = computed(() => activityTypes.value.find(type => type.key === draft.value?.eventType))
 const permitGroup = computed(() => Boolean(selectedType.value && filtersFor(selectedType.value).includes('group')))
 const permitAny = computed(() => Boolean(state.value?.admin && selectedType.value?.scopeKind !== 'group'))
-const permitRole = computed(() => Boolean(state.value?.admin && selectedType.value && filtersFor(selectedType.value).includes('role')))
-const showFilter = computed(() => permitGroup.value || permitRole.value)
+const showFilter = permitGroup
 const activityFilter = computed<string>({
   get: () => {
     const current = draft.value
     if (current?.scopeId != null) return `group:${current.scopeId}`
-    if (current?.scopeRoleId != null) return `role:${current.scopeRoleId}`
     return permitAny.value ? 'any' : ''
   },
   set: (choice) => {
     if (!draft.value) return
     draft.value.scopeId = choice.startsWith('group:') ? Number(choice.slice(6)) : null
-    draft.value.scopeRoleId = choice.startsWith('role:') ? Number(choice.slice(5)) : null
+    draft.value.scopeRoleId = null
     clearIneligibleTarget()
   },
 })
@@ -142,9 +138,7 @@ const valid = computed(() => {
   if (isStep(row.eventType) && !creatingStep.value && !steps.value.some(s => s.id === row.stepId && s.state !== 'archived')) return false
   const validScope = row.scopeId != null
     ? row.scopeRoleId == null && permitGroup.value && page.groups.some(group => Number(group.id) === row.scopeId)
-    : row.scopeRoleId != null
-      ? permitRole.value && page.roles?.some(role => Number(role.id) === row.scopeRoleId)
-      : permitAny.value
+    : row.scopeRoleId == null && permitAny.value
   return Boolean(validScope && targets.value.some(target => String(target.id) === row.targetId))
 })
 
@@ -291,10 +285,7 @@ function eventLabel(key: string) {
 function scopeLabel(rule: Rule) {
   if (rule.needsReview) return null
   if (rule.scopeId != null) return state.value?.groups.find(row => Number(row.id) === rule.scopeId)?.label ?? 'Unavailable group'
-  if (rule.scopeRoleId != null) {
-    const role = state.value?.roles?.find(row => Number(row.id) === rule.scopeRoleId)
-    return role ? `Role: ${role.label}` : 'Unavailable role'
-  }
+  if (rule.scopeRoleId != null) return null
   const type = state.value?.types.find(row => row.key === rule.eventType)
   return type && filtersFor(type).length ? 'Any activity' : null
 }
@@ -380,9 +371,6 @@ onMounted(load)
                 <option v-else value="" disabled>Choose a group</option>
                 <optgroup v-if="permitGroup && state.groups.length" label="Groups">
                   <option v-for="group in state.groups" :key="group.id" :value="'group:' + group.id">{{ group.label }}</option>
-                </optgroup>
-                <optgroup v-if="permitRole && state.roles?.length" label="Roles">
-                  <option v-for="role in state.roles" :key="role.id" :value="'role:' + role.id">{{ role.label }}</option>
                 </optgroup>
               </select>
               <span id="notification-rule-scope-help" class="mt-1 block text-xs font-normal text-slate-600">

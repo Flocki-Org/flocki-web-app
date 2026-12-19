@@ -967,7 +967,7 @@ const days = (c: Card) =>
                     <select v-model="assignment.assignee">
                       <option value="">Use step default</option>
                       <option v-for="t in targets" :key="t.key"
-                        :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ t.key.startsWith('group:') ? 'Group' : t.key.startsWith('role:') ? 'Role' : 'Account' }} · {{ t.name }}</option>
+                        :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ t.key.startsWith('group:') ? 'Group' : 'Account' }} · {{ t.name }}</option>
                     </select>
                   </label>
                   <label>Due date <input type="date" v-model="assignment.deadline" /></label>

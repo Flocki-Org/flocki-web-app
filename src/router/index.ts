@@ -184,6 +184,12 @@ const router = createRouter({
           component: () => import('@/views/Ministries/MinistryListView.vue'),
         },
         {
+          path: 'ministries/:id/leadership',
+          name: 'ministry-leadership',
+          component: () => import('@/views/Ministries/LeadershipPanel.vue'),
+          props: route => ({ ministryId: Number(route.params.id), standalone: true }),
+        },
+        {
           path: 'ministry-rosters',
           name: 'ministry-rosters',
           component: () => import('@/views/Ministries/MinistryRostersIndex.vue'),
@@ -278,12 +284,6 @@ const router = createRouter({
           path: 'worship/ccli',
           name: 'ccli-report',
           component: () => import('@/views/Worship/CcliReportView.vue'),
-        },
-        {
-          path: 'worship/group',
-          name: 'worship-group',
-          component: () => import('@/views/Events/MinistryRosterView.vue'),
-          props: { kind: 'worship' },
         },
         {
           path: 'worship/booklets',

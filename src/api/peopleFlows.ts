@@ -78,7 +78,7 @@ export function taskOwner(card: Card, userId?: number) {
   const key = card.ownerKey ?? card.assignee;
   const kind = key?.split(":")[0];
   const name = card.ownerName || "Unavailable";
-  if (kind === "group" || kind === "role")
+  if (kind === "group")
     return { label: "Shared with " + kind + " · " + name, shared: true };
   if (userId && key === "user:" + userId)
     return { label: "Assigned to you", shared: false };

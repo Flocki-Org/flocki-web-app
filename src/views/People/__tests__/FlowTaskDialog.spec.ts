@@ -247,9 +247,9 @@ describe("People Flow task details", () => {
     expect(
       taskOwner({ ...card, ownerKey: "user:2", ownerName: "Pat" }, 1).label,
     ).toBe("Assigned to Pat");
-    expect(taskOwner({ ...card, ownerKey: "role:9" }, 1)).toEqual({
+    expect(taskOwner({ ...card, ownerKey: "group:9" }, 1)).toEqual({
       shared: true,
-      label: "Shared with role · Care",
+      label: "Shared with group · Care",
     });
     expect(
       taskOwner({ ...card, ownerKey: null, ownerName: null }, 1).label,
