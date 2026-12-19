@@ -34,7 +34,7 @@ function editor(locked = false) {
       draft,
       busy: false,
       targets: [
-        { key: "group:2", name: "Welcome team", available: true },
+        { key: "group:2", name: "Welcome elders", available: true },
         { key: "role:1", name: "Elder", available: true },
       ],
     },
@@ -57,7 +57,7 @@ describe("Flow editor", () => {
     await click("Done");
     await wrapper.get('[aria-label="Move down"]').trigger("click");
     expect(draft.steps[1].instructions).toBe("Arrive early");
-    expect(draft.steps[1].actions[0].targets).toEqual(["role:1"]);
+    expect(draft.steps[1].actions[0].targets).toEqual(["group:2"]);
     expect(wrapper.get("[aria-current]").text()).toContain("Introduction");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("save")).toHaveLength(1);

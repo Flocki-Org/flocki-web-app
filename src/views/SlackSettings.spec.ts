@@ -98,7 +98,7 @@ const directory={channels:{C1:'elders',C2:'worship'},members:{U2:'Example Elder'
 const legacyRoute={owner:'group:4',kind:'task',channel:'C1',private:false,recipients:[],trusted_only:null}
 const fixture=()=>({
  workspace:'Demo',manage:true,enabled:true,linked:true,muted:false,users:{3:'Example'},
- accounts:{},owners:{'group:4':'Elders','role:5':'Team Lead'},routes:[legacyRoute],
+ accounts:{},owners:{'group:4':'Elders','group:5':'Team Lead'},routes:[legacyRoute],
  fields:{2:['name']},jobs:[],
 })
 type SlackView=ReturnType<typeof renderSlack>
@@ -108,7 +108,7 @@ const press=(view:SlackView,label:string)=>view.findAll('button').find(b=>b.text
 it('lists mappings, lets different owners use the same channel, and saves mappings alone',async()=>{
  const first={owner:'group:4',channel:'C1',trusted_only:true}
  const start={...fixture(),channel_mappings:[first]}
- const finish={...fixture(),channel_mappings:[first,{owner:'role:5',channel:'C1',trusted_only:false}]}
+ const finish={...fixture(),channel_mappings:[first,{owner:'group:5',channel:'C1',trusted_only:false}]}
  api.get.mockReset().mockResolvedValueOnce({data:start}).mockResolvedValueOnce({data:directory}).mockResolvedValueOnce({data:finish})
  api.put.mockReset()
  api.post.mockReset().mockResolvedValue({data:null})
@@ -124,13 +124,13 @@ it('lists mappings, lets different owners use the same channel, and saves mappin
  expect(view.findAll('[aria-label="Channel mapping"]')).toHaveLength(1)
  await press(view,'Add mapping')
  const second=view.findAll('[aria-label="Channel mapping"]')[1]!
- await second.get('[aria-label="Group or role"]').setValue('role:5')
+ await second.get('[aria-label="Group"]').setValue('group:5')
  await second.get('[aria-label="Slack channel"]').setValue('C1')
  await second.get('input[type="checkbox"]').setValue(false)
  await press(view,'Save mappings')
  await flushPromises()
  expect(api.post).toHaveBeenCalledWith('/integrations/slack/settings/channel-mappings',{
-   mappings:[first,{owner:'role:5',channel:'C1',trusted_only:false}],
+   mappings:[first,{owner:'group:5',channel:'C1',trusted_only:false}],
  })
  expect(api.put).not.toHaveBeenCalled()
  expect(view.get('[role="status"]').text()).toContain('Channel mappings saved')
@@ -190,7 +190,7 @@ it('accepts multiple channels for one group but rejects a duplicate mapping pair
  await flushPromises()
  await press(view,'Add mapping')
  const second=view.findAll('[aria-label="Channel mapping"]')[1]!
- await second.get('[aria-label="Group or role"]').setValue('group:4')
+ await second.get('[aria-label="Group"]').setValue('group:4')
  await second.get('[aria-label="Slack channel"]').setValue('C1')
  const save=view.findAll('button').find(b=>b.text()==='Save mappings')!
  expect(save.attributes('disabled')).toBeDefined()

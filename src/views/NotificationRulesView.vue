@@ -4,18 +4,18 @@ import { axios } from '@/axios'
 
 import EmailBuilder from './EmailBuilder.vue'
 
-type TargetKind = 'email' | 'email_group' | 'email_role' | 'person' | 'group' | 'role' | 'slack_dm' | 'slack_dm_group' | 'slack_dm_role' | 'channel'
+type TargetKind = 'email' | 'email_group' | 'person' | 'group' | 'slack_dm' | 'slack_dm_group' | 'channel'
 type Delivery = 'email' | 'inbox' | 'slack_dm' | 'channel'
-type RecipientKind = 'person' | 'group' | 'role'
+type RecipientKind = 'person' | 'group'
 const routing: Record<Exclude<Delivery, 'channel'>, Record<RecipientKind, TargetKind>> = {
-  email: { person: 'email', group: 'email_group', role: 'email_role' },
-  inbox: { person: 'person', group: 'group', role: 'role' },
-  slack_dm: { person: 'slack_dm', group: 'slack_dm_group', role: 'slack_dm_role' },
+  email: { person: 'email', group: 'email_group' },
+  inbox: { person: 'person', group: 'group' },
+  slack_dm: { person: 'slack_dm', group: 'slack_dm_group' },
 }
 const deliveryFor = (kind: TargetKind): Delivery =>
   kind.startsWith('email') ? 'email' : kind === 'channel' ? 'channel' : kind.startsWith('slack_dm') ? 'slack_dm' : 'inbox'
 const recipientFor = (kind: TargetKind): RecipientKind =>
-  kind === 'email_group' || kind === 'group' || kind === 'slack_dm_group' ? 'group' : kind === 'email_role' || kind === 'role' || kind === 'slack_dm_role' ? 'role' : 'person'
+  kind === 'email_group' || kind === 'group' || kind === 'slack_dm_group' ? 'group' : 'person'
 type Option = { id: string | number; label: string; scopeIds?: number[] }
 type EventType = { variables?: string[]; key: string; label: string; scopeKind: 'global' | 'group' | 'optional' | 'party'; filterKinds?: ('group' | 'role')[] }
 type RuleInput = { templateId?: number; eventType: string; scopeId: number | null; scopeRoleId: number | null; targetKind: TargetKind; targetId: string; enabled: boolean }
@@ -95,7 +95,6 @@ function destinations(kind: TargetKind) {
   if (kind === 'channel') return state.value?.channels ?? []
   const recipient = recipientFor(kind)
   if (recipient === 'group') return state.value?.groups ?? []
-  if (recipient === 'role') return state.value?.roles ?? []
   return kind === 'slack_dm' ? state.value?.directMessages ?? [] : state.value?.people ?? []
 }
 
@@ -352,11 +351,10 @@ onMounted(load)
               <select v-model="recipientKind" name="recipient-kind" class="app-field mt-1 w-full">
                 <option value="person">Person</option>
                 <option value="group">Group</option>
-                <option value="role">Role</option>
               </select>
             </label>
             <label class="block min-w-0 text-sm font-medium" :class="{ 'sm:col-span-2': delivery !== 'channel' }">
-              {{ delivery === 'channel' ? 'Slack channel' : recipientKind === 'group' ? 'Recipient group' : recipientKind === 'role' ? 'Recipient role' : 'Recipient' }}
+              {{ delivery === 'channel' ? 'Slack channel' : recipientKind === 'group' ? 'Recipient group' : 'Recipient' }}
               <select v-model="draft.targetId" name="recipient" required class="app-field mt-1 w-full">
                 <option disabled value="">{{ targets.length ? 'Choose a destination' : 'No destinations available' }}</option>
                 <option v-for="target in targets" :key="target.id" :value="String(target.id)">{{ target.label }}</option>

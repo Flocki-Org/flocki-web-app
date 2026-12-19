@@ -189,9 +189,7 @@ it('explains unavailable Slack DMs and prevents saving without an eligible recip
 
 it.each([
   ['inbox', 'group', 'group', '5', 'Worship Team', 'Hospitality'],
-  ['inbox', 'role', 'role', '7', 'Team Lead', 'Coordinator'],
   ['slack_dm', 'group', 'slack_dm_group', '5', 'Worship Team', 'Hospitality'],
-  ['slack_dm', 'role', 'slack_dm_role', '7', 'Team Lead', 'Coordinator'],
 ])('allows %s to a %s while filtering to the chosen group scope', async (delivery, recipientKind, targetKind, targetId, label, excluded) => {
   const view = await render()
   await button(view, 'Add rule').trigger('click')
@@ -200,6 +198,7 @@ it.each([
   expect(view.get('#notification-rule-scope-help').text()).toContain('Any includes all matching activity')
   await view.get('[name="event-scope"]').setValue('group:5')
   await view.get('[name="delivery"]').setValue(delivery)
+  expect(view.find('[name="recipient-kind"] option[value="role"]').exists()).toBe(false)
   await view.get('[name="recipient-kind"]').setValue(recipientKind)
   const recipient = view.get('[name="recipient"]')
   expect(recipient.text()).toContain(label)

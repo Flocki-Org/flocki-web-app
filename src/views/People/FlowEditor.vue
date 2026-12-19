@@ -43,6 +43,7 @@ const byKey = computed(() => new Map(props.targets.map((t) => [t.key, t])));
 const target = (key: string) => byKey.value.get(key);
 const matches = computed(() =>
   props.targets.filter((t) =>
+    kind(t.key) !== "role" &&
     (types[kind(t.key)] + " " + t.name)
       .toLowerCase()
       .includes(term.value.trim().toLowerCase()),
@@ -54,13 +55,13 @@ function audience(s: Step) {
     s.actions.filter((a) => a.enabled).flatMap((a) => a.targets),
   ))
     counts[kind(k)]++;
-  return (["user", "group", "role"] as const)
+  return (["user", "group"] as const)
     .filter((k) => counts[k])
     .map(
       (k) =>
         counts[k] +
         " " +
-        { user: "account", group: "group", role: "role" }[k] +
+        { user: "account", group: "group" }[k] +
         (counts[k] === 1 ? "" : "s"),
     )
     .join(" · ");
@@ -393,7 +394,7 @@ async function save() {
                 v-model="term"
                 type="search"
                 aria-label="Search recipients"
-                placeholder="Find accounts, groups or roles"
+                placeholder="Find accounts or groups"
               /><button type="button" @click="picker = -1">Done</button>
             </div>
             <div class="results">
