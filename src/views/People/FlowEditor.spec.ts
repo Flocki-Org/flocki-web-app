@@ -51,28 +51,17 @@ function editor(locked = false) {
 }
 describe("Flow editor", () => {
   it("keeps the selected step, instructions and recipients together when reordered", async () => {
-    const { wrapper, draft, click } = editor();
+    const { wrapper, draft } = editor();
     await wrapper.get("textarea").setValue("Arrive early");
-    await click("Add notification");
-    await wrapper.get("input[type=search]").setValue("elder");
-    expect(wrapper.findAll(".results label")).toHaveLength(1);
-    await wrapper.get(".results input").setValue(true);
-    await click("Done");
+    const rule = { eventType: "people_flow.step_entered", targetKind: "group" as const,
+      targetId: "2", enabled: true, scopeId: null, scopeRoleId: null };
+    draft.steps[0].rules = [rule];
     await wrapper.get('[aria-label="Move down"]').trigger("click");
     expect(draft.steps[1].instructions).toBe("Arrive early");
-    expect(draft.steps[1].actions[0].targets).toEqual(["group:2"]);
+    expect(draft.steps[1].rules).toEqual([rule]);
     expect(wrapper.get("[aria-current]").text()).toContain("Introduction");
     await wrapper.get("form").trigger("submit");
     expect(wrapper.emitted("save")).toHaveLength(1);
-  });
-  it("opens the invalid step instead of submitting a notification without recipients", async () => {
-    const { wrapper, click } = editor();
-    await click("Add notification");
-    await wrapper.get("select").setValue("1");
-    await wrapper.get("form").trigger("submit");
-    expect(wrapper.get("[role=alert]").text()).toContain("Introduction");
-    expect(wrapper.find(".picker").exists()).toBe(true);
-    expect(wrapper.emitted("save")).toBeUndefined();
   });
   it("protects enrolled flows while allowing instructions and notification changes", async () => {
     const { wrapper } = editor(true);

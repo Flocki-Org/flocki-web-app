@@ -30,42 +30,15 @@ onMounted(() => window.addEventListener("beforeunload", warn));
 onUnmounted(() => window.removeEventListener("beforeunload", warn));
 const current = ref(0),
   drag = ref(-1),
-  picker = ref(-1),
-  term = ref(""),
   error = ref("");
 const stage = ref<HTMLElement>();
 const step = computed(() => f.steps[current.value]);
 const nameInput = ref<HTMLInputElement>(),
-  flowName = ref<HTMLInputElement>(),
-  findInput = ref<HTMLInputElement>();
+  flowName = ref<HTMLInputElement>();
 const types = { user: "Account", group: "Group", role: "Access role" } as const;
 const kind = (key: string) => key.split(":")[0] as keyof typeof types;
-const byKey = computed(() => new Map(props.targets.map((t) => [t.key, t])));
-const target = (key: string) => byKey.value.get(key);
-const matches = computed(() =>
-  props.targets.filter((t) =>
-    kind(t.key) !== "role" &&
-    (types[kind(t.key)] + " " + t.name)
-      .toLowerCase()
-      .includes(term.value.trim().toLowerCase()),
-  ),
-);
 function audience(s: Step) {
-  const counts = { user: 0, group: 0, role: 0 };
-  for (const k of new Set(
-    s.actions.filter((a) => a.enabled).flatMap((a) => a.targets),
-  ))
-    counts[kind(k)]++;
-  return (["user", "group"] as const)
-    .filter((k) => counts[k])
-    .map(
-      (k) =>
-        counts[k] +
-        " " +
-        { user: "account", group: "group" }[k] +
-        (counts[k] === 1 ? "" : "s"),
-    )
-    .join(" · ");
+  return s.id ? s.audience.join(", ") : s.rules?.length ? s.rules.length + " rules" : "";
 }
 function navigate(i: number) {
   select(i);
@@ -73,7 +46,6 @@ function navigate(i: number) {
 }
 function select(i: number) {
   current.value = i;
-  picker.value = -1;
   error.value = "";
 }
 function move(from: number, to: number) {
@@ -104,26 +76,6 @@ function remove() {
   f.steps.splice(current.value, 1);
   select(Math.min(current.value, f.steps.length - 1));
 }
-async function choose(i: number) {
-  term.value = "";
-  picker.value = i;
-  await nextTick();
-  findInput.value?.focus();
-}
-function addAction() {
-  const actions = step.value.actions;
-  actions.push({ kind: "internal_notification", enabled: true, targets: [] });
-  choose(actions.length - 1);
-}
-function removeAction(i: number) {
-  if (
-    step.value.actions[i].targets.length &&
-    !confirm("Remove this notification and its recipients?")
-  )
-    return;
-  step.value.actions.splice(i, 1);
-  picker.value = -1;
-}
 watch(f, () => (error.value = ""));
 async function save() {
   if (!f.name.trim()) {
@@ -137,18 +89,6 @@ async function save() {
       error.value = "Name step " + (i + 1) + " before saving.";
       await nextTick();
       nameInput.value?.focus();
-      return;
-    }
-    const invalid = s.actions.findIndex(
-      (a) => !a.targets.length || a.targets.some((k) => !target(k)),
-    );
-    if (invalid !== -1) {
-      select(i);
-      error.value =
-        "Check recipients for " +
-        s.name +
-        ". Select at least one recipient or remove this notification.";
-      await choose(invalid);
       return;
     }
   }
@@ -330,105 +270,8 @@ async function save() {
           <input form="flow-definition" type="number" min="0" max="3650" step="1" v-model.number="step.dueDays" placeholder="No deadline" />
         </label>
         <p>Use 0 for the day of entry. Defaults also apply to current cards unless overridden.</p>
-        <NotificationRulesView v-if="step.id" :key="step.id" :step-id="step.id" />
-        <template v-else>
-        <div class="row split notify">
-          <h3 class="row"><Icon name="bell" />Entry notifications</h3>
-          <button
-            type="button"
-            class="link"
-            :disabled="step.actions.length >= 20"
-            @click="addAction"
-          >
-            <Icon name="plus" />Add notification
-          </button>
-        </div>
-        <p>Saving creates inbox rules for this new step. Reopen the saved step to add email, Slack or completion rules.</p>
-        <p>Recipients without board access can see only this person’s name, flow, current step, instructions and due date.</p>
-        <div class="action" v-for="(a, j) in step.actions" :key="j">
-          <div class="row split">
-            <label class="row"
-              ><input type="checkbox" v-model="a.enabled" />
-              {{ a.enabled ? "Notify" : "Paused" }}</label
-            ><button
-              type="button"
-              class="icon danger"
-              aria-label="Remove notification"
-              title="Remove notification"
-              @click="removeAction(j)"
-            >
-              <Icon name="trash" />
-            </button>
-          </div>
-          <div class="row">
-            <button
-              type="button"
-              v-for="(key, k) in a.targets"
-              :key="key"
-              class="chip"
-              :class="{ warn: !target(key)?.available }"
-              :aria-label="
-                'Remove ' + (target(key)?.name || 'unavailable recipient')
-              "
-              @click="a.targets.splice(k, 1)"
-            >
-              <Icon :name="kind(key)" />{{ target(key)?.name || "Unavailable" }}
-              <small>{{ types[kind(key)] }}</small><Icon name="close" />
-            </button>
-            <button
-              type="button"
-              class="link"
-              v-if="picker !== j"
-              @click="choose(j)"
-            >
-              <Icon name="plus" />Add recipients
-            </button>
-          </div>
-          <p class="warn" v-if="a.targets.some((k) => !target(k)?.available)">
-            Highlighted recipients may be unavailable to you. Each needs an enabled account
-            and any linked person must be active. Groups also need an active member with an account.
-          </p>
-          <div
-            v-if="picker === j"
-            class="picker"
-            @keydown.esc.prevent="picker = -1"
-            @keydown.enter.prevent
-          >
-            <div class="row">
-              <input
-                :ref="(el) => (findInput = el as HTMLInputElement)"
-                v-model="term"
-                type="search"
-                aria-label="Search recipients"
-                placeholder="Find accounts or groups"
-              /><button type="button" @click="picker = -1">Done</button>
-            </div>
-            <div class="results">
-              <label v-for="t in matches" :key="t.key" class="row"
-                ><input
-                  type="checkbox"
-                  :value="t.key"
-                  v-model="a.targets"
-                  :disabled="
-                    a.targets.length >= 100 && !a.targets.includes(t.key)
-                  "
-                />{{ t.name }}
-                <small
-                  >{{ types[kind(t.key)]
-                  }}{{ t.available ? "" : " · No active account" }}</small
-                ></label
-              >
-              <p v-if="!matches.length">
-                {{
-                  targets.length
-                    ? "No matching recipients."
-                    : "No recipients available with your access."
-                }}
-              </p>
-            </div>
-          </div>
-        </div>
-        </template>
+        <NotificationRulesView :key="step.id ?? 'new-' + current" :step-id="step.id ?? 0"
+          v-model:staged="step.rules" />
         <div class="row split pager" v-if="f.steps.length > 1">
           <button
             type="button"
@@ -568,47 +411,10 @@ aside {
 .stage > label {
   margin-top: 16px;
 }
-.notify,
 .pager {
   border-top: 1px solid #e2e9f0;
   margin-top: 20px;
   padding-top: 13px;
-}
-.action {
-  margin-top: 12px;
-  border-radius: 10px;
-  padding: 10px 14px;
-  background: #f3f7fb;
-}
-.action .chip {
-  padding: 6px 9px;
-  min-height: 34px;
-  font-size: 13px;
-  max-width: 100%;
-  flex-wrap: wrap;
-}
-.picker {
-  margin-top: 10px;
-}
-.picker input[type="search"] {
-  flex: 1;
-  min-width: 140px;
-}
-.results {
-  max-height: 200px;
-  overflow: auto;
-  padding: 6px 0;
-}
-.results label {
-  padding: 8px;
-  cursor: pointer;
-}
-.results label:hover {
-  background: white;
-}
-.rules {
-  margin-top: 18px;
-  padding-block: 16px;
 }
 .rules summary {
   display: flex;

@@ -305,3 +305,21 @@ it('shows only the selected step and writes to the central rule endpoint', async
   await button(central, 'Edit').trigger('click')
   expect((central.get('[name="flow-step"]').element as HTMLSelectElement).value).toBe('9')
 })
+
+it('stages a rule for a new step without creating a church-wide rule', async () => {
+  const eventType = 'people_flow.step_entered'
+  api.get.mockResolvedValue({ data: {
+    ...makePage(), types: [{ key: eventType, label: 'Step entered', scopeKind: 'global' }],
+  } })
+  const view = mount(NotificationRulesView, { props: { stepId: 0 } })
+  await flushPromises()
+  await view.findAll('button').find(b => b.text() === 'Add rule')!.trigger('click')
+  expect(view.get('button[type="submit"]').attributes('disabled')).toBeDefined()
+  await view.get('[name="recipient-kind"]').setValue('group')
+  await view.get('[name="recipient"]').setValue('5')
+  await view.get('form').trigger('submit')
+  expect(view.emitted('update:staged')?.[0][0]).toEqual([
+    expect.objectContaining({ eventType, targetKind: 'group', targetId: '5', notifyActor: false }),
+  ])
+  expect(api.post).not.toHaveBeenCalled()
+})
