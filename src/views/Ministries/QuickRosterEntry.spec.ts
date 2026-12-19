@@ -90,3 +90,15 @@ describe('Quick roster entry', () => {
     })]]])
   })
 })
+
+it('restricts service leading to one individual per unfilled service and excludes weekly standalone duties', async () => {
+  const view = entry({ ministryType: 'service-leading', services: [service('2027-01-10'), service('2027-01-17')],
+    slots: [assignment('2027-01-10')] })
+  expect(view.text()).not.toContain('Standalone weekly duties')
+  expect(view.text()).not.toContain('Welcome Team')
+  expect(rows(view)).toHaveLength(1)
+  await rows(view)[0]!.setValue('person:9')
+  await action(view, 'Save as drafts').trigger('click')
+  expect(view.emitted('save')?.[0]?.[0]).toMatchObject([{ label: 'Lead service', serviceSeriesId: 7,
+    serviceOriginalDate: '2027-01-17', personId: 9, groupId: null }])
+})

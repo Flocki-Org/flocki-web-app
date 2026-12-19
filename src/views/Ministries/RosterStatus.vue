@@ -10,7 +10,7 @@ const declined = computed(() => replies.value.filter(r => r.response === 'declin
 </script>
 
 <template>
-  <template v-if="slot.state === 'published'">
+  <template v-if="slot.state === 'published' && !slot.replyHidden">
     <span v-if="slot.personId" class="rounded-md px-2 py-1 text-xs font-semibold" :class="answerTone(slot.response)">{{ answerLabel(slot.response) }}</span>
     <details v-else-if="replies.length" class="text-xs text-slate-700">
       <summary class="cursor-pointer rounded-md bg-white px-2 py-1 font-semibold">

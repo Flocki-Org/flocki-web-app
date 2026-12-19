@@ -112,6 +112,8 @@ async function answer(item: MyAssignment, choice: RosterAnswer) {
             </div>
             <button v-else type="button" class="text-sm font-semibold text-sky-700 underline underline-offset-4"
               :disabled="!!saving" @click="changing = item.id">Change response</button>
+            <RouterLink v-if="item.seriesId && item.originalDate && item.response !== 'declined'" class="app-link-btn"
+              :to="{ name: 'service-plan', params: { seriesId: item.seriesId, date: item.originalDate } }">Open service plan</RouterLink>
             <p v-if="saving === item.id" role="status" class="text-sm text-slate-500">Saving…</p>
           </li>
         </ul>

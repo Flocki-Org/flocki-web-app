@@ -201,7 +201,7 @@ async function manageRoles(account: Account) {
     if (request !== roleRequest) return
     roleIds.value = current.roleIds
     // Include a formerly suitable role so an administrator can unassign it.
-    availableRoles.value = roles.filter(role => !superadmin(role) && !['elder', 'deacon'].includes(role.key) &&
+    availableRoles.value = roles.filter(role => !role.grants.some(g => g.scope === 'ministry') && !superadmin(role) && !['elder', 'deacon'].includes(role.key) &&
       (current.roleIds.includes(role.id) || role.grants.some(grant => grant.scope === 'global')))
     hasRolePayload.value = true
   } catch (err) {

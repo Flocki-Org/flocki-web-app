@@ -11,6 +11,8 @@ export interface Invitation {
   time: string | null
 }
 export interface MyAssignment extends Invitation {
+  seriesId?: number
+  originalDate?: string
   id: number
   revision: number
   response: RosterAnswer | null
@@ -39,6 +41,7 @@ export interface Duty extends DutyInput {
   state: 'draft' | 'published' | 'cancelled'
   response?: RosterAnswer | 'withdrawn' | null
   teamReplies?: { name: string; response: RosterAnswer | null }[]
+  replyHidden?: boolean
   responseSource?: 'automatic' | 'assignee' | null
   assigneeName: string
 }

@@ -42,7 +42,8 @@ const categories = ref<{ id: number; name: string }[]>([])
 const ministries = ref<{ id: number; name: string }[]>([])
 const ledStudy = computed(() => accessIdentity.value?.ledStudyIds?.includes(Number(route.params.id)))
 const canAssign = computed(() => hasPermission('groups.assign_leaders') || accessIdentity.value?.administeredGroupIds?.includes(Number(route.params.id)))
-const selectableRoles = computed(() => roles.value.filter(role => role.isLeader ? canAssign.value : hasPermission('groups.edit')))
+const canManageMembers = computed(() => hasPermission('groups.edit') || accessIdentity.value?.coordinatedGroupIds?.includes(Number(route.params.id)))
+const selectableRoles = computed(() => roles.value.filter(role => role.isLeader ? canAssign.value : canManageMembers.value))
 const addressMember = ref<{ id: number; firstName: string; lastName: string } | null>(null)
 const adminName = ref('')
 const renamingAdmin = ref(false)
@@ -97,7 +98,7 @@ async function loadVenues() {
 }
 const saving = ref(false)
 const adding = ref(false)
-const roleName = ref(hasPermission('groups.edit') ? 'Member' : 'Leader')
+const roleName = ref(canManageMembers.value ? 'Member' : 'Leader')
 const draft = ref({
   name: '',
   description: '',
@@ -202,6 +203,28 @@ const saveGroup = async () => {
   }
 }
 
+interface ReviewQueue { roles: string[]; requests: { id: number; name: string }[] }
+const queue = ref<ReviewQueue>()
+const queuePath = '/access/membership-requests/' + route.params.id
+const coordinator = computed(() => accessIdentity.value?.coordinatedGroupIds?.includes(Number(route.params.id)))
+const needsApproval = computed(() => coordinator.value && !accessIdentity.value?.superadmin && Boolean(queue.value?.roles?.length))
+if (accessIdentity.value?.superadmin || coordinator.value) {
+  axios.get<ReviewQueue>(queuePath).then(({ data }) => { queue.value = data }).catch(() => {
+    actionError.value = 'Could not check membership approvals. Reload the group to try again.'
+  })
+}
+async function decide(id: number, approve: boolean) {
+  if (!queue.value || adding.value) return
+  adding.value = true
+  try {
+    queue.value = (await axios.post<ReviewQueue>(queuePath + '/' + id + '/decision',
+      { approve, roles: queue.value.roles })).data
+    if (approve) loadGroup(route.params.id)
+    notice.value = approve ? 'Membership approved.' : 'Membership request declined.'
+  } catch (err) { actionError.value = messageOf(err, 'Could not review this request.') }
+  finally { adding.value = false }
+}
+
 const memberIds = () => (group.value?.members || []).map((member: { person: { id: number } }) => member.person.id)
 
 const addMember = async (person: PersonHit) => {
@@ -209,6 +232,11 @@ const addMember = async (person: PersonHit) => {
   adding.value = true
   actionError.value = ''
   try {
+    if (needsApproval.value) {
+      queue.value = (await axios.post<ReviewQueue>(queuePath + '/people/' + person.id)).data
+      notice.value = 'Membership requested. Access starts after approval.'
+      return
+    }
     await axios.post(`/groups/${group.value.id}/members`, {
       personId: person.id,
       roleName: roleName.value || 'Member',
@@ -351,9 +379,21 @@ const addEvent = () => {
             </ul>
           </template>
           <template v-else>
-            <div v-if="canAssign || hasPermission('groups.edit')" class="app-panel-pad space-y-3 border-b border-gray-100 pb-4">
-              <p class="text-sm font-medium text-gray-700">Add a person</p>
-              <div class="flex flex-wrap items-center gap-2">
+            <section v-if="queue?.requests?.length" class="app-panel-pad mb-3 space-y-2 rounded-lg bg-sky-50 py-3 text-sm">
+              <h3 class="font-semibold">Pending membership requests</h3>
+              <p>Approval grants membership and these additional roles — {{ queue.roles.join(', ') || 'none' }}.</p>
+              <div v-for="item in queue.requests" :key="item.id" class="flex flex-wrap items-center gap-3">
+                <span class="grow">{{ item.name }}</span>
+                <template v-if="accessIdentity?.superadmin">
+                  <button type="button" class="app-link-btn" :disabled="adding" @click="decide(item.id, true)">Approve</button>
+                  <button type="button" class="app-link-btn" :disabled="adding" @click="decide(item.id, false)">Decline</button>
+                </template>
+              </div>
+            </section>
+            <div v-if="canAssign || canManageMembers" class="app-panel-pad space-y-3 border-b border-gray-100 pb-4">
+              <p class="text-sm font-medium text-gray-700">{{ needsApproval ? 'Request membership' : 'Add a person' }}</p>
+              <p v-if="needsApproval" class="text-sm text-amber-800">A Superadmin must approve membership because this group grants additional access.</p>
+              <div v-else class="flex flex-wrap items-center gap-2">
                 <label class="text-sm text-gray-500" for="new-member-role">Role</label>
                 <select id="new-member-role" v-model="roleName" class="app-field max-w-48" :disabled="adding">
                   <option v-for="role in selectableRoles" :key="role.id" :value="role.name">{{ role.name }}</option>
@@ -361,7 +401,7 @@ const addEvent = () => {
                 </select>
               </div>
               <PersonSearch :assignment-lookup="!hasPermission('people.view')" :exclude-ids="memberIds()" @select="addMember" />
-              <p class="text-xs text-gray-400">{{ adding ? 'Adding…' : 'Click a name to add them.' }}</p>
+              <p class="text-xs text-gray-400">{{ adding ? 'Saving…' : needsApproval ? 'Choose a name to request approval.' : 'Click a name to add them.' }}</p>
             </div>
             <div v-if="group.members?.length" class="app-panel-pad flex flex-wrap items-end justify-between gap-2 border-b border-slate-100 py-3">
               <label class="block min-w-0 max-w-sm grow text-sm font-medium text-slate-700">Find a group member
@@ -386,14 +426,14 @@ const addEvent = () => {
                 </component>
                 <div class="flex min-w-0 flex-wrap items-center gap-2 pl-11 sm:justify-end sm:pl-0">
                   <button v-if="ledStudy || hasPermission('addresses.view')" type="button" class="app-link-btn" @click="addressMember = member.person">Address</button>
-                  <select v-if="canAssign || (hasPermission('groups.edit') && !member.role?.isLeader)"
+                  <select v-if="canAssign || (canManageMembers && !member.role?.isLeader)"
                     class="app-field w-auto max-w-full text-xs" :value="member.role?.name"
                     :aria-label="'Role for ' + member.person.firstName + ' ' + member.person.lastName"
                     @change="changeRole(member.person.id, ($event.target as HTMLSelectElement).value)">
                     <option v-for="role in (member.role?.isLeader && canAssign ? roles : selectableRoles)" :key="role.id" :value="role.name">{{ role.name }}</option>
                   </select>
                   <button type="button" class="px-1 py-2 text-xs text-slate-500 hover:text-red-700"
-                    v-if="member.role?.isLeader ? canAssign : hasPermission('groups.edit')"
+                    v-if="!needsApproval && (member.role?.isLeader ? canAssign : canManageMembers)"
                     :aria-label="'Remove ' + member.person.firstName + ' ' + member.person.lastName"
                     @click="removeMember(member.person.id, `${member.person.firstName} ${member.person.lastName}`)">Remove</button>
                 </div>

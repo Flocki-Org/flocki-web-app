@@ -9,7 +9,10 @@ import { provideNavigationMenu } from '@/composables/useNavigationMenu'
 
 const route = useRoute()
 const sidebar = provideSidebar()
-provideNavigationMenu()
+const navigation = provideNavigationMenu()
+function refreshAccess() {
+  void refreshAccessIdentity(true).then(() => navigation.refreshPins()).catch(() => {})
+}
 
 const closeOnDesktop = () => {
   if (window.matchMedia('(min-width: 1024px)').matches) {
@@ -26,10 +29,12 @@ watch(
 
 onMounted(() => {
   window.addEventListener('resize', closeOnDesktop)
+  window.addEventListener('focus', refreshAccess)
 })
 
 onUnmounted(() => {
   window.removeEventListener('resize', closeOnDesktop)
+  window.removeEventListener('focus', refreshAccess)
 })
 </script>
 
