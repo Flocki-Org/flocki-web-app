@@ -30,6 +30,9 @@ export interface EventType {
   defaultLocation: 'church' | 'address'
   displayOrder: number
   active: boolean
+  ministryIds?: number[]
+  ministries?: { id: number; name: string }[]
+  defaultMinistryKeys?: string[]
 }
 
 export interface Address {
@@ -347,6 +350,7 @@ export const eventsApi = {
     end: string
     typeIds?: number[]
     groupId?: number | null
+    ministryId?: number
     includeCancelled?: boolean
     servicesOnly?: boolean
   }) =>
@@ -357,6 +361,7 @@ export const eventsApi = {
           end: params.end,
           type_id: params.typeIds?.length ? params.typeIds : undefined,
           group_id: params.groupId || undefined,
+          department_id: params.ministryId,
           include_cancelled: params.includeCancelled ?? true,
           services_only: params.servicesOnly || undefined,
         },
@@ -367,13 +372,20 @@ export const eventsApi = {
     axios.get<Occurrence[]>('/services/upcoming', { params: { days } }).then((r) => r.data),
   create: (draft: EventDraft) => axios.post<CreatedEventSeries>('/events', draftPayload(draft)).then((r) => r.data),
 
-  seriesList: (params: { groupId?: number; typeId?: number; includeArchived?: boolean } = {}) =>
+  seriesList: (params: { groupId?: number; typeId?: number; ministryId?: number; includeArchived?: boolean } = {}) =>
     axios
       .get<EventSeries[]>('/events/series', {
-        params: { group_id: params.groupId, type_id: params.typeId, include_archived: params.includeArchived },
+        params: {
+          group_id: params.groupId,
+          type_id: params.typeId,
+          department_id: params.ministryId,
+          include_archived: params.includeArchived,
+        },
       })
       .then((r) => r.data),
   series: (id: number | string) => axios.get<EventSeries>(`/events/series/${id}`).then((r) => r.data),
+  updateSeries: (id: number, payload: Record<string, unknown>) =>
+    axios.put<EventSeries>(`/events/series/${id}`, payload).then((r) => r.data),
   archiveSeries: (id: number) => axios.delete<EventSeries>(`/events/series/${id}`).then((r) => r.data),
   restoreSeries: (id: number) => axios.post<EventSeries>(`/events/series/${id}/restore`).then((r) => r.data),
   uploadSeriesImage: (id: number, file: File) => upload(`/events/series/${id}/image`, file),

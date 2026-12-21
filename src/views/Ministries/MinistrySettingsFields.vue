@@ -8,6 +8,7 @@ const customTypeLabel = defineModel<string>('customTypeLabel', { required: true 
 const showInMainMenu = defineModel<boolean>('showInMainMenu', { required: true })
 const addressMapEnabled = defineModel<boolean>('addressMapEnabled', { required: true })
 const rosterEnabled = defineModel<boolean>('rosterEnabled', { required: true })
+const eventsEnabled = defineModel<boolean>('eventsEnabled', { required: true })
 const axios = inject<AxiosInstance>('axios')!
 const options = ref<{ key: string; label: string; inUse: boolean }[]>([])
 const loading = ref(true)
@@ -55,6 +56,10 @@ onMounted(loadTypes)
       <label class="flex items-start gap-3 py-3 text-sm" :class="{ 'border-t border-slate-200': canPin }">
         <input v-model="addressMapEnabled" type="checkbox" class="mt-0.5 size-4 shrink-0 accent-sky-700" />
         <span><span class="block font-medium text-slate-900">Address map</span><span class="block text-xs text-slate-600">Show approximate member locations to people who already have map access.</span></span>
+      </label>
+      <label class="flex items-start gap-3 border-t border-slate-200 py-3 text-sm">
+        <input v-model="eventsEnabled" type="checkbox" class="mt-0.5 size-4 shrink-0 accent-sky-700" />
+        <span><span class="block font-medium text-slate-900">Events</span><span class="block text-xs text-slate-600">Show this ministry’s linked event series. Turning this off hides Events without deleting the series.</span></span>
       </label>
       <label class="flex items-start gap-3 border-t border-slate-200 py-3 text-sm">
         <input v-model="rosterEnabled" type="checkbox" class="mt-0.5 size-4 shrink-0 accent-sky-700" />

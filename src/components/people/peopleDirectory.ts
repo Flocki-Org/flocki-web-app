@@ -21,9 +21,32 @@ export interface DirectoryFilters {
   categoryId?: number
   groupId?: number
   departmentId?: number
+  householdId?: number
   ageMin?: number
   ageMax?: number
   birthdayMonth?: number
+  gender?: string
+  maritalStatus?: string
+  baptismStatus?: string
+  baptismDateFrom?: string
+  baptismDateTo?: string
+  memberSinceFrom?: string
+  memberSinceTo?: string
+  dateFirstAttendedFrom?: string
+  dateFirstAttendedTo?: string
+  registeredDateFrom?: string
+  registeredDateTo?: string
+  dateJoinedFrom?: string
+  dateJoinedTo?: string
+  volunteerStatus?: string
+  serviceTypeId?: number
+  schoolGrade?: string
+  preferredLanguage?: string
+  nationality?: string
+  customFieldId?: number
+  customFieldValue?: string
+  customFieldMin?: string
+  customFieldMax?: string
 }
 
 export type DirectorySettings = {
@@ -41,7 +64,17 @@ export const initialDirectorySettings = (): DirectorySettings => ({
 
 const filterKeys = {
   phone: 'phone', membershipStatus: 'membership_status', categoryId: 'category_id', groupId: 'group_id',
-  departmentId: 'department_id', ageMin: 'age_min', ageMax: 'age_max', birthdayMonth: 'birthday_month',
+  departmentId: 'department_id', householdId: 'household_id', ageMin: 'age_min', ageMax: 'age_max',
+  birthdayMonth: 'birthday_month', gender: 'gender', maritalStatus: 'marital_status',
+  baptismStatus: 'baptism_status', baptismDateFrom: 'baptism_date_from', baptismDateTo: 'baptism_date_to',
+  memberSinceFrom: 'member_since_from', memberSinceTo: 'member_since_to',
+  dateFirstAttendedFrom: 'date_first_attended_from', dateFirstAttendedTo: 'date_first_attended_to',
+  registeredDateFrom: 'registered_date_from', registeredDateTo: 'registered_date_to',
+  dateJoinedFrom: 'date_joined_from', dateJoinedTo: 'date_joined_to',
+  volunteerStatus: 'volunteer_status', serviceTypeId: 'service_type_id', schoolGrade: 'school_grade',
+  preferredLanguage: 'preferred_language', nationality: 'nationality',
+  customFieldId: 'custom_field_id', customFieldValue: 'custom_field_value',
+  customFieldMin: 'custom_field_min', customFieldMax: 'custom_field_max',
 } as const
 
 export function directoryQuery(settings: DirectorySettings) {
