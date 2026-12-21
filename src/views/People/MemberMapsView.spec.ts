@@ -1,3 +1,5 @@
+import { mapsApi, normalizeMap, type AddressMapData } from '@/api/maps'
+import { axios } from '@/axios'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -97,5 +99,34 @@ it('keeps approximate areas on a ministry map when the viewer cannot see address
   expect(view.text()).toContain('Exact pins')
   expect(view.text()).toContain('Approximate home venues')
   expect(view.text()).toContain('No Pin')
+  view.unmount()
+})
+
+it('keeps the map and choices mounted while switching groups and ignores late results', async () => {
+  const view = await mountMap('/ministries/1/address-map', 'ministry-address-map')
+  const select = view.get('select')
+  const initialMap = view.get('.map-content > div').element
+  const calls = vi.mocked(axios.get).mock.calls.length
+  let resolve!: (data: AddressMapData) => void
+  vi.mocked(mapsApi.load).mockImplementationOnce(() => new Promise(done => { resolve = done }))
+  await select.setValue('groups/4')
+  await flushPromises()
+  expect(view.text()).toContain('Updating map')
+  expect(view.get('select').element).toBe(select.element)
+  expect(view.get('.map-content > div').element).toBe(initialMap)
+  expect(mapsApi.load).toHaveBeenLastCalledWith('ministries/1', expect.objectContaining({ group_id: '4' }), expect.any(AbortSignal))
+  await select.setValue('ministries/1')
+  await flushPromises()
+  resolve(normalizeMap({ unplacedPeople: ['Stale result'] }))
+  await flushPromises()
+  expect(view.text()).not.toContain('Stale result')
+  expect(view.get('.map-content > div').element).toBe(initialMap)
+  expect(vi.mocked(axios.get).mock.calls).toHaveLength(calls)
+  vi.mocked(mapsApi.load).mockRejectedValueOnce({ response: { status: 403 } })
+  await select.setValue('groups/4')
+  await flushPromises()
+  expect(view.get('[role=alert]').text()).toContain('does not have access')
+  expect(view.text()).not.toContain('Approximate areas')
+  expect(view.text()).not.toContain('No Pin')
   view.unmount()
 })
