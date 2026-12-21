@@ -27,6 +27,7 @@ export type VenueArea = {
 }
 
 export type AddressMapData = {
+  studyPlanning?: boolean
   name: string
   precision: 'exact' | 'area'
   people: MapPersonPin[]
@@ -87,6 +88,7 @@ export function normalizeMap(raw: RawMap | null | undefined): AddressMapData {
   const unplacedVenues = unplacedFrom(data.unplacedVenues)
   const group = data.group && typeof data.group === 'object' ? data.group as { id?: number; name?: string } : null
   return {
+    studyPlanning: data.studyPlanning === true,
     name: String(data.name ?? 'Address map'),
     precision: data.precision === 'exact' ? 'exact' : 'area',
     people,
