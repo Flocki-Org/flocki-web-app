@@ -22,6 +22,11 @@ export const defaultMenu: MenuSection[] = [
     svgIcon: "M9 17H7V10H9V17M13 17H11V7H13V17M17 17H15V13H17V17M19 19H5V5H19V19.1M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3Z"
   },
   {
+    name: "My Tasks",
+    to: { name: 'my-tasks' },
+    svgIcon: "M3 5l2 2 4-4 1.4 1.4L5 10 1.6 6.4zM12 5h10v2H12zM3 15l2 2 4-4 1.4 1.4L5 20l-3.4-3.6zM12 15h10v2H12z",
+  },
+  {
     name: "My Assignments",
     to: { name: 'my-assignments' },
     svgIcon: "M7 2h2v2h6V2h2v2h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h3zm13 8H4v10h16zM4 8h16V6H4zm6.5 10-3.3-3.3 1.4-1.4 1.9 1.9 4.9-4.9 1.4 1.4z",
@@ -46,7 +51,6 @@ export const defaultMenu: MenuSection[] = [
         openForPath: '/people',
       },
       { name: 'People Flows', to: { name: 'people-flows' } },
-      { name: 'My Tasks', to: { name: 'my-tasks' } },
       { name: "Address map", to: { name: 'people-address-map' } },
       {
         name: "Households",
@@ -188,7 +192,9 @@ export function orderByKeys<T>(items: T[], keys: string[], keyOf: (item: T) => s
 
 export function arrangeMenu(menu: MenuSection[], order: SectionOrder[]) {
   const bySection = new Map(order.map(({ key, links }) => [key, links]))
-  return orderByKeys(menu, [...bySection.keys()], sectionKey).map(section => ({
+  const keys = [...bySection.keys()]
+  if (keys.includes('dashboard') && !keys.includes('my-tasks')) keys.splice(keys.indexOf('dashboard') + 1, 0, 'my-tasks')
+  return orderByKeys(menu, keys, sectionKey).map(section => ({
     ...section,
     subMenu: section.subMenu && orderByKeys(section.subMenu, bySection.get(sectionKey(section)) ?? [], linkKey),
   }))

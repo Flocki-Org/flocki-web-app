@@ -55,6 +55,9 @@ it('toggles section buttons without closing the drawer, and keeps Venues only un
     if (expanded === 'true') await heading.trigger('click')
   }
   expect(close).not.toHaveBeenCalled()
+  expect(section('People').text()).not.toContain('My Tasks')
+  const dashboard = sections.findIndex(item => item.text() === 'Dashboard')
+  expect(sections[dashboard + 1]?.text()).toBe('My Tasks')
   expect(section('Settings').text()).not.toContain('Venues')
   const venues = section('Events').findAllComponents(RouterLinkStub).find(link => link.text() === 'Venues')!
   expect(venues.props('to')).toEqual({ name: 'venue-settings' })

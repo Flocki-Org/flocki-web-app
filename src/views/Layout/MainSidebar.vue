@@ -67,6 +67,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
               :d="item.svgIcon"
             )
           span.ml-2.flex-1.text-left {{ item.name }}
+          span.rounded-full.bg-sky-100.px-2.py-1.text-xs.font-semibold.text-sky-800(v-if="item.to?.name === 'my-tasks' && taskCount") {{ taskCount }}
           svg.h-6.w-6(
             v-if="item.subMenu"
             aria-hidden="true"
@@ -97,10 +98,24 @@ import { useNavigationMenu } from '@/composables/useNavigationMenu'
 import { accessIdentity } from '@/accessSession'
 import { useRoute } from 'vue-router'
 import { churchLogo } from '@/churchLogo'
+import { taskCount } from '@/views/taskSummary'
+import { axios } from '@/axios'
 import { useSidebar } from '@/composables/useSidebar'
 import flockiLogo from '@/assets/flocki_logo.jpg'
 
 const route = useRoute()
+watch([() => accessIdentity.value?.user.id, () => route.name], async ([id, name], old, onCleanup) => {
+  if (old[0] !== id) taskCount.value = undefined
+  if (!id || name === 'my-tasks') return
+  let current = true
+  onCleanup(() => { current = false })
+  try {
+    const { data } = await axios.get('/my-tasks', { params: { count_only: true } })
+    if (current) taskCount.value = data.count
+  } catch {
+    if (current) taskCount.value = undefined
+  }
+}, { immediate: true })
 const { isOpen, close } = useSidebar()
 const openSubmenus = ref(new Map())
 const logoSrc = ref(churchLogo.value)

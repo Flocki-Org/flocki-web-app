@@ -138,7 +138,7 @@ onMounted(() => {
       </div>
       <label>Column
         <select v-model="fields.columnId" :disabled="!board.canMove && !!current">
-          <option v-for="col in board.columns" :key="col.id" :value="col.id">{{ col.name }}</option>
+          <option v-for="col in board.columns" :key="col.id" :value="col.id">{{ col.name }}{{ col.marksCompleted ? " ✓" : "" }}</option>
         </select>
       </label>
       <footer>
@@ -158,7 +158,7 @@ onMounted(() => {
       <div class="row split controls">
         <label v-if="board.canMove">Column
           <select :value="current.columnId" :disabled="busy" @change="move($event.target as HTMLSelectElement)">
-            <option v-for="col in board.columns" :key="col.id" :value="col.id">{{ col.name }}</option>
+            <option v-for="col in board.columns" :key="col.id" :value="col.id">{{ col.name }}{{ col.marksCompleted ? " ✓" : "" }}</option>
           </select>
         </label>
         <span v-else>{{ column?.name }}</span>
