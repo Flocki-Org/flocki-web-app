@@ -6,7 +6,7 @@ import { arrangeMenu, defaultMenu, type MenuSection, type SectionOrder } from '@
 
 type Pin = {
   id: number; name: string; icon?: string; overview?: boolean; groups: { id: number }[]
-  ministryMap?: boolean; hasStudyMaps?: boolean; roster?: boolean; events?: boolean; worship?: boolean
+  ministryMap?: boolean; hasStudyMaps?: boolean; roster?: boolean; events?: boolean; tasks?: boolean; worship?: boolean
 }
 const PATH = '/navigation/menu-order'
 
@@ -22,6 +22,9 @@ function pinnedItem(pin: Pin): MenuSection {
   }
   if (pin.events) {
     subMenu.push({ name: 'Events', key: key + '-events', to: { name: 'ministry-events', params: { ministryId } } })
+  }
+  if (pin.tasks) {
+    subMenu.push({ name: 'Ministry Tasks', key: key + '-tasks', to: { name: 'ministry-tasks', params: { ministryId } } })
   }
   if (pin.roster) {
     subMenu.push({ name: 'Roster', key: key + '-roster', to: { name: 'ministry-schedule', params: { id: ministryId } } })
