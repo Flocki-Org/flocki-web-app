@@ -27,8 +27,9 @@ const dragging = ref<Card>()
 const target = ref<number>()
 const busy = ref(false)
 const task = ref<{ columnId: number; card?: Card }>()
-const columnAction = ref<{ mode: 'add' } | { mode: 'rename' | 'rules'; column: Column }>()
+const columnAction = ref<{ mode: 'add' } | { mode: 'settings' | 'rules'; column: Column }>()
 const columnDialog = ref<HTMLDialogElement>()
+const marksCompleted = ref(false)
 const columnName = ref('')
 const columnError = ref('')
 
@@ -144,7 +145,8 @@ async function drop(column: Column) {
 
 async function openColumn(action: NonNullable<typeof columnAction.value>) {
   columnAction.value = action
-  columnName.value = action.mode === 'rename' ? action.column.name : ''
+  marksCompleted.value = action.mode === 'settings' && action.column.marksCompleted
+  columnName.value = action.mode === 'settings' ? action.column.name : ''
   columnError.value = ''
   await nextTick()
   if (columnDialog.value) showDialog(columnDialog.value)
@@ -159,13 +161,17 @@ async function saveColumn() {
   busy.value = true
   try {
     if (action.mode === 'add') {
-      const { data } = await axios.post<Column>(url, { name })
+      const { data } = await axios.post<Column>(url, { name, marksCompleted: marksCompleted.value })
       current.columns.push(data)
       await nextTick()
       document.getElementById('task-column-' + data.id)?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-    } else if (name !== action.column.name) {
-      const { data } = await axios.put<Column>(url + '/' + action.column.id, { name })
-      action.column.name = data.name
+    } else if (name !== action.column.name || marksCompleted.value !== action.column.marksCompleted) {
+      const changes = {
+        ...(name !== action.column.name ? { name } : {}),
+        ...(marksCompleted.value !== action.column.marksCompleted ? { marksCompleted: marksCompleted.value } : {}),
+      }
+      const { data } = await axios.put<Column>(url + '/' + action.column.id, changes)
+      Object.assign(action.column, data)
     }
     if (current === board.value) closeDialog(columnDialog.value)
   } catch (err) {
@@ -208,7 +214,11 @@ async function saveColumn() {
             class="lane" :class="{ drop: target === column.id }" :aria-label="column.name"
             @dragover="dragOver($event, column.id)" @drop.prevent="drop(column)">
             <header>
-              <span class="dot"></span>
+              <span v-if="column.marksCompleted" class="inline-flex rounded-full bg-emerald-700 text-white"
+                role="img" aria-label="Marks task as completed" title="Tasks in this column are complete">
+                <Icon name="check" />
+              </span>
+              <span v-else class="dot"></span>
               <h2>{{ column.name }}</h2>
               <span class="count">{{ cards.length }}</span>
               <Menu v-if="board.canManage" as="div" class="actions">
@@ -218,7 +228,7 @@ async function saveColumn() {
                   </svg>
                 </MenuButton>
                 <MenuItems class="options">
-                  <MenuItem v-slot="{ active }"><button :class="{active}" @click="openColumn({ mode: 'rename', column })"><Icon name="edit" />Rename column</button></MenuItem>
+                  <MenuItem v-slot="{ active }"><button :class="{active}" @click="openColumn({ mode: 'settings', column })"><Icon name="edit" />Column settings</button></MenuItem>
                   <MenuItem v-slot="{ active }"><button class="rules" :class="{active}" @click="openColumn({ mode: 'rules', column })"><Icon name="bell" />Notification rules</button></MenuItem>
                 </MenuItems>
               </Menu>
@@ -250,12 +260,17 @@ async function saveColumn() {
     <dialog v-if="columnAction" ref="columnDialog" aria-labelledby="column-title"
       class="surface" :class="{ wideDialog: columnAction.mode === 'rules' }" @close="columnAction = undefined">
       <header class="row split">
-        <h2 id="column-title">{{ columnAction.mode === 'rules' ? columnAction.column.name + ' rules' : columnAction.mode === 'add' ? 'Add column' : 'Rename column' }}</h2>
+        <h2 id="column-title">{{ columnAction.mode === 'rules' ? columnAction.column.name + ' rules' : columnAction.mode === 'add' ? 'Add column' : 'Column settings' }}</h2>
         <button class="icon" aria-label="Close" @click="closeDialog(columnDialog)"><Icon name="close" /></button>
       </header>
       <NotificationRulesView v-if="columnAction.mode === 'rules'" :column-id="columnAction.column.id" />
       <form v-else @submit.prevent="saveColumn">
         <label>Column name<input v-model="columnName" autofocus required maxlength="80" /></label>
+        <label class="row mt-4">
+          <input v-model="marksCompleted" type="checkbox" aria-describedby="completion-help" />
+          Marks task as completed
+        </label>
+        <p id="completion-help" class="mt-1 text-sm">When checked, all current and future tasks in this column count as complete.</p>
         <p v-if="columnError" role="alert">{{ columnError }}</p>
         <div class="row end">
           <button type="button" @click="closeDialog(columnDialog)">Cancel</button>

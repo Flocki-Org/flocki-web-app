@@ -1,4 +1,4 @@
-export type Column = { id: number; name: string; position: number }
+export type Column = { id: number; name: string; position: number; marksCompleted: boolean }
 export type Card = {
   id: number
   columnId: number

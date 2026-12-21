@@ -20,7 +20,7 @@ afterEach(() => {
 async function setup(canManage = false, tasksEnabled = true) {
   const board: Board = {
     ministryId: 4, name: 'Buildings', canManage, canMove: true,
-    columns: [{ id: 1, name: 'To Do', position: 0 }, { id: 2, name: 'In Progress', position: 1 }, { id: 3, name: 'Done', position: 2 }],
+    columns: [{ id: 1, name: 'To Do', position: 0, marksCompleted: false }, { id: 2, name: 'In Progress', position: 1, marksCompleted: false }, { id: 3, name: 'Done', position: 2, marksCompleted: true }],
     cards: [{ ...card }, { ...card, id: 10, title: 'Paint the wall', description: '', assigneeName: null, assigneePersonId: null }],
     people: [{ id: 5, name: 'Jo Smith' }],
   }
@@ -186,19 +186,37 @@ it('creates and renames a column without affecting its cards', async () => {
   const { view, post, put } = await setup(true)
   await view.get('.add-column').trigger('click')
   await view.get('dialog input').setValue('Waiting')
-  post.mockResolvedValueOnce({ data: { id: 4, name: 'Waiting', position: 3 } })
+  await view.get('dialog input[type=checkbox]').setValue(true)
+  post.mockResolvedValueOnce({ data: { id: 4, name: 'Waiting', position: 3, marksCompleted: true } })
   await view.get('dialog form').trigger('submit')
   await flushPromises()
-  expect(post).toHaveBeenCalledWith('/ministry-tasks/4/columns', { name: 'Waiting' })
+  expect(post).toHaveBeenCalledWith('/ministry-tasks/4/columns', { name: 'Waiting', marksCompleted: true })
   expect(view.get('[aria-label="Waiting"]').text()).toContain('No tasks yet')
   expect(view.find('dialog').exists()).toBe(false)
   await view.get('[aria-label="Options for To Do"]').trigger('click')
   await view.get('.options button').trigger('click')
   await view.get('dialog input').setValue('Planned')
-  put.mockResolvedValueOnce({ data: { id: 1, name: 'Planned', position: 0 } })
+  put.mockResolvedValueOnce({ data: { id: 1, name: 'Planned', position: 0, marksCompleted: false } })
   await view.get('dialog form').trigger('submit')
   await flushPromises()
   expect(put).toHaveBeenCalledWith('/ministry-tasks/4/columns/1', { name: 'Planned' })
   expect(view.get('[aria-label="Planned"]').text()).toContain(card.title)
+  view.unmount()
+})
+
+it('lets managers toggle completion without renaming the column', async () => {
+  const { view, put } = await setup(true)
+  const done = view.get('[aria-label="Done"]')
+  expect(done.find('[aria-label="Marks task as completed"]').exists()).toBe(true)
+  await done.get('.actions button').trigger('click')
+  await done.get('.options button').trigger('click')
+  const checkbox = view.get<HTMLInputElement>('dialog input[type=checkbox]')
+  expect(checkbox.element.checked).toBe(true)
+  await checkbox.setValue(false)
+  put.mockResolvedValueOnce({ data: { id: 3, name: 'Done', position: 2, marksCompleted: false } })
+  await view.get('dialog form').trigger('submit')
+  await flushPromises()
+  expect(put).toHaveBeenCalledWith('/ministry-tasks/4/columns/3', { marksCompleted: false })
+  expect(done.find('[aria-label="Marks task as completed"]').exists()).toBe(false)
   view.unmount()
 })
