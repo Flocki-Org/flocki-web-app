@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -49,6 +49,7 @@ const assignee = ref<number | ''>('')
 const dueOn = ref('')
 const columnName = ref('')
 const busy = ref(false)
+const detail = ref<HTMLDialogElement | null>(null)
 
 const visibleCards = computed(() => {
   const words = search.value.trim().toLocaleLowerCase()
@@ -168,6 +169,14 @@ async function renameColumn(column: Column, name: string) {
 async function openCard(card: Card) {
   opened.value = { ...card }
   comments.value = (await axios.get(`/ministry-tasks/${ministryId.value}/cards/${card.id}/comments`)).data
+  await nextTick()
+  if (detail.value?.showModal) detail.value.showModal()
+  else detail.value?.setAttribute('open', '')
+}
+
+function closeCard() {
+  if (detail.value?.close) detail.value.close()
+  else opened.value = null
 }
 
 async function addComment() {
@@ -196,64 +205,66 @@ watch(ministryId, () => { void load() }, { immediate: true })
       <h1 class="grow min-w-0 break-words">{{ board ? board.name + ' · Ministry Tasks' : 'Ministry Tasks' }}</h1>
       <button v-if="board?.canManage" class="primary" type="button" @click="adding = !adding">{{ adding ? 'Cancel' : 'Add task' }}</button>
     </div>
-    <p v-if="failed" class="warn" role="alert">Couldn't load this board. <button type="button" class="link" @click="load">Try again</button></p>
-    <p v-if="error" class="warn" role="alert">{{ error }}</p>
-    <template v-if="board">
-      <form v-if="adding" class="surface composer" @submit.prevent="createCard">
-        <label>Title<input v-model="title" required maxlength="160" /></label>
-        <label>Description<textarea v-model="description" rows="3" /></label>
-        <label>Assignee
-          <select v-model="assignee">
-            <option value="">Unassigned</option>
-            <option v-for="person in board.people" :key="person.id" :value="person.id">{{ person.name }}</option>
-          </select>
-        </label>
-        <label>Due date<input v-model="dueOn" type="date" /></label>
-        <button class="primary" :disabled="busy">Add task</button>
-      </form>
-      <div class="toolbar">
-        <label class="search">Search this board<input v-model="search" type="search" aria-label="Search board" placeholder="Search this board" /></label>
-        <div class="modes" role="group" aria-label="Card display">
-          <button type="button" :aria-pressed="compact" @click="compact = true">Compact</button>
-          <button type="button" :aria-pressed="!compact" @click="compact = false">Detailed</button>
+    <div class="app-page-section board-body">
+      <p v-if="failed" class="warn" role="alert">Couldn't load this board. <button type="button" class="link" @click="load">Try again</button></p>
+      <p v-if="error" class="warn" role="alert">{{ error }}</p>
+      <template v-if="board">
+        <form v-if="adding" class="surface composer" @submit.prevent="createCard">
+          <label>Title<input v-model="title" required maxlength="160" /></label>
+          <label>Description<textarea v-model="description" rows="3" /></label>
+          <label>Assignee
+            <select v-model="assignee">
+              <option value="">Unassigned</option>
+              <option v-for="person in board.people" :key="person.id" :value="person.id">{{ person.name }}</option>
+            </select>
+          </label>
+          <label>Due date<input v-model="dueOn" type="date" /></label>
+          <button class="primary" :disabled="busy">Add task</button>
+        </form>
+        <div class="toolbar">
+          <label class="search"><span class="sr-only">Search this board</span><input v-model="search" type="search" aria-label="Search board" placeholder="Search this board" /></label>
+          <div class="modes" role="group" aria-label="Card display">
+            <button type="button" :aria-pressed="compact" @click="compact = true">Compact</button>
+            <button type="button" :aria-pressed="!compact" @click="compact = false">Detailed</button>
+          </div>
         </div>
-      </div>
-      <p v-if="board.canMove" class="hint">Drag a card to another column. Open a card to read comments.</p>
-      <div class="board" :class="{ dense: compact }">
-        <section v-for="column in board.columns" :key="column.id" class="lane"
-          :class="{ drop: dragging && dragging.columnId !== column.id }"
-          @dragover="board.canMove && $event.preventDefault()"
-          @drop.prevent="dragging && move(dragging, column.id)">
-          <header>
-            <div class="split">
-              <input v-if="board.canManage" class="column-name" :value="column.name" :aria-label="'Rename ' + column.name"
-                @change="renameColumn(column, ($event.target as HTMLInputElement).value)" />
-              <h3 v-else>{{ column.name }}</h3>
-              <span class="count">{{ cardsIn(column.id).length }}</span>
-            </div>
-          </header>
-          <p v-if="!cardsIn(column.id).length" class="empty">{{ search ? 'No matches' : 'No tasks in this column' }}</p>
-          <article v-for="card in cardsIn(column.id)" :key="card.id" class="surface card"
-            :draggable="board.canMove && !busy"
-            @dragstart="dragging = card" @dragend="dragging = null" @click="openCard(card)">
-            <strong>{{ card.title }}</strong>
-            <span v-if="card.assigneeName" class="owner">{{ card.assigneeName }}</span>
-            <small v-if="!compact && card.dueOn">Due {{ card.dueOn }}</small>
-            <p v-if="!compact && card.description" class="preview">{{ card.description }}</p>
-          </article>
-        </section>
-      </div>
-      <form v-if="board.canManage" class="add-column" @submit.prevent="addColumn">
-        <label>New column<input v-model="columnName" maxlength="80" placeholder="Waiting" /></label>
-        <button type="submit" :disabled="busy || !columnName.trim()">Add column</button>
-      </form>
-    </template>
+        <p v-if="board.canMove" class="hint">Drag a card to another column. Open a card to read comments.</p>
+        <div class="board" :class="{ dense: compact }">
+          <section v-for="column in board.columns" :key="column.id" class="lane"
+            :class="{ drop: dragging && dragging.columnId !== column.id }"
+            @dragover="board.canMove && $event.preventDefault()"
+            @drop.prevent="dragging && move(dragging, column.id)">
+            <header>
+              <div class="split">
+                <input v-if="board.canManage" class="column-name" :value="column.name" :aria-label="'Rename ' + column.name"
+                  @change="renameColumn(column, ($event.target as HTMLInputElement).value)" />
+                <h3 v-else>{{ column.name }}</h3>
+                <span class="count">{{ cardsIn(column.id).length }}</span>
+              </div>
+            </header>
+            <p v-if="!cardsIn(column.id).length" class="empty">{{ search ? 'No matches' : 'No tasks in this column' }}</p>
+            <article v-for="card in cardsIn(column.id)" :key="card.id" class="surface card"
+              :draggable="board.canMove && !busy"
+              @dragstart="dragging = card" @dragend="dragging = null" @click="openCard(card)">
+              <strong>{{ card.title }}</strong>
+              <span v-if="card.assigneeName" class="owner">{{ card.assigneeName }}</span>
+              <small v-if="!compact && card.dueOn">Due {{ card.dueOn }}</small>
+              <p v-if="!compact && card.description" class="preview">{{ card.description }}</p>
+            </article>
+          </section>
+        </div>
+        <form v-if="board.canManage" class="add-column" @submit.prevent="addColumn">
+          <label>New column<input v-model="columnName" maxlength="80" placeholder="Waiting" /></label>
+          <button type="submit" :disabled="busy || !columnName.trim()">Add column</button>
+        </form>
+      </template>
+    </div>
 
-    <dialog v-if="opened" open class="detail" @close="opened = null">
+    <dialog v-if="opened" ref="detail" class="detail" @close="opened = null">
       <form method="dialog" class="surface" @submit.prevent="saveCard">
         <header class="split">
           <h2>{{ board?.canManage ? 'Edit task' : opened.title }}</h2>
-          <button type="button" class="link" @click="opened = null">Close</button>
+          <button type="button" class="link" @click="closeCard">Close</button>
         </header>
         <template v-if="board?.canManage">
           <label>Title<input v-model="opened.title" required /></label>
@@ -290,15 +301,22 @@ watch(ministryId, () => { void load() }, { immediate: true })
 
 <style scoped src="../People/flows.css"></style>
 <style scoped>
-.tasks { display: grid; gap: 16px; }
+.tasks { --brand: #076b98; color: #1f3651; display: grid; gap: 16px; }
+.board-body { display: grid; gap: 16px; padding-bottom: 2rem; }
 .toolbar, .split, .modes { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-.board { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(220px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; }
-.lane { background: #f4f7fa; border: 1px solid #dce6ee; border-radius: 14px; padding: 12px; min-height: 220px; }
+.search { width: min(100%, 22rem); }
+.board { display: flex; gap: 14px; overflow-x: auto; align-items: stretch; padding-bottom: 12px; }
+.lane { flex: 0 0 280px; width: 280px; background: #f4f7fa; border: 1px solid #dce6ee; border-radius: 14px; padding: 12px; min-height: 280px; }
 .lane.drop { outline: 2px solid #2689bc; }
 .card { display: grid; gap: 6px; margin-top: 10px; cursor: pointer; }
-.column-name { font-weight: 700; border: 0; background: transparent; padding: 0; min-height: 0; }
-.composer, .add-column, .detail form { display: grid; gap: 10px; }
-.detail { border: 0; background: transparent; width: min(560px, calc(100vw - 32px)); }
+.lane input.column-name { flex: 1; width: auto; font-weight: 700; font-size: 17px; border: 0; background: transparent; padding: 2px 0; min-height: 0; border-radius: 0; }
+.composer, .detail form { display: grid; gap: 10px; }
+.composer { width: min(100%, 28rem); }
+.composer button, .detail form > button { justify-self: start; }
+.composer input[type="date"], .detail input[type="date"] { width: auto; max-width: 16rem; }
+.add-column { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; width: min(100%, 28rem); }
+.add-column label { flex: 1 1 12rem; }
+.detail { border: 0; background: transparent; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 0; overflow: auto; }
 .detail::backdrop { background: #122d4466; }
 .comment { border-top: 1px solid #e4edf3; padding-top: 8px; }
 .hint, .empty, .preview { color: #556b81; }
