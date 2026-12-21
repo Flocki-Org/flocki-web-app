@@ -31,7 +31,7 @@ const draft = reactive({
   name: '',
   description: '',
   icon: null as string | null,
-  ministryType: '', customTypeLabel: '', pinPreference: null as boolean | null, addressMapEnabled: false, rosterEnabled: false,
+  ministryType: '', customTypeLabel: '', pinPreference: null as boolean | null, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: true,
   groupNames: [''],
 })
 
@@ -83,6 +83,7 @@ const resetDraft = () => {
   draft.ministryType = draft.customTypeLabel = ''
   draft.pinPreference = null
   draft.addressMapEnabled = draft.rosterEnabled = false
+  draft.eventsEnabled = true
   draft.groupNames = []
   leader.value = null
 }
@@ -124,6 +125,7 @@ const createMinistry = async () => {
       ...(accessIdentity.value?.superadmin && draft.pinPreference !== null ? { showInMainMenu: draft.pinPreference } : {}),
       addressMapEnabled: draft.addressMapEnabled,
       rosterEnabled: draft.rosterEnabled,
+      eventsEnabled: draft.eventsEnabled,
       leaderPersonId: leader.value.id,
       applyRoleDefaults: Boolean(accessIdentity.value?.superadmin && useDefaults.value),
       groupNames: draft.groupNames.map((name) => name.trim()).filter(Boolean),
@@ -215,7 +217,7 @@ const createMinistry = async () => {
       <MinistryIconPicker v-if="creating" v-model="draft.icon" />
       <MinistrySettingsFields v-if="creating" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
-        v-model:roster-enabled="draft.rosterEnabled" :can-pin="accessIdentity?.superadmin" />
+        v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" :can-pin="accessIdentity?.superadmin" />
       <label v-if="accessIdentity?.superadmin && draft.ministryType" class="flex gap-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-950">
         <input v-model="useDefaults" type="checkbox" class="mt-1 self-start accent-sky-700">
         <span><strong>Use suggested roles if no mapping exists</strong>

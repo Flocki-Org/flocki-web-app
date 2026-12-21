@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import { ref } from 'vue'
+import { axios } from '@/axios'
 import { eventsApi, type EventType } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
+import EventTypeMinistryLinks from '@/components/events/EventTypeMinistryLinks.vue'
+import { ministryIdsOf, type MinistryOption } from '@/utils/eventTypeMinistries'
 
 const types = ref<EventType[]>([])
+const ministries = ref<MinistryOption[]>([])
 const error = ref('')
 const loading = ref(true)
 const loadFailed = ref(false)
@@ -17,6 +21,7 @@ const draft = ref({
   hasOrderOfService: false,
   tracksAttendance: false,
   defaultLocation: 'address' as 'church' | 'address',
+  ministryIds: [] as number[],
 })
 
 const load = async () => {
@@ -24,8 +29,14 @@ const load = async () => {
   loading.value = true
   loadFailed.value = false
   try {
-    const result = await eventsApi.types(true)
-    if (request === loadSequence) types.value = result
+    const [result, ministryRows] = await Promise.all([
+      eventsApi.types(true),
+      axios.get<MinistryOption[]>('/departments').then((r) => r.data).catch(() => []),
+    ])
+    if (request === loadSequence) {
+      ministries.value = Array.isArray(ministryRows) ? ministryRows : []
+      types.value = result.map((type) => ({ ...type, ministryIds: ministryIdsOf(type) }))
+    }
   } catch {
     if (request === loadSequence) loadFailed.value = true
   } finally {
@@ -40,6 +51,7 @@ const addType = async () => {
   try {
     await eventsApi.createType(draft.value)
     draft.value.name = ''
+    draft.value.ministryIds = []
     notice.value = 'Event type added.'
     await load()
   } catch (err) {
@@ -49,7 +61,7 @@ const addType = async () => {
 
 const save = async (type: EventType) => {
   try {
-    await eventsApi.updateType(type.id, type)
+    await eventsApi.updateType(type.id, { ...type, ministryIds: type.ministryIds ?? [] })
     notice.value = 'Saved.'
     await load()
   } catch (err) {
@@ -93,6 +105,9 @@ function detail(err: unknown) {
         </select>
         <label class="inline-flex items-center gap-2 text-sm text-gray-700"><input v-model="draft.hasOrderOfService" type="checkbox" /> Order of service</label>
         <label class="inline-flex items-center gap-2 text-sm text-gray-700"><input v-model="draft.tracksAttendance" type="checkbox" /> Attendance</label>
+        <div class="md:col-span-6">
+          <EventTypeMinistryLinks v-model="draft.ministryIds" :type-name="draft.name" :ministries="ministries" />
+        </div>
         <div class="md:col-span-6"><Button type="submit">Add type</Button></div>
       </form>
 
@@ -100,41 +115,25 @@ function detail(err: unknown) {
       <div v-else-if="loadFailed" class="app-empty-state" role="alert">
         Couldn't load event types. <button type="button" class="app-link-btn" @click="load">Try again</button>
       </div>
-      <div v-else class="app-panel">
-        <div class="app-table-wrap">
-          <table class="app-data-table min-w-[48rem]">
-            <thead>
-              <tr>
-                <th>Name</th>
-                <th>Colour</th>
-                <th>Location</th>
-                <th>Order of service</th>
-                <th>Attendance</th>
-                <th>Active</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="type in types" :key="type.id">
-                <td><input v-model="type.name" class="app-field" /></td>
-                <td><input v-model="type.colour" class="h-9 w-14" type="color" /></td>
-                <td>
-                  <select v-model="type.defaultLocation" class="app-field">
-                    <option value="church">Church</option>
-                    <option value="address">Address</option>
-                  </select>
-                </td>
-                <td><input v-model="type.hasOrderOfService" type="checkbox" /></td>
-                <td><input v-model="type.tracksAttendance" type="checkbox" /></td>
-                <td><input v-model="type.active" type="checkbox" /></td>
-                <td class="whitespace-nowrap">
-                  <button type="button" class="app-link-btn" @click="save(type)">Save</button>
-                  <button type="button" class="app-danger-btn ml-2" @click="remove(type)">Delete</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+      <div v-else class="space-y-4">
+        <article v-for="type in types" :key="type.id" class="app-panel app-panel-pad space-y-3 py-5">
+          <div class="grid gap-3 md:grid-cols-6">
+            <input v-model="type.name" class="app-field md:col-span-2" />
+            <input v-model="type.colour" class="h-9 w-14" type="color" />
+            <select v-model="type.defaultLocation" class="app-field">
+              <option value="church">Church</option>
+              <option value="address">Address</option>
+            </select>
+            <label class="inline-flex items-center gap-2 text-sm"><input v-model="type.hasOrderOfService" type="checkbox" /> Order of service</label>
+            <label class="inline-flex items-center gap-2 text-sm"><input v-model="type.tracksAttendance" type="checkbox" /> Attendance</label>
+            <label class="inline-flex items-center gap-2 text-sm"><input v-model="type.active" type="checkbox" /> Active</label>
+          </div>
+          <EventTypeMinistryLinks v-model="type.ministryIds!" :type-name="type.name" :default-ministry-keys="type.defaultMinistryKeys" :ministries="ministries" />
+          <div>
+            <button type="button" class="app-link-btn" @click="save(type)">Save</button>
+            <button type="button" class="app-danger-btn ml-2" @click="remove(type)">Delete</button>
+          </div>
+        </article>
       </div>
     </div>
   </div>

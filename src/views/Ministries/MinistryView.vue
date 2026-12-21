@@ -15,12 +15,16 @@ import Dialog from '@/components/Widgets/Dialog.vue'
 import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
 import MinistryIconPicker from '@/components/ministries/MinistryIconPicker.vue'
 import MinistrySettingsFields from './MinistrySettingsFields.vue'
+import MinistryEventTypeLinks from '@/components/ministries/MinistryEventTypeLinks.vue'
+import { eventsApi, type EventType } from '@/api/events'
+import { eventTypeIdsOf } from '@/utils/eventTypeMinistries'
 import Toaster from '@/components/Widgets/Toaster.vue'
 
 const axios = inject<AxiosInstance>('axios')!
 const route = useRoute()
 const sections = ['Overview', 'Leadership'] as const
 const section = ref<typeof sections[number]>(route.query.tab === 'leadership' ? 'Leadership' : 'Overview')
+const eventTypes = ref<EventType[]>([])
 
 const ministry = ref<Record<string, any> | null>(null)
 const memberView = ref<'groups' | 'members'>('groups')
@@ -41,7 +45,7 @@ const addingLeader = ref(false)
 const pickedLeader = ref<PersonHit | null>(null)
 const editing = ref(false)
 const saving = ref(false)
-const draft = ref({ active: true, name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, ministryType: '', customTypeLabel: '' })
+const draft = ref({ active: true, name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: true, ministryType: '', customTypeLabel: '', eventTypeIds: [] as number[] })
 const addingGroup = ref(false)
 const groupMode = ref<'new' | 'existing'>('new')
 const groupDraft = ref({ name: '', description: '' })
@@ -123,9 +127,14 @@ const openEdit = () => {
     showInMainMenu: !!ministry.value.showInMainMenu,
     addressMapEnabled: !!ministry.value.addressMapEnabled,
     rosterEnabled: !!ministry.value.rosterEnabled,
+    eventsEnabled: ministry.value.eventsEnabled !== false,
     ministryType: '', customTypeLabel: '',
+    eventTypeIds: eventTypeIdsOf(ministry.value),
   }
   editing.value = true
+  eventsApi.types(true).then((rows) => {
+    eventTypes.value = rows
+  }).catch(() => { eventTypes.value = [] })
 }
 
 const saveMinistry = async () => {
@@ -142,10 +151,13 @@ const saveMinistry = async () => {
       ...(accessIdentity.value?.superadmin ? { showInMainMenu: draft.value.showInMainMenu, active: draft.value.active } : {}),
       addressMapEnabled: draft.value.addressMapEnabled,
       rosterEnabled: draft.value.rosterEnabled,
+      eventsEnabled: draft.value.eventsEnabled,
       ...(draft.value.ministryType ? { ministryType: draft.value.ministryType } : {}),
       ...(draft.value.ministryType === 'custom' ? { customTypeLabel: draft.value.customTypeLabel.trim() } : {}),
     })
     ministry.value = response.data
+    await axios.put(`/departments/${ministry.value.id}/event-types`, { eventTypeIds: draft.value.eventTypeIds })
+    ministry.value = { ...ministry.value, eventTypeIds: draft.value.eventTypeIds }
     window.dispatchEvent(new Event('flocki-pinned-ministries-changed'))
     editing.value = false
   } catch (err) {
@@ -235,8 +247,9 @@ const unassignGroup = async (groupId: number, name: string) => {
         <h1 class="flex min-w-0 items-center gap-2"><MinistryIcon :icon="ministry?.icon" class="size-6 shrink-0 text-sky-800" /><span class="min-w-0 break-words">{{ ministry?.name }}</span></h1>
         <p v-if="ministry?.ministryTypeLabel" class="mt-1 text-sm text-slate-600">{{ ministry.ministryTypeLabel }}</p>
       </div>
+      <RouterLink v-if="ministry?.eventsEnabled !== false && (hasPermission('events.view') || hasPermission('services.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-events', params: { ministryId: ministry.id } }">Events</RouterLink>
       <RouterLink v-if="ministry?.rosterEnabled && ministry.active !== false" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
-      <RouterLink v-if="ministry?.addressMapEnabled && hasPermission('addresses.view')" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
+      <RouterLink v-if="ministry?.addressMapEnabled && (hasPermission('addresses.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
       <RouterLink v-if="ministry && accessIdentity?.superadmin" class="app-link-btn" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">Ministry access</RouterLink>
       <Button v-if="ministry && hasPermission('departments.edit')" stealth @click="openEdit">Edit ministry</Button>
     </div>
@@ -361,8 +374,9 @@ const unassignGroup = async (groupId: number, name: string) => {
       <MinistryIconPicker v-if="editing" v-model="draft.icon" />
       <MinistrySettingsFields v-if="editing" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
-        v-model:roster-enabled="draft.rosterEnabled" :can-pin="accessIdentity?.superadmin"
+        v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" :can-pin="accessIdentity?.superadmin"
         :current-label="ministry?.ministryTypeLabel || 'Unclassified'" />
+      <MinistryEventTypeLinks v-if="editing" v-model="draft.eventTypeIds" :ministry-type="ministry?.ministryType" :types="eventTypes" />
     </div>
     <template #controls>
       <div class="flex items-center">

@@ -6,7 +6,7 @@ import { arrangeMenu, defaultMenu, type MenuSection, type SectionOrder } from '@
 
 type Pin = {
   id: number; name: string; icon?: string; overview?: boolean; groups: { id: number }[]
-  ministryMap?: boolean; hasStudyMaps?: boolean; roster?: boolean; worship?: boolean
+  ministryMap?: boolean; hasStudyMaps?: boolean; roster?: boolean; events?: boolean; worship?: boolean
 }
 const PATH = '/navigation/menu-order'
 
@@ -20,11 +20,14 @@ function pinnedItem(pin: Pin): MenuSection {
     else if (pin.groups.length === 1) to = { name: 'group', params: { id: pin.groups[0]!.id } }
     subMenu.push({ name: 'Groups', key: key + '-groups', to })
   }
-  if (pin.ministryMap || pin.hasStudyMaps) {
-    subMenu.push({ name: 'Address map', key: key + '-map', to: { name: 'ministry-address-map', params: { ministryId } } })
+  if (pin.events) {
+    subMenu.push({ name: 'Events', key: key + '-events', to: { name: 'ministry-events', params: { ministryId } } })
   }
   if (pin.roster) {
     subMenu.push({ name: 'Roster', key: key + '-roster', to: { name: 'ministry-schedule', params: { id: ministryId } } })
+  }
+  if (pin.ministryMap || pin.hasStudyMaps) {
+    subMenu.push({ name: 'Address map', key: key + '-map', to: { name: 'ministry-address-map', params: { ministryId } } })
   }
   return { name: pin.name, key, svgIcon: defaultMinistryPath, ministryIcon: ministryIcon(pin.icon)?.id,
     subMenu: subMenu.length ? subMenu : undefined }

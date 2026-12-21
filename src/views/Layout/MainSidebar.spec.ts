@@ -15,7 +15,7 @@ vi.mock('vue-router', () => ({ useRoute: () => ({ name: 'songs', path: '/worship
 it('keeps the ministry Groups and Roster links under Worship without the old Worship Group shortcut', async () => {
   get.mockImplementation((path: string) => Promise.resolve({ data: path.endsWith('menu-order')
     ? { sections: [{ key: 'worship', links: ['ministry-12-roster'] }] }
-    : [{ id: 12, name: 'Worship', worship: true, groups: [{ id: 9 }, { id: 10 }], roster: true }] }))
+    : [{ id: 12, name: 'Worship', worship: true, groups: [{ id: 9 }, { id: 10 }], events: true, roster: true, ministryMap: true }] }))
   const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
   const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
   await flushPromises()
@@ -27,7 +27,9 @@ it('keeps the ministry Groups and Roster links under Worship without the old Wor
   expect(links.filter(link => link.text === 'Groups')).toEqual([{
     text: 'Groups', to: { name: 'ministry-groups', params: { ministryId: 12 } },
   }])
+  expect(links.find(link => link.text === 'Events')?.to).toEqual({ name: 'ministry-events', params: { ministryId: 12 } })
   expect(links.find(link => link.text === 'Roster')?.to).toEqual({ name: 'ministry-schedule', params: { id: 12 } })
+  expect(links.find(link => link.text === 'Address map')?.to).toEqual({ name: 'ministry-address-map', params: { ministryId: 12 } })
   expect(links.some(link => link.text === 'Song library')).toBe(true)
   expect(links.some(link => /worship group/i.test(link.text))).toBe(false)
   view.unmount()

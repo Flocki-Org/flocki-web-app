@@ -112,6 +112,11 @@ const router = createRouter({
           component: () => import('@/views/People/GroupListView.vue'),
         },
         {
+          path: 'ministries/:ministryId(\\d+)/events',
+          name: 'ministry-events',
+          component: () => import('@/views/Ministries/MinistryEventsView.vue'),
+        },
+        {
           path: 'notifications/flow-step/:entryId', name: 'flow-notice', component: () => import('@/views/People/FlowNotice.vue'),
         },
         {

@@ -19,6 +19,7 @@ it('links to member management or viewing according to access to each group', as
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { name: 'ministries', path: '/ministries', component: empty },
     { name: 'ministry', path: '/ministries/:id', component: MinistryView },
+    { name: 'ministry-events', path: '/ministries/:ministryId/events', component: empty },
     { name: 'group', path: '/groups/:id', component: empty },
   ] })
   await router.push('/ministries/1')
@@ -54,6 +55,7 @@ it('lets leaders browse compact group lists or search the unique list of members
   const router = createRouter({ history: createMemoryHistory(), routes: [
     { name: 'ministries', path: '/ministries', component: empty },
     { name: 'ministry', path: '/ministries/:id', component: MinistryView },
+    { name: 'ministry-events', path: '/ministries/:ministryId/events', component: empty },
   ] })
   await router.push('/ministries/1')
   const view = mount(MinistryView, { global: { plugins: [router], provide: { axios: { get } },
@@ -70,5 +72,30 @@ it('lets leaders browse compact group lists or search the unique list of members
   expect(view.text()).not.toContain('Amelia Adams')
   await view.get('input[type=search]').setValue('no result')
   expect(view.text()).toContain('No members match that name.')
+  view.unmount()
+})
+
+it('links to Events as its own ministry page and keeps the address map available without address permission', async () => {
+  setAccessIdentity({
+    user: { id: 1, firstName: 'Pat', lastName: 'Smith', email: 'pat@example.org' },
+    grants: [{ permission: 'departments.view', scope: 'global' }], roles: [], superadmin: false,
+  })
+  const get = vi.fn(async (url: string) => ({ data: url === '/groups' ? { items: [] } : {
+    id: 1, name: 'Bible Study', addressMapEnabled: true, eventsEnabled: true, groups: [], members: [],
+  } }))
+  const empty = { template: '<div />' }
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { name: 'ministries', path: '/ministries', component: empty },
+    { name: 'ministry', path: '/ministries/:id', component: MinistryView },
+    { name: 'ministry-events', path: '/ministries/:ministryId/events', component: empty },
+    { name: 'ministry-address-map', path: '/ministries/:ministryId/address-map/:groupId?', component: empty },
+  ] })
+  await router.push('/ministries/1')
+  const view = mount(MinistryView, { global: { plugins: [router], provide: { axios: { get } },
+    stubs: { PersonSearch: true, Dialog: true, Toaster: true } } })
+  await flushPromises()
+  expect(view.findAll('button').some(button => button.text() === 'Events')).toBe(false)
+  expect(view.get('a.app-link-btn[href="/ministries/1/events"]').text()).toContain('Events')
+  expect(view.get('a.app-link-btn[href="/ministries/1/address-map"]').text()).toContain('Address map')
   view.unmount()
 })

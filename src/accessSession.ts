@@ -89,7 +89,10 @@ export function canOpenRoute(name: unknown): boolean {
 
   if (name === 'people-address-map') return hasPermission('addresses.view')
   if (name === 'ministry-groups') return canOpenRoute('groups')
-  if (name === 'member-maps' || name === 'ministry-address-map') return hasPermission('addresses.view') || Boolean(accessIdentity.value?.ledStudyIds?.length)
+  if (name === 'ministry-events') return hasPermission('events.view') || hasPermission('services.view') || hasPermission('departments.view')
+  if (name === 'member-maps' || name === 'ministry-address-map') {
+    return hasPermission('addresses.view') || hasPermission('departments.view') || Boolean(accessIdentity.value?.ledStudyIds?.length)
+  }
   if ((name === 'group' || name === 'groups') && (accessIdentity.value?.ledStudyIds?.length || accessIdentity.value?.managedGroupIds?.length || accessIdentity.value?.coordinatedGroupIds?.length || accessIdentity.value?.administeredGroupIds?.length)) return true
   if (typeof name !== 'string' || !(name in routePermissions)) return true
   return accessIdentity.value?.superadmin === true || routePermissions[name].some(hasAnyScope)

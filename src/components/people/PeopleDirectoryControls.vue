@@ -9,7 +9,7 @@ import {
   type DirectoryColumn, type DirectoryFilters, type DirectorySettings, type SavedDirectoryView,
 } from './peopleDirectory'
 
-const props = defineProps<{ settings: DirectorySettings }>()
+const props = defineProps<{ settings: DirectorySettings; extended?: boolean }>()
 const emit = defineEmits<{
   'update:settings': [settings: DirectorySettings]
   notice: [message: string]
@@ -29,6 +29,9 @@ const showFilters = ref(false)
 const categories = ref<Option[]>([])
 const groups = ref<Option[]>([])
 const departments = ref<Option[]>([])
+const households = ref<Option[]>([])
+const serviceTypes = ref<Option[]>([])
+const customFields = ref<{ id: number; name: string; fieldType: string; options?: { value: string; label?: string | null }[] }[]>([])
 const filtersLoading = ref(false)
 const optionsError = ref('')
 const filtersError = ref('')
@@ -58,6 +61,11 @@ async function openFilters() {
     axios.get<Option[]>('/people/categories').then(({ data }) => { categories.value = data }),
     canFilterGroups.value ? groupOptions().then(data => { groups.value = data }) : Promise.resolve(),
     canFilterMinistries.value ? axios.get<Option[]>('/departments').then(({ data }) => { departments.value = data }) : Promise.resolve(),
+    props.extended ? axios.get('/households', { params: { page: 1, page_size: 100 } }).then(({ data }) => {
+      households.value = (data.items ?? data ?? []).map((item: { id: number; name: string }) => ({ id: item.id, name: item.name }))
+    }) : Promise.resolve(),
+    props.extended ? axios.get<Option[]>('/service-types').then(({ data }) => { serviceTypes.value = data }).catch(() => { serviceTypes.value = [] }) : Promise.resolve(),
+    props.extended ? axios.get('/custom-fields', { params: { entity_type: 'person' } }).then(({ data }) => { customFields.value = data }).catch(() => { customFields.value = [] }) : Promise.resolve(),
   ])
   filtersLoading.value = false
   if (results.some(result => result.status === 'rejected')) {
@@ -66,6 +74,8 @@ async function openFilters() {
 }
 
 const optionalNumber = (value: unknown) => value === '' || value == null ? undefined : Number(value)
+const selectedCustomField = computed(() => customFields.value.find(field => field.id === Number(filtersDraft.value.customFieldId)))
+const customFieldKind = computed(() => selectedCustomField.value?.fieldType ?? '')
 const advancedFilterCount = computed(() => Object.keys(directoryQuery({ ...props.settings, search: '', status: '' })).length)
 const months = Array.from({ length: 12 }, (_, index) =>
   new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, index, 1))))
@@ -86,6 +96,31 @@ function applyFilters() {
     departmentId: optionalNumber(draft.departmentId),
     birthdayMonth: optionalNumber(draft.birthdayMonth),
     ageMin, ageMax,
+    ...(props.extended ? {
+      householdId: optionalNumber(draft.householdId),
+      gender: draft.gender?.trim() || undefined,
+      maritalStatus: draft.maritalStatus?.trim() || undefined,
+      baptismStatus: draft.baptismStatus?.trim() || undefined,
+      baptismDateFrom: draft.baptismDateFrom || undefined,
+      baptismDateTo: draft.baptismDateTo || undefined,
+      memberSinceFrom: draft.memberSinceFrom || undefined,
+      memberSinceTo: draft.memberSinceTo || undefined,
+      dateFirstAttendedFrom: draft.dateFirstAttendedFrom || undefined,
+      dateFirstAttendedTo: draft.dateFirstAttendedTo || undefined,
+      registeredDateFrom: draft.registeredDateFrom || undefined,
+      registeredDateTo: draft.registeredDateTo || undefined,
+      dateJoinedFrom: draft.dateJoinedFrom || undefined,
+      dateJoinedTo: draft.dateJoinedTo || undefined,
+      volunteerStatus: draft.volunteerStatus?.trim() || undefined,
+      serviceTypeId: optionalNumber(draft.serviceTypeId),
+      schoolGrade: draft.schoolGrade?.trim() || undefined,
+      preferredLanguage: draft.preferredLanguage?.trim() || undefined,
+      nationality: draft.nationality?.trim() || undefined,
+      customFieldId: optionalNumber(draft.customFieldId),
+      customFieldValue: draft.customFieldValue?.trim() || undefined,
+      customFieldMin: draft.customFieldMin?.trim() || undefined,
+      customFieldMax: draft.customFieldMax?.trim() || undefined,
+    } : {}),
   } })
   showFilters.value = false
 }
@@ -241,10 +276,10 @@ async function exportCsv() {
       <button type="button" class="directory-button" @click="openFilters">
         Filters<span v-if="advancedFilterCount" class="ml-1 rounded-full bg-sky-100 px-1.5 text-sky-800">{{ advancedFilterCount }}</span>
       </button>
-      <button type="button" class="directory-button" @click="openColumns">Columns</button>
+      <button v-if="!extended" type="button" class="directory-button" @click="openColumns">Columns</button>
       <button type="button" class="directory-button" @click="openViews">Saved views</button>
       <span v-if="activeView" class="min-w-0 break-words text-xs font-medium text-gray-600">{{ activeView.name }}</span>
-      <button v-if="canExport" type="button" class="directory-button sm:ml-auto" :disabled="exporting"
+      <button v-if="canExport && !extended" type="button" class="directory-button sm:ml-auto" :disabled="exporting"
         title="Download all matching rows using the selected columns" @click="exportCsv">
         {{ exporting ? 'Exporting…' : 'Export CSV' }}
       </button>
@@ -294,6 +329,77 @@ async function exportCsv() {
         <label><span class="app-label">Minimum age</span><input v-model.number="filtersDraft.ageMin" class="app-field min-w-0 w-full" type="number" min="0" max="150"></label>
         <label><span class="app-label">Maximum age</span><input v-model.number="filtersDraft.ageMax" class="app-field min-w-0 w-full" type="number" min="0" max="150"></label>
       </div>
+      <template v-if="extended">
+        <label><span class="app-label">Household</span>
+          <select v-model.number="filtersDraft.householdId" class="app-field w-full">
+            <option :value="undefined">Any household</option>
+            <option v-for="item in households" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </select>
+        </label>
+        <label><span class="app-label">Gender</span><input v-model="filtersDraft.gender" class="app-field w-full" maxlength="40"></label>
+        <label><span class="app-label">Marital status</span><input v-model="filtersDraft.maritalStatus" class="app-field w-full" maxlength="40"></label>
+        <label><span class="app-label">Baptism status</span><input v-model="filtersDraft.baptismStatus" class="app-field w-full" maxlength="40"></label>
+        <label><span class="app-label">Baptism from</span><input v-model="filtersDraft.baptismDateFrom" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">Baptism to</span><input v-model="filtersDraft.baptismDateTo" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">Member since from</span><input v-model="filtersDraft.memberSinceFrom" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">Member since to</span><input v-model="filtersDraft.memberSinceTo" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">First attended from</span><input v-model="filtersDraft.dateFirstAttendedFrom" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">First attended to</span><input v-model="filtersDraft.dateFirstAttendedTo" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">Registered from</span><input v-model="filtersDraft.registeredDateFrom" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">Registered to</span><input v-model="filtersDraft.registeredDateTo" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">Joined from</span><input v-model="filtersDraft.dateJoinedFrom" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">Joined to</span><input v-model="filtersDraft.dateJoinedTo" class="app-field w-full" type="date"></label>
+        <label><span class="app-label">Volunteer status</span>
+          <select v-model="filtersDraft.volunteerStatus" class="app-field w-full">
+            <option :value="undefined">Any volunteer status</option>
+            <option value="volunteer">Volunteer</option>
+            <option value="not_volunteering">Not volunteering</option>
+          </select>
+        </label>
+        <label><span class="app-label">Service type</span>
+          <select v-model.number="filtersDraft.serviceTypeId" class="app-field w-full">
+            <option :value="undefined">Any service type</option>
+            <option v-for="item in serviceTypes" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </select>
+        </label>
+        <label><span class="app-label">School grade</span><input v-model="filtersDraft.schoolGrade" class="app-field w-full" maxlength="40"></label>
+        <label><span class="app-label">Preferred language</span><input v-model="filtersDraft.preferredLanguage" class="app-field w-full" maxlength="40"></label>
+        <label><span class="app-label">Nationality</span><input v-model="filtersDraft.nationality" class="app-field w-full" maxlength="40"></label>
+        <label><span class="app-label">Custom field</span>
+          <select v-model.number="filtersDraft.customFieldId" class="app-field w-full">
+            <option :value="undefined">No custom field</option>
+            <option v-for="field in customFields" :key="field.id" :value="field.id">{{ field.name }}</option>
+          </select>
+        </label>
+        <label v-if="filtersDraft.customFieldId && customFieldKind === 'boolean'"><span class="app-label">Custom field value</span>
+          <select v-model="filtersDraft.customFieldValue" class="app-field w-full">
+            <option :value="undefined">Any</option>
+            <option value="true">Yes</option>
+            <option value="false">No</option>
+          </select>
+        </label>
+        <label v-if="filtersDraft.customFieldId && (customFieldKind === 'single_select' || customFieldKind === 'multi_select' || selectedCustomField?.options?.length)"><span class="app-label">Custom field value</span>
+          <select v-model="filtersDraft.customFieldValue" class="app-field w-full">
+            <option :value="undefined">Any</option>
+            <option v-for="option in selectedCustomField?.options ?? []" :key="option.value" :value="option.value">{{ option.label || option.value }}</option>
+          </select>
+        </label>
+        <label v-if="filtersDraft.customFieldId && customFieldKind === 'date'"><span class="app-label">Custom field from</span>
+          <input v-model="filtersDraft.customFieldMin" class="app-field w-full" type="date">
+        </label>
+        <label v-if="filtersDraft.customFieldId && customFieldKind === 'date'"><span class="app-label">Custom field to</span>
+          <input v-model="filtersDraft.customFieldMax" class="app-field w-full" type="date">
+        </label>
+        <label v-if="filtersDraft.customFieldId && (customFieldKind === 'number' || customFieldKind === 'decimal' || customFieldKind === 'integer')"><span class="app-label">Custom field minimum</span>
+          <input v-model="filtersDraft.customFieldMin" class="app-field w-full" type="number">
+        </label>
+        <label v-if="filtersDraft.customFieldId && (customFieldKind === 'number' || customFieldKind === 'decimal' || customFieldKind === 'integer')"><span class="app-label">Custom field maximum</span>
+          <input v-model="filtersDraft.customFieldMax" class="app-field w-full" type="number">
+        </label>
+        <label v-if="filtersDraft.customFieldId && !['boolean', 'single_select', 'multi_select', 'date', 'number', 'decimal'].includes(customFieldKind) && !selectedCustomField?.options?.length"><span class="app-label">Custom field value</span>
+          <input v-model="filtersDraft.customFieldValue" class="app-field w-full">
+        </label>
+      </template>
     </div>
     <p v-if="filtersError" role="alert" class="mt-3 text-sm text-red-700">{{ filtersError }}</p>
     <template #controls>
