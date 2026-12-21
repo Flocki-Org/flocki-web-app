@@ -64,7 +64,7 @@ async function render(
   route.params = board ? { flowId: "2" } : {};
   const get = vi.fn(async (url: string) => {
     if (url === "/people-flows") return { data: [{ ...flow, steps }] };
-    if (url.endsWith("/my-tasks")) return { data: [card] };
+    if (url === "/my-tasks") return { data: { flows: [{ ...flow, steps }], flowTasks: [card], ministryTasks: [] } };
     if (url.endsWith("/board"))
       return {
         data: { revision: 1, columns: [{ step: 3, count: 1, cards: [card] }] },

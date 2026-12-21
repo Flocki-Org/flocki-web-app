@@ -84,7 +84,7 @@ const routePermissions: Record<string, string[]> = {
 export function canOpenRoute(name: unknown): boolean {
   if (name === 'ministry-leadership') return hasPermission('departments.view') || Boolean(accessIdentity.value?.coordinatedGroupIds?.length)
   if (name === 'attendance') return !!(accessIdentity.value?.canRecordAttendance || accessIdentity.value?.superadmin || accessIdentity.value?.ledStudyIds?.length || hasPermission('events.create'))
-  if (name === 'my-tasks') return hasPermission('people_flows.view') && hasPermission('people.view')
+  if (name === 'my-tasks') return Boolean(accessIdentity.value?.user.id)
   if (name === 'ministry-rosters' || name === 'bible-reading') return hasPermission('departments.view') || hasPermission('departments.edit') || Boolean(accessIdentity.value?.ledMinistryIds?.length || accessIdentity.value?.rosterMinistryIds?.length)
 
   if (name === 'people-address-map') return hasPermission('addresses.view')

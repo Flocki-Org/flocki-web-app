@@ -8,6 +8,8 @@ import {
   ref,
   watch,
 } from "vue";
+import TaskSummary from '../TaskSummary.vue'
+import { taskCount, type Summary, type MinistryAssignment } from '../taskSummary'
 import FlowToast from "./FlowToast.vue";
 import FlowTaskDialog from "./FlowTaskDialog.vue";
 import FlowEditor from "./FlowEditor.vue";
@@ -34,6 +36,7 @@ const http = inject<AxiosInstance>("axios")!;
 const route = useRoute();
 const myTasks = computed(() => !props.personId && route.name === "my-tasks");
 const tasks = ref<Card[]>([]);
+const ministryTasks = ref<MinistryAssignment[]>([]);
 const opened = ref<Card>();
 const toast = ref<{ message: string; warning?: boolean; error?: boolean }>();
 function completeOpened() {
@@ -223,13 +226,18 @@ async function refresh() {
       savedOptions.value = JSON.stringify(data);
       return;
     }
+    if (myTasks.value) {
+      const { data } = await http.get<Summary>("/my-tasks");
+      if (stamp !== generation) return;
+      flows.value = data.flows;
+      tasks.value = data.flowTasks;
+      ministryTasks.value = data.ministryTasks;
+      taskCount.value = tasks.value.length + ministryTasks.value.length;
+      return;
+    }
     const list: Flow[] = (await http.get(root)).data;
     if (stamp !== generation) return;
-    if (myTasks.value) {
-      const {data} = await http.get(root + "/my-tasks");
-      if (stamp !== generation) return;
-      tasks.value = data.filter((c: Card) => list.some(f => f.id === c.flow));
-    } else if (props.personId) {
+    if (props.personId) {
       const { data } = await http.get("/people/" + props.personId + "/flows");
       if (stamp !== generation) return;
       active.value = data.active.filter((c: Card) =>
@@ -267,7 +275,8 @@ async function refresh() {
       active.value = [];
       history.value = [];
       columns.value = [];
-      error.value = "Could not load People Flows.";
+      ministryTasks.value = [];
+      error.value = myTasks.value ? "Could not load your tasks." : "Could not load People Flows.";
     }
   } finally {
     if (stamp === generation) loading.value = false;
@@ -639,7 +648,7 @@ const days = (c: Card) =>
     <p role="alert" v-if="error">
       {{ error }} <button v-if="!draft" @click="refresh">Reload</button>
     </p>
-    <p v-if="loading" role="status">Loading flows…</p>
+    <p v-if="loading" role="status">{{ myTasks ? "Loading tasks…" : "Loading flows…" }}</p>
     <fieldset v-else :disabled="busy">
       <template v-if="personId">
         <header class="row split">
@@ -739,32 +748,9 @@ const days = (c: Card) =>
         @save="save"
       />
       <template v-else-if="myTasks">
-        <header class="row split">
-          <h2>My Tasks <span class="count">{{ tasks.length }}</span></h2>
-          <RouterLink to="/people/flows">People Flows</RouterLink>
-        </header>
-        <p class="intro">Your tasks and shared tasks, earliest due first</p>
-        <p v-if="!tasks.length && !error" class="empty">You have no outstanding tasks.</p>
-        <article v-for="c in tasks" :key="c.id" class="surface listing taskItem" @click="openCard($event, c)">
-          <div class="row split taskMeta">
-            <RouterLink class="row" :to="{name:'people-flows', params:{flowId:c.flow}, query:{card:c.id}}"
-              :aria-label="'Open ' + byId(c.flow).name + ' board'">
-              <Icon name="flow" />{{ byId(c.flow).name }}<Icon name="arrow" />
-            </RouterLink>
-            <span :class="{late:c.overdue}">{{ dueLabel(c) }}</span>
-          </div>
-          <h3>{{ c.name }} · {{ byId(c.flow).steps.find(s => s.id === c.step)?.name }}</h3>
-          <p class="preview">{{ byId(c.flow).steps.find(s => s.id === c.step)?.instructions }}</p>
-          <strong class="owner" :class="{ shared: owner(c).shared }">{{ owner(c).label }}</strong>
-          <p v-if="owner(c).shared" class="reminder">{{ sharedReminder }}</p>
-          <div class="row split taskActions">
-            <button class="link" @click="opened = c">Details &amp; comments</button>
-            <button class="primary" v-if="progress" @click="command(byId(c.flow), c.person, c)"
-              :aria-label="'Complete task for ' + c.name">
-              <Icon name="check" /> Complete task
-            </button>
-          </div>
-        </article>
+        <TaskSummary v-if="!error" :flows="flows" :flow-tasks="tasks" :ministry-tasks="ministryTasks"
+          :progress="progress" @refresh="refresh" @open="opened = $event"
+          @complete="command(byId($event.flow), $event.person, $event)" />
       </template>
       <template v-else-if="flow">
         <RouterLink to="/people/flows" class="row crumb"
@@ -1026,7 +1012,7 @@ const days = (c: Card) =>
       <template v-else-if="!route.params.flowId && !settings">
         <header class="row split">
           <h2>People Flows</h2>
-          <RouterLink v-if="view" class="button" to="/people/my-tasks">My Tasks</RouterLink>
+          <RouterLink v-if="view" class="button" to="/my-tasks">My Tasks</RouterLink>
           <div v-if="manage" class="row">
             <RouterLink class="button" to="/settings/people-flows"
               ><Icon name="sliders" />Settings</RouterLink

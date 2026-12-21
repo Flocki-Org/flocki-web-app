@@ -130,7 +130,10 @@ const router = createRouter({
           component: () => import('@/views/ActivityNotificationView.vue'),
         },
         {
-          path: 'people/my-tasks', name: 'my-tasks', component: () => import('@/views/People/PeopleFlows.vue'),
+          path: 'people/my-tasks', redirect: { name: 'my-tasks' },
+        },
+        {
+          path: 'my-tasks', name: 'my-tasks', component: () => import('@/views/People/PeopleFlows.vue'),
         },
         {
           path: 'people/flows/:flowId?', name: 'people-flows', component: () => import('@/views/People/PeopleFlows.vue'),
@@ -380,4 +383,3 @@ router.beforeEach((to, from, next) => {
       next()
     })
 })
-

@@ -80,7 +80,10 @@ async function load() {
       return
     }
     const { data } = await axios.get<Board>(`/ministry-tasks/${id}`)
-    if (id === ministryId.value) board.value = data
+    if (id !== ministryId.value) return
+    board.value = data
+    const card = data.cards.find(row => String(row.id) === route.query.card)
+    if (card) task.value = { card, columnId: card.columnId }
   } catch {
     if (id === ministryId.value) error.value = "Couldn't load this board."
   } finally {
