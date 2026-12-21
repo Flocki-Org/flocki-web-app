@@ -27,6 +27,7 @@ it('leaves Events off for a new ministry and turns them on only for Bible Study'
           { key: 'hospitality', label: 'Hospitality', inUse: false },
           { key: 'bible-study', label: 'Bible Study', inUse: false },
           { key: 'worship', label: 'Worship', inUse: false },
+          { key: 'maintenance', label: 'Maintenance', inUse: false },
         ]
       : [],
   }))
@@ -48,6 +49,7 @@ it('leaves Events off for a new ministry and turns them on only for Bible Study'
   expect(featureBox(view, 'Events').checked).toBe(false)
   expect(featureBox(view, 'Roster').checked).toBe(false)
   expect(featureBox(view, 'Address map').checked).toBe(false)
+  expect(featureBox(view, 'Tasks').checked).toBe(false)
 
   const type = view.get('select')
   await type.setValue('hospitality')
@@ -57,6 +59,11 @@ it('leaves Events off for a new ministry and turns them on only for Bible Study'
   expect(featureBox(view, 'Events').checked).toBe(true)
 
   await type.setValue('worship')
+  expect(featureBox(view, 'Events').checked).toBe(false)
+  expect(featureBox(view, 'Tasks').checked).toBe(false)
+
+  await type.setValue('maintenance')
+  expect(featureBox(view, 'Tasks').checked).toBe(true)
   expect(featureBox(view, 'Events').checked).toBe(false)
   view.unmount()
 })

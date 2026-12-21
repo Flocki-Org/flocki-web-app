@@ -20,13 +20,15 @@ const recipientFor = (kind: TargetKind): RecipientKind =>
 type Option = { id: string | number; label: string; scopeIds?: number[] }
 type EventType = { variables?: string[]; key: string; label: string; scopeKind: 'global' | 'group' | 'optional' | 'party'; filterKinds?: 'group'[] }
 type Rule = Omit<RuleInput, 'scopeRoleId'> & { id: number; scopeRoleId?: number | null; needsReview?: boolean }
-const props = defineProps<{ stepId?: number; staged?: RuleInput[] }>()
+const props = defineProps<{ stepId?: number; columnId?: number; staged?: RuleInput[] }>()
 const emit = defineEmits<{ 'update:staged': [rules: RuleInput[]] }>()
-const embedded = computed(() => props.stepId !== undefined)
+const embedded = computed(() => props.stepId !== undefined || props.columnId !== undefined)
 const creatingStep = computed(() => props.stepId === 0)
 const isStep = (key?: string) => key === 'people_flow.step_entered' || key === 'people_flow.step_completed'
+const isColumn = (key?: string) => key === 'ministry_task.column_entered' || key === 'ministry_task.column_left'
 type RulesPage = {
   flowSteps?: { id: number; flowId: number; label: string; state: string }[]
+  taskColumns?: { id: number; ministryId: number; label: string }[]
   emailConfigured?: boolean
   emailTemplates?: { id:number; variables:string[]; name:string; subject:string; heading:string; body:string; button:string; footer:string; accent:string }[]
   canManage: boolean
@@ -58,15 +60,19 @@ function filtersFor(type: EventType): 'group'[] {
   return type.filterKinds ?? (type.scopeKind === 'global' ? [] : type.scopeKind === 'party' ? ['group'] : ['group'])
 }
 const activityTypes = computed(() => state.value?.types.filter(type =>
-  embedded.value ? isStep(type.key) : state.value?.admin || filtersFor(type).includes('group')) ?? [])
+  props.columnId !== undefined ? isColumn(type.key)
+    : props.stepId !== undefined ? isStep(type.key)
+      : state.value?.admin || filtersFor(type).includes('group') || isColumn(type.key)) ?? [])
 const visibleRules = computed<Rule[]>(() => creatingStep.value
   ? (props.staged ?? []).map((rule, index) => ({ ...rule, id: index + 1 }))
-  : state.value?.rules.filter(row => !embedded.value || row.stepId === props.stepId) ?? [])
+  : state.value?.rules.filter(row => props.columnId !== undefined ? row.columnId === props.columnId : !embedded.value || row.stepId === props.stepId) ?? [])
 const steps = computed(() => state.value?.flowSteps ?? [])
+const columns = computed(() => state.value?.taskColumns ?? [])
 const stepLabel = (id: number) => {
   const step = steps.value.find(item => item.id === id)
   return step ? step.label + (step.state === 'published' ? '' : ' (' + step.state + ')') : 'Unavailable step'
 }
+const columnLabel = (id: number) => columns.value.find(item => item.id === id)?.label ?? 'Unavailable column'
 const selectedType = computed(() => activityTypes.value.find(type => type.key === draft.value?.eventType))
 const permitGroup = computed(() => Boolean(selectedType.value && filtersFor(selectedType.value).includes('group')))
 const permitAny = computed(() => Boolean(state.value?.admin && selectedType.value?.scopeKind !== 'group'))
@@ -120,7 +126,7 @@ const targets = computed(() => {
     : choices.filter(option => option.scopeIds?.includes(scope))
 })
 const canAdd = computed(() => Boolean(state.value?.canManage && activityTypes.value.length
-  && (state.value.admin || state.value.groups.length)))
+  && (state.value.admin || state.value.groups.length || props.columnId !== undefined)))
 const templates = computed(()=>state.value?.emailTemplates ?? [])
 const variables = computed(()=>[...new Set(activityTypes.value.flatMap(t=>t.variables ?? []))])
 const chosen = computed(()=>templates.value.find(t=>t.id===draft.value?.templateId))
@@ -136,9 +142,10 @@ const valid = computed(() => {
   if (!row || !page?.canManage || !selectedType.value) return false
   if (delivery.value==='email' && (!chosen.value || missing.value.length || (row.enabled && !page.emailConfigured))) return false
   if (isStep(row.eventType) && !creatingStep.value && !steps.value.some(s => s.id === row.stepId && s.state !== 'archived')) return false
+  if (isColumn(row.eventType) && !columns.value.some(column => column.id === row.columnId)) return false
   const validScope = row.scopeId != null
     ? row.scopeRoleId == null && permitGroup.value && page.groups.some(group => Number(group.id) === row.scopeId)
-    : row.scopeRoleId == null && permitAny.value
+    : row.scopeRoleId == null && (permitAny.value || isColumn(row.eventType) || isStep(row.eventType))
   return Boolean(validScope && targets.value.some(target => String(target.id) === row.targetId))
 })
 
@@ -168,16 +175,22 @@ async function load() {
 }
 
 function newDraft(): RuleInput {
-  return { eventType: embedded.value ? 'people_flow.step_entered' : '',
-    ...(embedded.value ? { stepId: props.stepId || undefined, notifyActor: false } : {}), scopeId: null, scopeRoleId: null, targetKind: 'person', targetId: '', enabled: true }
+  return { eventType: props.columnId !== undefined ? 'ministry_task.column_entered' : embedded.value ? 'people_flow.step_entered' : '',
+    ...(props.columnId !== undefined ? { columnId: props.columnId, notifyActor: false } : embedded.value ? { stepId: props.stepId || undefined, notifyActor: false } : {}), scopeId: null, scopeRoleId: null, targetKind: 'person', targetId: '', enabled: true }
 }
 
 function changeActivity() {
   if (!draft.value) return
   if (isStep(draft.value.eventType)) {
     draft.value.notifyActor ??= false
+    delete draft.value.columnId
+  } else if (isColumn(draft.value.eventType)) {
+    draft.value.columnId = props.columnId ?? draft.value.columnId
+    draft.value.notifyActor ??= false
+    delete draft.value.stepId
   } else {
     delete draft.value.stepId
+    delete draft.value.columnId
     delete draft.value.notifyActor
   }
   draft.value.scopeId = null
@@ -199,6 +212,7 @@ async function openEditor(rule?: Rule) {
   draft.value = rule ? {
     ...(rule.templateId ? { templateId: rule.templateId } : {}),
     ...(isStep(rule.eventType) ? { stepId: rule.stepId, notifyActor: rule.notifyActor } : {}),
+    ...(isColumn(rule.eventType) ? { columnId: rule.columnId, notifyActor: rule.notifyActor } : {}),
     eventType: rule.eventType,
     scopeId: reviewingFilter.value ? null : rule.scopeId,
     scopeRoleId: reviewingFilter.value ? null : rule.scopeRoleId ?? null,
@@ -307,8 +321,9 @@ onMounted(load)
   <section :class="embedded ? 'mt-5 border-t pt-4' : 'app-page'">
     <header :class="embedded ? 'flex items-start justify-between gap-3' : 'app-page-header justify-between'">
       <div v-if="embedded" class="min-w-0">
-        <h3 class="font-semibold">Step notifications</h3>
+        <h3 class="font-semibold">{{ props.columnId !== undefined ? 'Column notifications' : 'Step notifications' }}</h3>
         <p v-if="creatingStep" class="text-sm text-slate-600">Rules for this new step are created when you save the flow.</p>
+        <p v-else-if="props.columnId !== undefined" class="text-sm text-slate-600">These rules run when a task enters or leaves this column. Changes also appear in Settings → Notification rules.</p>
         <p v-else class="text-sm text-slate-600">Rule changes save immediately in Settings → Notification rules. Draft flows stay silent.</p>
       </div>
       <div v-else class="min-w-0">
@@ -316,7 +331,7 @@ onMounted(load)
         <h1>Notification rules</h1>
         <p class="mt-1 text-sm text-slate-600">Choose which Flocki activity sends a notification, and where it goes.</p>
       </div>
-      <button v-if="canAdd && !loading && !forbidden" ref="addButton" type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
+      <button v-if="canAdd && !loading && !forbidden" ref="addButton" type="button" class="shrink-0 whitespace-nowrap rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
         :disabled="busy" @click="openEditor()">Add rule</button>
     </header>
 
@@ -331,7 +346,7 @@ onMounted(load)
       </div>
 
       <template v-else-if="state?.canManage">
-        <p v-if="embedded && !activityTypes.length" class="text-sm text-slate-600">Managing step rules requires People Flows and notification management permissions.</p>
+        <p v-if="embedded && !activityTypes.length" class="text-sm text-slate-600">{{ props.columnId !== undefined ? 'Managing column rules requires ministry task management.' : 'Managing step rules requires People Flows and notification management permissions.' }}</p>
         <p v-else-if="!state.admin" class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
           You can manage rules for the groups you oversee. Only available groups and destinations are listed.
         </p>
@@ -361,6 +376,13 @@ onMounted(load)
                 <option v-for="step in steps" :key="step.id" :value="step.id" :disabled="step.state === 'archived'">
                   {{ stepLabel(step.id) }}
                 </option>
+              </select>
+            </label>
+            <label v-if="isColumn(draft.eventType) && props.columnId === undefined" class="block text-sm font-medium">
+              Ministry and column
+              <select v-model="draft.columnId" name="task-column" class="app-field mt-1 w-full" required>
+                <option disabled :value="undefined">Choose a column</option>
+                <option v-for="column in columns" :key="column.id" :value="column.id">{{ column.label }}</option>
               </select>
             </label>
             <label v-if="showFilter" class="block min-w-0 text-sm font-medium">
@@ -426,7 +448,7 @@ onMounted(load)
               <input v-model="draft.enabled" type="checkbox" class="size-4 rounded border-slate-300" />
               Enable this rule
             </label>
-            <label v-if="isStep(draft.eventType) && delivery !== 'channel'" class="flex items-center gap-2 text-sm sm:col-span-2">
+            <label v-if="(isStep(draft.eventType) || isColumn(draft.eventType)) && delivery !== 'channel'" class="flex items-center gap-2 text-sm sm:col-span-2">
               <input v-model="draft.notifyActor" type="checkbox" name="notify-actor" />
               Include the person making the change if they are a recipient
             </label>
@@ -460,6 +482,7 @@ onMounted(load)
                 </div>
                 <p class="mt-1 text-sm text-slate-600">
                   <template v-if="rule.stepId">{{ stepLabel(rule.stepId) }} · </template>
+                  <template v-if="rule.columnId">{{ columnLabel(rule.columnId) }} · </template>
                   <template v-if="scopeLabel(rule)">{{ scopeLabel(rule) }} <span aria-hidden="true">·</span> </template>
                   {{ targetLabels[deliveryFor(rule.targetKind)] }}: {{ destinationLabel(rule) }} <span v-if="rule.templateId"> · {{ templates.find(t=>t.id===rule.templateId)?.name }}</span>
                 </p>

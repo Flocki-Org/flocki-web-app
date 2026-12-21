@@ -45,7 +45,7 @@ const addingLeader = ref(false)
 const pickedLeader = ref<PersonHit | null>(null)
 const editing = ref(false)
 const saving = ref(false)
-const draft = ref({ active: true, name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: false, ministryType: '', customTypeLabel: '', eventTypeIds: [] as number[] })
+const draft = ref({ active: true, name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: false, tasksEnabled: false, ministryType: '', customTypeLabel: '', eventTypeIds: [] as number[] })
 const addingGroup = ref(false)
 const groupMode = ref<'new' | 'existing'>('new')
 const groupDraft = ref({ name: '', description: '' })
@@ -128,6 +128,7 @@ const openEdit = () => {
     addressMapEnabled: !!ministry.value.addressMapEnabled,
     rosterEnabled: !!ministry.value.rosterEnabled,
     eventsEnabled: ministry.value.eventsEnabled !== false,
+    tasksEnabled: ministry.value.tasksEnabled === true,
     ministryType: '', customTypeLabel: '',
     eventTypeIds: eventTypeIdsOf(ministry.value),
   }
@@ -152,6 +153,7 @@ const saveMinistry = async () => {
       addressMapEnabled: draft.value.addressMapEnabled,
       rosterEnabled: draft.value.rosterEnabled,
       eventsEnabled: draft.value.eventsEnabled,
+      tasksEnabled: draft.value.tasksEnabled,
       ...(draft.value.ministryType ? { ministryType: draft.value.ministryType } : {}),
       ...(draft.value.ministryType === 'custom' ? { customTypeLabel: draft.value.customTypeLabel.trim() } : {}),
     })
@@ -248,6 +250,7 @@ const unassignGroup = async (groupId: number, name: string) => {
         <p v-if="ministry?.ministryTypeLabel" class="mt-1 text-sm text-slate-600">{{ ministry.ministryTypeLabel }}</p>
       </div>
       <RouterLink v-if="ministry?.eventsEnabled !== false && (hasPermission('events.view') || hasPermission('services.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-events', params: { ministryId: ministry.id } }">Events</RouterLink>
+      <RouterLink v-if="ministry?.tasksEnabled && ministry.active !== false" class="app-link-btn" :to="{ name: 'ministry-tasks', params: { ministryId: ministry.id } }">Ministry Tasks</RouterLink>
       <RouterLink v-if="ministry?.rosterEnabled && ministry.active !== false" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
       <RouterLink v-if="ministry?.addressMapEnabled && (hasPermission('addresses.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
       <RouterLink v-if="ministry && accessIdentity?.superadmin" class="app-link-btn" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">Ministry access</RouterLink>
@@ -374,7 +377,7 @@ const unassignGroup = async (groupId: number, name: string) => {
       <MinistryIconPicker v-if="editing" v-model="draft.icon" />
       <MinistrySettingsFields v-if="editing" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
-        v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" :can-pin="accessIdentity?.superadmin"
+        v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled" :can-pin="accessIdentity?.superadmin"
         :current-label="ministry?.ministryTypeLabel || 'Unclassified'" />
       <MinistryEventTypeLinks v-if="editing" v-model="draft.eventTypeIds" :ministry-type="ministry?.ministryType" :types="eventTypes" />
     </div>

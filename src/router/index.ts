@@ -117,6 +117,11 @@ const router = createRouter({
           component: () => import('@/views/Ministries/MinistryEventsView.vue'),
         },
         {
+          path: 'ministries/:ministryId(\\d+)/tasks',
+          name: 'ministry-tasks',
+          component: () => import('@/views/Ministries/MinistryTasksView.vue'),
+        },
+        {
           path: 'notifications/flow-step/:entryId', name: 'flow-notice', component: () => import('@/views/People/FlowNotice.vue'),
         },
         {

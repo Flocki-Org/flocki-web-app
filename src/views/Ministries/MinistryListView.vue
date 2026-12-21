@@ -31,7 +31,7 @@ const draft = reactive({
   name: '',
   description: '',
   icon: null as string | null,
-  ministryType: '', customTypeLabel: '', pinPreference: null as boolean | null, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: false,
+  ministryType: '', customTypeLabel: '', pinPreference: null as boolean | null, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: false, tasksEnabled: false,
   groupNames: [''],
 })
 
@@ -45,6 +45,8 @@ watch(() => draft.ministryType, (type, previous) => {
   }
   if (type === 'bible-study') draft.eventsEnabled = true
   else if (previous === 'bible-study') draft.eventsEnabled = false
+  if (type === 'maintenance') draft.tasksEnabled = true
+  else if (previous === 'maintenance') draft.tasksEnabled = false
 })
 const showInMainMenu = computed({
   get: () => draft.pinPreference ?? ['worship', 'service-leading'].includes(draft.ministryType),
@@ -84,7 +86,7 @@ const resetDraft = () => {
   draft.icon = null
   draft.ministryType = draft.customTypeLabel = ''
   draft.pinPreference = null
-  draft.addressMapEnabled = draft.rosterEnabled = draft.eventsEnabled = false
+  draft.addressMapEnabled = draft.rosterEnabled = draft.eventsEnabled = draft.tasksEnabled = false
   draft.groupNames = []
   leader.value = null
 }
@@ -127,6 +129,7 @@ const createMinistry = async () => {
       addressMapEnabled: draft.addressMapEnabled,
       rosterEnabled: draft.rosterEnabled,
       eventsEnabled: draft.eventsEnabled,
+      tasksEnabled: draft.tasksEnabled,
       leaderPersonId: leader.value.id,
       applyRoleDefaults: Boolean(accessIdentity.value?.superadmin && useDefaults.value),
       groupNames: draft.groupNames.map((name) => name.trim()).filter(Boolean),
@@ -218,7 +221,7 @@ const createMinistry = async () => {
       <MinistryIconPicker v-if="creating" v-model="draft.icon" />
       <MinistrySettingsFields v-if="creating" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
-        v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" :can-pin="accessIdentity?.superadmin" />
+        v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled" :can-pin="accessIdentity?.superadmin" />
       <label v-if="accessIdentity?.superadmin && draft.ministryType" class="flex gap-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-950">
         <input v-model="useDefaults" type="checkbox" class="mt-1 self-start accent-sky-700">
         <span><strong>Use suggested roles if no mapping exists</strong>
