@@ -1,3 +1,5 @@
+import type { VueDraggable } from 'vue-draggable-plus'
+import type { MenuLink, MenuSection } from '@/utils/sidebarMenu'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
@@ -145,5 +147,60 @@ it('only shows Notification rules after capability is confirmed for the current 
     params: { capability_only: true },
   }))
   accessIdentity.value = original
+  view.unmount()
+})
+
+it('drafts multi-position drops on separate section and link lists, then saves the result', async () => {
+  const view = render()
+  await flushPromises()
+  await clickText(view, 'People5 links')
+  const top = view.getComponent<typeof VueDraggable>('ol[aria-label="Menu sections"]')
+  const people = view.getComponent<typeof VueDraggable>('#menu-links-people')
+  expect(top.props('handle')).toBe('.section-handle')
+  expect(people.props('handle')).toBe('.link-handle')
+  const rows = top.props('modelValue') as MenuSection[]
+  const personIndex = rows.findIndex(row => row.name === 'People')
+  const reordered = [...rows]
+  reordered.unshift(...reordered.splice(personIndex, 1))
+  top.vm.$emit('update:modelValue', reordered)
+  await flushPromises()
+  const links = people.props('modelValue') as MenuLink[]
+  people.vm.$emit('update:modelValue', [...links.slice(1), links[0]])
+  await flushPromises()
+  expect(namesInSection(view, 'people')).toEqual(['People Flows', 'Address map', 'Households', 'Settings', 'All people'])
+  expect(namesInSection(view, 'services')).toEqual(['All Services', 'Service templates'])
+  expect(firstInSidebar(view)).toBe('Services')
+  expect(put).not.toHaveBeenCalled()
+  await clickText(view, 'Save order')
+  await flushPromises()
+  expect(firstInSidebar(view)).toBe('People')
+  expect(put.mock.calls[0]![1].sections.slice(0, 2)).toEqual([
+    { key: 'people', links: ['people-flows', 'people-address-map', 'households', 'people-settings', 'people'] },
+    sections[1],
+  ])
+  view.unmount()
+})
+
+it('discards a drop and disables dragging while saving', async () => {
+  const view = render()
+  await flushPromises()
+  const top = view.getComponent<typeof VueDraggable>('ol[aria-label="Menu sections"]')
+  const rows = top.props('modelValue') as MenuSection[]
+  top.vm.$emit('update:modelValue', [...rows].reverse())
+  await flushPromises()
+  await clickText(view, 'Discard')
+  expect(top.props('modelValue')).toEqual(rows)
+  expect(put).not.toHaveBeenCalled()
+  let finish: () => void
+  put.mockImplementationOnce((_path, payload) => new Promise(resolve => {
+    finish = () => resolve({ data: payload })
+  }))
+  await button(view, 'Move Services down').trigger('click')
+  await clickText(view, 'Save order')
+  expect(top.props('disabled')).toBe(true)
+  expect(view.getComponent<typeof VueDraggable>('#menu-links-people').props('disabled')).toBe(true)
+  finish!()
+  await flushPromises()
+  expect(top.props('disabled')).toBe(false)
   view.unmount()
 })
