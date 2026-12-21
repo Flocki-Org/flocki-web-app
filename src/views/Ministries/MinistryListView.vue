@@ -31,7 +31,7 @@ const draft = reactive({
   name: '',
   description: '',
   icon: null as string | null,
-  ministryType: '', customTypeLabel: '', pinPreference: null as boolean | null, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: true,
+  ministryType: '', customTypeLabel: '', pinPreference: null as boolean | null, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: false,
   groupNames: [''],
 })
 
@@ -43,6 +43,8 @@ watch(() => draft.ministryType, (type, previous) => {
     if (draft.name === 'Service Leaders') draft.name = ''
     draft.rosterEnabled = false
   }
+  if (type === 'bible-study') draft.eventsEnabled = true
+  else if (previous === 'bible-study') draft.eventsEnabled = false
 })
 const showInMainMenu = computed({
   get: () => draft.pinPreference ?? ['worship', 'service-leading'].includes(draft.ministryType),
@@ -82,8 +84,7 @@ const resetDraft = () => {
   draft.icon = null
   draft.ministryType = draft.customTypeLabel = ''
   draft.pinPreference = null
-  draft.addressMapEnabled = draft.rosterEnabled = false
-  draft.eventsEnabled = true
+  draft.addressMapEnabled = draft.rosterEnabled = draft.eventsEnabled = false
   draft.groupNames = []
   leader.value = null
 }
