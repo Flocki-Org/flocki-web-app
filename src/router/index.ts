@@ -328,6 +328,8 @@ const router = createRouter({
       return takeLibraryScroll() ?? savedPosition ?? { top: 0 }
     }
     if (to.name === 'songs' && from.name === 'songs') return false
+    if (to.name === from.name && (to.name === 'member-maps' ||
+      (to.name === 'ministry-address-map' && to.params.ministryId === from.params.ministryId))) return false
     if (savedPosition) return savedPosition
     if (to.hash && to.name !== 'email-unsubscribe' && to.name !== 'accept-invite') {
       return { el: to.hash }

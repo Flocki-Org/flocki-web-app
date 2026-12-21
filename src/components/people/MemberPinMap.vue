@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import type { MapPersonPin, MapVenuePin } from '@/api/maps'
@@ -10,6 +10,7 @@ let map: L.Map | undefined
 let observer: ResizeObserver | undefined
 const markers: L.CircleMarker[] = []
 
+const list = ref<HTMLUListElement>()
 const query = ref('')
 const active = ref(-1)
 const entries = computed(() => [
@@ -30,7 +31,17 @@ function reset() {
   query.value = ''
   active.value = -1
   map?.closePopup()
-  map?.fitBounds(L.latLngBounds(markers.map(marker => marker.getLatLng())), { padding: [32, 32], maxZoom: 16 })
+  fitPins(true)
+}
+
+function fitPins(force: boolean) {
+  if (!map || !markers.length) return
+  const bounds = L.latLngBounds(markers.map(marker => marker.getLatLng()))
+  if (!force && map.getZoom() != null && map.getBounds().contains(bounds)) return
+  map.fitBounds(bounds, {
+    padding: [32, 32], maxZoom: 16,
+    animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  })
 }
 
 function focus(index: number) {
@@ -40,14 +51,10 @@ function focus(index: number) {
   marker.openPopup()
 }
 
-onMounted(() => {
-  if (!host.value || (!props.people.length && !props.venues.length)) return
-  map = L.map(host.value, { maxZoom: 18, scrollWheelZoom: false })
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 19,
-  }).addTo(map)
-
+function updateLayers() {
+  if (!map) return
+  map.closePopup()
+  for (const layer of markers.splice(0)) layer.remove()
   for (const pin of props.people) {
     const popup = document.createElement('div')
     const heading = document.createElement('strong')
@@ -85,7 +92,23 @@ onMounted(() => {
     marker.on('popupopen', () => { active.value = index })
     marker.on('popupclose', () => { if (active.value === index) active.value = -1 })
   })
-  reset()
+  query.value = ''
+  active.value = -1
+  if (list.value) list.value.scrollTop = 0
+  fitPins(false)
+}
+
+watch([() => props.people, () => props.venues], updateLayers)
+
+onMounted(() => {
+  if (!host.value) return
+  map = L.map(host.value, { maxZoom: 18, scrollWheelZoom: false })
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 19,
+  }).addTo(map)
+
+  updateLayers()
   observer = new ResizeObserver(() => map?.invalidateSize())
   observer.observe(host.value)
 })
@@ -105,7 +128,7 @@ onBeforeUnmount(() => { observer?.disconnect(); map?.remove() })
         <label>Find a location
           <input v-model="query" type="search" placeholder="Search names or venues" />
         </label>
-        <ul>
+        <ul ref="list">
           <li v-for="entry in results" :key="entry.index">
             <button type="button" :aria-pressed="active === entry.index" @click="focus(entry.index)">
               <i :class="{ venue: entry.venue }"></i>

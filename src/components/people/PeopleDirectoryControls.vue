@@ -252,7 +252,7 @@ async function exportCsv() {
 </script>
 
 <template>
-  <div class="flex min-w-0 flex-col gap-2 border-b border-gray-100 px-4 py-3 sm:px-6">
+  <div :class="$slots.location ? 'map-tools' : 'flex min-w-0 flex-col gap-2 border-b border-gray-100 px-4 py-3 sm:px-6'">
     <form class="flex min-w-0 flex-wrap items-center gap-2" role="search" @submit.prevent="applySearch">
       <label class="min-w-0 grow basis-36">
         <span class="sr-only">Search people</span>
@@ -270,14 +270,28 @@ async function exportCsv() {
           <option value="deceased">Deceased</option>
         </select>
       </label>
-      <button type="submit" class="directory-button">Search</button>
+      <button v-if="$slots.location" type="submit" class="directory-button map-search" aria-label="Search people" title="Search people">
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/>
+        </svg>
+      </button>
+      <slot name="location" />
+      <button v-if="!$slots.location" type="submit" class="directory-button">Search</button>
     </form>
     <div class="flex flex-wrap items-center gap-2" aria-label="Directory tools">
       <button type="button" class="directory-button" @click="openFilters">
+        <svg v-if="$slots.location" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+          <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
+        </svg>
         Filters<span v-if="advancedFilterCount" class="ml-1 rounded-full bg-sky-100 px-1.5 text-sky-800">{{ advancedFilterCount }}</span>
       </button>
       <button v-if="!extended" type="button" class="directory-button" @click="openColumns">Columns</button>
-      <button type="button" class="directory-button" @click="openViews">Saved views</button>
+      <button type="button" class="directory-button" @click="openViews">
+        <svg v-if="$slots.location" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+          <path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5z"/>
+        </svg>
+        Saved views
+      </button>
       <span v-if="activeView" class="min-w-0 break-words text-xs font-medium text-gray-600">{{ activeView.name }}</span>
       <button v-if="canExport && !extended" type="button" class="directory-button sm:ml-auto" :disabled="exporting"
         title="Download all matching rows using the selected columns" @click="exportCsv">
@@ -475,5 +489,30 @@ async function exportCsv() {
 .directory-button:disabled {
   cursor: not-allowed;
   opacity: .5;
+}
+.map-tools {
+  display:flex; align-items:center; gap:10px; padding:12px;
+  border:1px solid #dbe4ed; border-radius:14px; background:white; color:#18354a;
+}
+.map-tools form { display:grid; flex:1; grid-template-columns:minmax(0,1fr) 42px 161px 164px; gap:8px }
+.map-tools :deep(label) { min-width:0 }
+.map-tools :deep(.app-field), .map-tools .directory-button {
+  height:42px; border-radius:9px; border-color:#d5dfe7; color:inherit; gap:7px;
+}
+.map-tools :deep(.app-field:focus) { outline:2px solid #036e91; outline-offset:-2px }
+.map-tools .map-search { grid-area:1/2; background:#036e91; color:white; border:0; cursor:pointer }
+.map-tools .map-search:hover { background:#025775 }
+.map-tools > div { max-width:240px }
+@container (max-width:820px) {
+  .map-tools { display:grid; gap:8px }
+  .map-tools > div { max-width:none }
+  .map-tools > div button { flex:1 }
+}
+@container (max-width:570px) {
+  .map-tools form { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .map-tools form label:first-child { grid-area:1/1/2/3; margin-right:50px }
+  .map-tools .map-search { width:42px; justify-self:end }
+  .map-tools :deep(select) { padding-inline:6px; font-size:13px }
+  .map-tools { padding:10px }
 }
 </style>

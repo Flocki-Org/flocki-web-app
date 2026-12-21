@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 
@@ -21,13 +21,10 @@ function focusArea(index: number) {
   shapes[index]?.openPopup()
 }
 
-onMounted(() => {
-  if (!host.value || !props.areas.length) return
-  map = L.map(host.value, { maxZoom: 15, scrollWheelZoom: false })
-  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 15,
-  }).addTo(map)
+function updateLayers() {
+  if (!map) return
+  map.closePopup()
+  for (const layer of shapes.splice(0)) layer.remove()
   const all = L.latLngBounds([])
   for (const area of props.areas) {
     const cell = L.latLngBounds([area.south, area.west], [area.south + 0.01, area.west + 0.01])
@@ -46,7 +43,22 @@ onMounted(() => {
     shapes.push(shape.addTo(map).bindPopup(popup))
     all.extend(cell)
   }
-  map.fitBounds(all, { padding: [38, 38], maxZoom: props.areas.every(area => area.precision === 'city') ? 10 : 13 })
+  const maxZoom = props.areas.every(area => area.precision === 'city') ? 10 : 13
+  if (all.isValid() && (map.getZoom() == null || map.getZoom() > maxZoom || !map.getBounds().contains(all))) {
+    map.fitBounds(all, { padding: [38, 38], maxZoom, animate: !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches })
+  }
+}
+
+watch(() => props.areas, updateLayers)
+
+onMounted(() => {
+  if (!host.value) return
+  map = L.map(host.value, { maxZoom: 15, scrollWheelZoom: false })
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 15,
+  }).addTo(map)
+  updateLayers()
   observer = new ResizeObserver(() => map?.invalidateSize())
   observer.observe(host.value)
 })
