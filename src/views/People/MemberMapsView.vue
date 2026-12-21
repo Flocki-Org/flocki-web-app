@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { axios } from '@/axios'
 import { hasPermission } from '@/accessSession'
+import StudyPlanner from '@/components/people/StudyPlanner.vue'
 import MemberAreaMap from '@/components/people/MemberAreaMap.vue'
 import MemberPinMap from '@/components/people/MemberPinMap.vue'
 import PeopleDirectoryControls from '@/components/people/PeopleDirectoryControls.vue'
@@ -24,12 +25,16 @@ const ministryId = computed(() => route.params.ministryId)
 const settings = ref<DirectorySettings>(initialDirectorySettings())
 const placed = ref<'any' | 'placed' | 'missing'>('any')
 const showVenues = ref(true)
+const planning = ref(false)
+const canPlan = computed(() => data.value?.studyPlanning && data.value.precision === 'exact' &&
+  hasPermission('addresses.view') && hasPermission('people.view') && hasPermission('groups.view'))
 const canSeeAddresses = computed(() => hasPermission('addresses.view'))
 const selected = computed(() => {
   if (directory.value) return 'people'
   if (ministryId.value) return 'ministries/' + ministryId.value
   return route.params.kind && route.params.id ? `${route.params.kind}/${route.params.id}` : ''
 })
+watch([selected, canPlan], () => { planning.value = false })
 const filterValue = computed(() => {
   if (ministryId.value && route.params.groupId) return 'groups/' + route.params.groupId
   return selected.value
@@ -137,9 +142,12 @@ const venueAreas = computed(() => (data.value?.venueAreas ?? []).map((area) => (
       <header class="map-heading">
         <div class="heading-text">
           <span>{{ context }}</span>
-          <h1>Address map</h1>
+          <h1>{{ planning ? 'Study planner' : 'Address map' }}</h1>
         </div>
-        <label v-if="showSelector" class="map-picker">
+        <button v-if="canPlan" class="plan-toggle" :aria-pressed="planning" @click="planning = !planning">
+          {{ planning ? 'Back to address map' : 'Open study planner' }}
+        </button>
+        <label v-if="showSelector && !planning" class="map-picker">
           <span class="sr-only">{{ choices.ministries.length ? 'Ministry or group' : 'Group' }}</span>
           <select class="app-field" :value="filterValue" @change="selectMap">
             <option value="" disabled>Choose a map</option>
@@ -151,7 +159,7 @@ const venueAreas = computed(() => (data.value?.venueAreas ?? []).map((area) => (
             </optgroup>
           </select>
         </label>
-        <label v-if="directory || ministryId" class="venue-switch">
+        <label v-if="!planning && (directory || ministryId)" class="venue-switch">
           <input v-model="showVenues" type="checkbox" role="switch" />
           <span class="sr-only">{{ directory ? 'Show venues and the church' : 'Show venues' }}</span>
           <span aria-hidden="true">{{ directory ? 'Venues & church' : 'Venues' }}</span>
@@ -169,7 +177,8 @@ const venueAreas = computed(() => (data.value?.venueAreas ?? []).map((area) => (
           </label>
         </template>
       </PeopleDirectoryControls>
-      <div class="map-content space-y-4" :aria-busy="busy">
+      <StudyPlanner v-if="planning && canPlan" :path="selected" />
+      <div v-else class="map-content space-y-4" :aria-busy="busy">
         <p v-if="busy" role="status" :class="data ? 'updating' : 'loading'">{{ data ? 'Updating map…' : 'Loading member locations…' }}</p>
         <p v-if="error" role="alert">{{ error }} <button class="app-link-btn" @click="load(true)">Try again</button> <RouterLink v-if="selected && !directory && !ministryId" class="app-link-btn" :to="{name:'member-maps'}">All maps</RouterLink></p>
         <template v-else-if="data">
@@ -215,6 +224,8 @@ const venueAreas = computed(() => (data.value?.venueAreas ?? []).map((area) => (
 </template>
 
 <style scoped>
+.plan-toggle { padding:10px 16px; border-radius:9px; color:white; background:#036e91; font-size:14px; font-weight:600 }
+.plan-toggle:hover { background:#09546c }
 .map-page { container-type: inline-size }
 .map-heading, .venue-switch { display:flex; align-items:center }
 .map-heading { flex-wrap:wrap; gap:12px 20px; margin-bottom:18px }
