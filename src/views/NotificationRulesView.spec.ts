@@ -306,6 +306,27 @@ it('shows only the selected step and writes to the central rule endpoint', async
   expect((central.get('[name="flow-step"]').element as HTMLSelectElement).value).toBe('9')
 })
 
+it('shows only the selected ministry column and writes a column rule', async () => {
+  const page = makePage()
+  const eventType = 'ministry_task.column_entered'
+  const entry = { ...rule, eventType, columnId: 4, notifyActor: false }
+  api.get.mockResolvedValue({ data: {
+    ...page, types: [...page.types, { key: eventType, label: 'Column entered', scopeKind: 'global', filterKinds: [] }],
+    taskColumns: [{ id: 4, ministryId: 2, label: 'Buildings / Done' }],
+    rules: [entry, rule],
+  } })
+  const view = mount(NotificationRulesView, { props: { columnId: 4 } })
+  await flushPromises()
+  expect(view.text()).toContain('Column notifications')
+  expect(view.text()).toContain('Buildings / Done')
+  expect(view.text()).not.toContain('Sermon created')
+  await view.findAll('button').find(b => b.text() === 'Edit')!.trigger('click')
+  await view.get('[name="notify-actor"]').setValue(true)
+  await view.get('form').trigger('submit')
+  expect(api.put).toHaveBeenCalledWith(path + '/42', expect.objectContaining({ columnId: 4, notifyActor: true }))
+  view.unmount()
+})
+
 it('stages a rule for a new step without creating a church-wide rule', async () => {
   const eventType = 'people_flow.step_entered'
   api.get.mockResolvedValue({ data: {

@@ -3,6 +3,7 @@ import { computed, inject, nextTick, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
+import NotificationRulesView from '@/views/NotificationRulesView.vue'
 
 type Column = { id: number; name: string; position: number }
 type Card = {
@@ -50,6 +51,8 @@ const dueOn = ref('')
 const columnName = ref('')
 const busy = ref(false)
 const detail = ref<HTMLDialogElement | null>(null)
+const rulesFor = ref<Column | null>(null)
+const rulesDialog = ref<HTMLDialogElement | null>(null)
 
 const visibleCards = computed(() => {
   const words = search.value.trim().toLocaleLowerCase()
@@ -179,6 +182,18 @@ function closeCard() {
   else opened.value = null
 }
 
+async function openRules(column: Column) {
+  rulesFor.value = column
+  await nextTick()
+  if (rulesDialog.value?.showModal) rulesDialog.value.showModal()
+  else rulesDialog.value?.setAttribute('open', '')
+}
+
+function closeRules() {
+  if (rulesDialog.value?.close) rulesDialog.value.close()
+  else rulesFor.value = null
+}
+
 async function addComment() {
   if (!opened.value || !comment.value.trim()) return
   const saved = (await axios.post(`/ministry-tasks/${ministryId.value}/cards/${opened.value.id}/comments`, { body: comment.value.trim() })).data
@@ -241,6 +256,7 @@ watch(ministryId, () => { void load() }, { immediate: true })
                 <h3 v-else>{{ column.name }}</h3>
                 <span class="count">{{ cardsIn(column.id).length }}</span>
               </div>
+              <button v-if="board.canManage" type="button" class="link rules" @click="openRules(column)">Rules</button>
             </header>
             <p v-if="!cardsIn(column.id).length" class="empty">{{ search ? 'No matches' : 'No tasks in this column' }}</p>
             <article v-for="card in cardsIn(column.id)" :key="card.id" class="surface card"
@@ -259,6 +275,16 @@ watch(ministryId, () => { void load() }, { immediate: true })
         </form>
       </template>
     </div>
+
+    <dialog v-if="rulesFor" ref="rulesDialog" class="detail rules-dialog" @close="rulesFor = null">
+      <div class="surface">
+        <header class="split">
+          <h2>{{ rulesFor.name }} rules</h2>
+          <button type="button" class="link" @click="closeRules">Close</button>
+        </header>
+        <NotificationRulesView :key="rulesFor.id" :column-id="rulesFor.id" />
+      </div>
+    </dialog>
 
     <dialog v-if="opened" ref="detail" class="detail" @close="opened = null">
       <form method="dialog" class="surface" @submit.prevent="saveCard">
@@ -316,7 +342,10 @@ watch(ministryId, () => { void load() }, { immediate: true })
 .composer input[type="date"], .detail input[type="date"] { width: auto; max-width: 16rem; }
 .add-column { display: flex; align-items: end; gap: 10px; flex-wrap: wrap; width: min(100%, 28rem); }
 .add-column label { flex: 1 1 12rem; }
+.rules { margin-top: 8px; padding: 0; min-height: 0; border: 0; background: transparent; }
 .detail { border: 0; background: transparent; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 0; overflow: auto; }
+.rules-dialog { width: min(720px, calc(100vw - 32px)); }
+.rules-dialog .surface { display: grid; gap: 12px; }
 .detail::backdrop { background: #122d4466; }
 .comment { border-top: 1px solid #e4edf3; padding-top: 8px; }
 .hint, .empty, .preview { color: #556b81; }
