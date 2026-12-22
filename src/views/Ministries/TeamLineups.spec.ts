@@ -130,7 +130,7 @@ it('reuses positions without carrying across people and learns the new member’
       },
     },
   })
-  await view.get('[aria-label="Team"]').setValue('2')
+  await view.get('[aria-label="Edit line-up for Team B"]').trigger('click')
   await view
     .findAll('button')
     .find((b) => b.text() === 'Copy positions from Team A')!
@@ -141,7 +141,7 @@ it('reuses positions without carrying across people and learns the new member’
   vi.mocked(axios.put).mockResolvedValue({ data: settings })
   await view
     .findAll('button')
-    .find((b) => b.text() === 'Save defaults')!
+    .find((b) => b.text() === 'Save changes')!
     .trigger('click')
   expect(axios.put).toHaveBeenCalledWith('/ministry-rosters/7/settings', {
     ...settings,
@@ -224,7 +224,7 @@ it('keeps the add-team action after the original team is removed and checks doub
           revision: 1,
           templates: [
             { team: 1, seats },
-            { team: 2, seats: [] },
+            { team: 2, seats: [{ position: 'Piano', personId: 2 }] },
           ],
           duties: [],
           positions: [],
@@ -250,10 +250,50 @@ it('keeps the add-team action after the original team is removed and checks doub
   const button = (t: string) => view.findAll('button').find((b) => b.text().startsWith(t))!
   await button('Review drafts').trigger('click')
   await flushPromises()
-  expect(button('Publish').attributes('disabled')).toBeDefined()
-  await view.findAll('input[type="checkbox"]')[1]!.setValue(true)
+  expect(view.text()).toContain('Multiple positions')
+  expect(button('Publish').attributes('disabled')).toBeUndefined()
   await button('Publish').trigger('click')
   expect(axios.post).toHaveBeenLastCalledWith('/ministry-rosters/7/lineups/batch', [
-    expect.objectContaining({ acknowledged: [1] }),
+    expect.objectContaining({ publish: true }),
   ])
+})
+
+it('enables a team and edits the usual line-up in one save without leaving the roster', async () => {
+  const settings = { revision: 1, templates: [], positions: [], duties: [] }
+  const view = mount(TeamLineups, {
+    props: {
+      ministry: '7',
+      openSetup: true,
+      tabbed: true,
+      roster: {
+        ministryType: 'worship',
+        ministryName: 'Worship',
+        canEdit: true,
+        services: [],
+        slots: [],
+        settings,
+        teams: [{ id: 3, name: 'Team C', members: [4], rosterable: false }],
+        people: [{ id: 4, name: 'James' }],
+      },
+    },
+  })
+  expect(view.text()).not.toMatch(/Group settings|Event requirements/)
+  const toggle = view.get('[role=switch]')
+  expect(toggle.attributes('aria-checked')).toBe('false')
+  await toggle.trigger('click')
+  expect(toggle.attributes('aria-checked')).toBe('true')
+  const button = (text: string) => view.findAll('button').find((b) => b.text() === text)!
+  await button('+ Piano').trigger('click')
+  await view.get('[aria-label="Piano"]').setValue('4')
+  vi.mocked(axios.put).mockResolvedValue({ data: { ...settings, revision: 2 } })
+  await button('Save changes').trigger('click')
+  await flushPromises()
+  expect(axios.put).toHaveBeenLastCalledWith(
+    '/ministry-rosters/7/settings',
+    expect.objectContaining({
+      teamChanges: [{ id: 3, rosterable: true }],
+      templates: [{ team: 3, seats: [{ position: 'Piano', personId: 4 }] }],
+    }),
+  )
+  expect(view.emitted('saved')![0]![0]).toMatchObject({ teams: [{ id: 3, rosterable: true }] })
 })

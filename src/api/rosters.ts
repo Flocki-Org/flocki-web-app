@@ -51,9 +51,10 @@ export interface Duty extends DutyInput, Delivery {
   responseSource?: 'automatic' | 'assignee' | null
   assigneeName: string
 }
-export interface DutyOption { id: number; name: string; members?:number[]; rosterable?: boolean }
+export interface DutyOption { id: number; name: string; members?:number[]; rosterable?: boolean; shared?:boolean }
 export interface RosterOption extends DutyOption { ministryType: string }
 export interface RosterService {
+  notRequired?: boolean
   seriesId: number
   originalDate: string
   date: string
@@ -62,8 +63,7 @@ export interface RosterService {
   status: string
 }
 export interface Roster {
-  eventTypes?: DutyOption[]
-  settings?: {revision:number; requirements?:{eventType:number;duty:string;count:number}[]; positions:{name:string;people:number[]}[]; templates:{team:number;seats:Seat[]}[]; duties:string[]}
+  settings?: {revision:number; positions:{name:string;people:number[]}[]; templates:{team:number;seats:Seat[]}[]; duties:string[]}
   lineups?:TeamSheet[]
   ministryName: string
   ministryType: string
@@ -111,6 +111,11 @@ export const rostersApi = {
   create: (id: string | number, payload: DutyInput) => axios.post<Duty>(base(id) + '/assignments', payload).then(r => r.data),
   edit: (id: string | number, slot: Duty, payload: DutyInput) =>
     axios.put<Duty>(base(id) + '/assignments/' + slot.id, { ...payload, revision: slot.revision }).then(r => r.data),
+  review: (id: string | number, slots: Duty[]) =>
+    axios.post<{id:number; absent:number[]; busy:number[]; empty:boolean}[]>(base(id) + '/assignments/review',
+      {slots:slots.map(({id,revision}) => ({id,revision}))}).then(r=>r.data),
+  participate: (id: string | number, service: RosterService) =>
+    axios.put(base(id) + '/events/' + service.seriesId + '/' + service.originalDate + '/participation', {required:true}),
   publish: (id: string | number, slots: Duty[]) =>
     axios.post<Duty[]>(base(id) + '/publish', { slots: slots.map(({ id, revision }) => ({ id, revision })) }).then(r => r.data),
   cancel: (id: string | number, slot: Duty) =>

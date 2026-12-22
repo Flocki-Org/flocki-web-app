@@ -1,198 +1,156 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import { axios } from "@/axios";
-const props = defineProps<{ series: number; day: string; date: string }>();
-type Row = {
-  id: number;
-  name: string;
-  editable: boolean;
-  duties: {
-    names: string[];
-    source: string;
-    label: string;
-    needed: number;
-    assigned: number;
-    confirmed: number;
-    needs_cover?: boolean;
-  }[];
-};
-const adjust = ref<{
-  id: number;
-  label: string;
-  count: number;
-  scope: string;
-}>();
-function selectDuty(row: Row, label?: string) {
-  const duty = label
-    ? row.duties.find((d) => d.label === label)
-    : row.duties[0];
-  if (duty)
-    adjust.value = {
-      id: row.id,
-      label: duty.label,
-      count: duty.needed,
-      scope: "date",
-    };
+import { computed, onMounted, ref } from 'vue'
+import { axios } from '@/axios'
+
+const props = defineProps<{ series: number; day: string; date: string }>()
+const labels = {
+  cover: 'Needs cover',
+  delivery: 'Invitation failed',
+  unassigned: 'Not rostered',
+  draft: 'Draft',
+  pending: 'Awaiting replies',
+  confirmed: 'Confirmed',
+  not_required: 'Not needed',
 }
-async function save(reset = false) {
-  const draft = adjust.value;
-  if (!draft || busy.value) return;
-  busy.value = true;
-  failed.value = false;
+type Row = {
+  id: number
+  name: string
+  state: keyof typeof labels
+  editable: boolean
+  duties: {
+    names: string[]
+    label: string
+    needed: number
+    assigned: number
+    confirmed: number
+    needsCover?: boolean
+    failed?: boolean
+  }[]
+}
+const rows = ref<Row[]>([])
+const loading = ref(true)
+const saving = ref<number>()
+const error = ref('')
+const notice = ref('')
+const scheduled = computed(() => rows.value.filter((r) => r.state !== 'not_required'))
+const path = '/events/' + props.series + '/' + props.day
+const total = (row: Row, key: 'confirmed' | 'needed') => row.duties.reduce((n, d) => n + d[key], 0)
+async function load() {
+  loading.value = true
+  error.value = ''
   try {
-    rows.value = (
-      await axios.put<Row[]>(
-        "/ministry-rosters/" +
-          draft.id +
-          "/events/" +
-          props.series +
-          "/" +
-          props.day +
-          "/staffing",
-        {
-          scope: draft.scope,
-          duty: draft.label,
-          count: reset ? null : draft.count,
-        },
-      )
-    ).data;
-    adjust.value = undefined;
+    const { data } = await axios.get<Row[]>('/ministry-rosters' + path + '/staffing')
+    rows.value = Array.isArray(data) ? data : []
   } catch {
-    failed.value = true;
+    error.value = 'Could not load the roster.'
   } finally {
-    busy.value = false;
+    loading.value = false
   }
 }
-const rows = ref<Row[]>();
-const busy = ref(false);
-const failed = ref(false);
-async function load() {
-  if (busy.value) return;
-  busy.value = true;
-  failed.value = false;
+onMounted(load)
+async function toggle(row: Row) {
+  if (saving.value || !row.editable) return
+  const required = row.state === 'not_required'
+  saving.value = row.id
+  error.value = notice.value = ''
   try {
-    rows.value = (
-      await axios.get<Row[]>(
-        "/ministry-rosters/events/" +
-          props.series +
-          "/" +
-          props.day +
-          "/staffing",
-      )
-    ).data;
-  } catch {
-    failed.value = true;
+    const { data } = await axios.put<Row[]>('/ministry-rosters/' + row.id + path + '/participation', {
+      required,
+    })
+    rows.value = data
+    notice.value =
+      row.name + (required ? ' is back on this date.' : ' is marked as not needed for this date only.')
+  } catch (e) {
+    const detail = (e as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
+    error.value = typeof detail === 'string' ? detail : 'Could not save this change. Please retry.'
   } finally {
-    busy.value = false;
+    saving.value = undefined
   }
 }
 </script>
 <template>
-  <details
-    class="app-panel app-panel-pad"
-    @toggle="($event.target as HTMLDetailsElement).open && load()"
+  <section
+    v-if="loading || error || rows.length"
+    class="app-panel app-panel-pad py-5"
+    aria-label="Event roster"
   >
-    <summary class="cursor-pointer font-semibold">Roster</summary>
-    <p class="my-2 text-sm text-slate-600">
-      Published assignments for this event
+    <header class="flex flex-wrap items-center justify-between gap-2">
+      <h2>Roster</h2>
+      <span v-if="scheduled.length" class="text-sm text-slate-600">
+        {{ scheduled.filter((r) => r.state === 'confirmed').length }} of {{ scheduled.length }} {{ scheduled.length === 1 ? 'ministry' : 'ministries' }} confirmed
+      </span>
+    </header>
+    <p v-if="loading" class="mt-3 text-sm text-slate-600" role="status">Checking roster…</p>
+    <p v-if="error" class="mt-2 text-sm text-rose-800" role="alert">
+      {{ error }} <button class="app-link-btn" @click="load">Refresh</button>
     </p>
-    <p v-if="busy" role="status">Loading…</p>
-    <button v-else-if="failed" class="app-link-btn" @click="load">
-      Could not load staffing. Retry
-    </button>
-    <p v-else-if="!rows?.length">No published duties to show.</p>
-    <div v-else v-for="row in rows" :key="row.id" class="border-t py-3 text-sm">
-      <div class="flex flex-wrap items-center justify-between gap-2 pb-2">
-        <h3 class="text-base font-semibold">{{ row.name }}</h3>
-        <div class="flex flex-wrap items-center gap-3">
-          <button
-            v-if="row.editable && adjust?.id !== row.id && row.duties.length"
-            type="button"
-            class="min-h-10 text-slate-600 underline underline-offset-2"
-            @click="selectDuty(row)"
-          >
-            Edit requirements
-          </button>
+    <p v-if="notice" role="status" class="mt-3 text-sm text-emerald-800">{{ notice }}</p>
+    <div class="mt-3 divide-y divide-slate-200 text-sm">
+      <div v-for="row in rows" :key="row.id" class="py-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex min-w-0 flex-wrap items-center gap-2">
+            <h3 class="break-words font-semibold">{{ row.name }}</h3>
+            <span
+              class="rounded-full px-2.5 py-1 text-xs font-semibold"
+              :class="{
+                'bg-rose-50 text-rose-800': ['cover', 'delivery'].includes(row.state),
+                'bg-emerald-50 text-emerald-800': row.state === 'confirmed',
+                'bg-amber-50 text-amber-900': ['pending', 'unassigned'].includes(row.state),
+                'bg-slate-100 text-slate-700': ['draft', 'not_required'].includes(row.state),
+              }"
+              >{{ labels[row.state] }}</span
+            >
+          </div>
           <RouterLink
-            class="app-link-btn font-semibold text-sky-800"
+            v-if="row.state !== 'not_required'"
+            class="app-link-btn text-sky-800"
             :to="{
               name: 'ministry-schedule',
               params: { id: row.id },
-              query: { start: date },
+              query: { start: date, series: String(series), day },
             }"
-            >Open roster ›</RouterLink
           >
+            {{ row.editable && row.state === 'unassigned' ? 'Schedule' : 'Open roster' }} ›
+          </RouterLink>
         </div>
-      </div>
-      <form
-        v-if="adjust && adjust.id === row.id"
-        class="mb-3 flex w-full flex-wrap items-end gap-3 rounded-lg bg-slate-50 p-3"
-        @submit.prevent="save()"
-      >
-        <label
-          >Duty<select
-            class="app-field"
-            :value="adjust.label"
-            @change="
-              selectDuty(row, ($event.target as HTMLSelectElement).value)
-            "
-          >
-            <option v-for="d in row.duties" :key="d.label" :value="d.label">
-              {{ d.label }}
-            </option>
-          </select></label
-        >
-        <label
-          >Needed<input
-            type="number"
-            required
-            min="0"
-            max="100"
-            class="app-field"
-            v-model.number="adjust.count"
-        /></label>
-        <label
-          >Applies to<select v-model="adjust.scope" class="app-field">
-            <option value="date">This date only</option>
-            <option value="series">Entire series</option>
-          </select></label
-        >
-        <button class="app-link-btn">Save</button>
         <button
-          v-if="
-            adjust.scope ===
-            row.duties.find((d) => d.label === adjust?.label)?.source
-          "
-          class="app-link-btn"
+          v-if="row.editable && ['unassigned', 'not_required'].includes(row.state)"
           type="button"
-          @click="save(true)"
+          :disabled="!!saving"
+          class="min-h-10 text-sky-800 underline underline-offset-2"
+          @click="toggle(row)"
         >
-          Use default
+          {{
+            saving === row.id
+              ? 'Saving…'
+              : row.state === 'not_required'
+                ? 'Restore for this date'
+                : 'Not needed for this date'
+          }}
         </button>
-        <button type="button" class="app-link-btn" @click="adjust = undefined">
-          Cancel
-        </button>
-        <p class="w-full text-xs">
-          Changes the required number only. Existing assignments stay in place.
-          Date exceptions take priority.
-        </p>
-      </form>
-      <div
-        v-for="d in row.duties"
-        :key="d.label"
-        class="grid gap-1 rounded-lg px-3 py-2 sm:grid-cols-[1fr_1fr_2fr] sm:items-center sm:gap-3"
-        :class="d.needs_cover ? 'bg-rose-50' : 'even:bg-slate-50'"
-      >
-        <b>{{ d.label }}</b>
-        <p class="text-slate-600">{{ d.names.join(", ") || "Unassigned" }}</p>
-        <div class="sm:text-right">
-          <b v-if="d.needs_cover" class="mr-2 text-rose-800">Needs cover</b>
-          <b v-if="d.needed > d.assigned" class="mr-2 text-amber-800"
-            >{{ d.needed - d.assigned }} open</b
+        <details v-if="row.duties.length" :open="['cover', 'delivery'].includes(row.state)" class="mt-1">
+          <summary class="cursor-pointer py-2 text-slate-600">
+            {{ total(row, 'confirmed') }} of {{ total(row, 'needed') }} confirmed · View duties
+          </summary>
+          <div
+            v-for="d in row.duties"
+            :key="d.label"
+            class="flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2"
+            :class="d.needsCover || d.failed ? 'bg-rose-50' : 'even:bg-slate-50'"
           >
-          <span>{{ d.assigned }} assigned · {{ d.confirmed }} confirmed</span>
-        </div>
+            <div>
+              <b>{{ d.label }}</b>
+              <p class="text-slate-600">{{ d.names.join(', ') || 'Unassigned' }}</p>
+            </div>
+            <span v-if="d.needed > d.assigned" class="font-semibold text-rose-800"
+              >{{ d.needed - d.assigned }} open</span
+            >
+            <span v-else-if="d.needsCover" class="font-semibold text-rose-800">Needs cover</span>
+            <span v-else-if="d.failed" class="font-semibold text-rose-800">Invitation failed</span>
+            <span v-else class="text-slate-600">{{ d.confirmed }} of {{ d.needed }} confirmed</span>
+          </div>
+        </details>
       </div>
     </div>
-  </details>
+  </section>
 </template>
