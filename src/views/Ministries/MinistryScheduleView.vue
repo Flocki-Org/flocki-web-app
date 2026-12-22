@@ -162,7 +162,7 @@ async function cancel(slot: Duty) {
     <p v-if="notice" class="text-sm text-emerald-700" role="status">{{ notice }}</p>
     <p v-if="error && !quick" class="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
 
-    <TeamLineups v-if="!busy && services?.canEdit && services.settings && !quick && !draft" :key="id+start" :roster="services" :ministry="id" @saved="services=$event" />
+    <TeamLineups v-if="!busy && services?.canEdit && services.settings && !quick && !draft" :key="id+start" :open-setup="route.query?.setup==='1'" :roster="services" :ministry="id" @saved="services=$event" />
     <QuickRosterEntry v-if="quick && services"  :duties="duties" :services="services.services" :slots="slots" :people="services.people" :teams="services.teams" :ministry-name="services.ministryName" :ministry-type="services.ministryType" :start="start" :saving="saving" :error="error"
       @save="saveQuick" @close="quick = false; error = ''" />
 

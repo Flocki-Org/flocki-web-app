@@ -379,6 +379,7 @@ const unassignGroup = async (groupId: number, name: string) => {
         v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled" :can-pin="accessIdentity?.superadmin"
         :current-label="ministry?.ministryTypeLabel || 'Unclassified'" />
+      <RouterLink v-if="ministry?.rosterEnabled && editing" class="app-link-btn" :to="{name:'ministry-schedule',params:{id:ministry.id},query:{setup:'1'}}">Roster settings</RouterLink>
       <MinistryEventTypeLinks v-if="editing" v-model="draft.eventTypeIds" :ministry-type="ministry?.ministryType" :types="eventTypes" />
     </div>
     <template #controls>

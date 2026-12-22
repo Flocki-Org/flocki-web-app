@@ -70,7 +70,11 @@ it('reviews a cross-team replacement and keeps the accepted guitarist', async ()
       .trigger('click')
   await click('Find replacement')
   expect(view.text()).toContain('James · Team B')
-  await view.get('select[aria-label="Piano"]').setValue('3')
+  expect(view.find('select[aria-label="Guitar"]').exists()).toBe(false)
+  await view.get('input[type="search"]').setValue('jame')
+  const results = view.findAll('button').filter((b) => b.text().includes('Team B'))
+  expect(results).toHaveLength(1)
+  await results[0]!.trigger('click')
   await click('Review changes')
   expect(view.text()).toContain('Invite James')
   expect(view.text()).toContain('1 unchanged')
@@ -87,4 +91,53 @@ it('reviews a cross-team replacement and keeps the accepted guitarist', async ()
       seats: [{ position: 'Piano', personId: 3 }, seats[1]],
     }),
   )
+})
+
+it('reuses positions without carrying across people and learns the new member’s position', async () => {
+  const settings = {
+    revision: 1,
+    duties: [],
+    positions: [{ name: 'Piano', people: [1] }],
+    templates: [{ team: 1, seats: [{ position: 'Piano', personId: 1 }] }],
+  }
+  const view = mount(TeamLineups, {
+    props: {
+      ministry: '7',
+      openSetup: true,
+      roster: {
+        ministryType: 'worship',
+        ministryName: 'Worship',
+        canEdit: true,
+        slots: [],
+        services: [],
+        people: [
+          { id: 1, name: 'Sarah' },
+          { id: 2, name: 'James' },
+        ],
+        teams: [
+          { id: 1, name: 'Team A', members: [1] },
+          { id: 2, name: 'Team B', members: [2] },
+        ],
+        settings,
+      },
+    },
+  })
+  await view.get('[aria-label="Team"]').setValue('2')
+  await view
+    .findAll('button')
+    .find((b) => b.text() === 'Copy positions from Team A')!
+    .trigger('click')
+  const piano = view.get('select[aria-label="Piano"]')
+  expect((piano.element as HTMLSelectElement).selectedIndex).toBe(0)
+  await piano.setValue('2')
+  vi.mocked(axios.put).mockResolvedValue({ data: settings })
+  await view
+    .findAll('button')
+    .find((b) => b.text() === 'Save defaults')!
+    .trigger('click')
+  expect(axios.put).toHaveBeenCalledWith('/ministry-rosters/7/settings', {
+    ...settings,
+    positions: [{ name: 'Piano', people: [1, 2] }],
+    templates: [...settings.templates, { team: 2, seats: [{ position: 'Piano', personId: 2 }] }],
+  })
 })
