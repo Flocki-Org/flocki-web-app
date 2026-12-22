@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, shallowRef } from 'vue'
 import { axios } from '@/axios'
 import type { Roster, RosterService, TeamSheet, Seat } from '@/api/rosters'
 
@@ -7,7 +7,7 @@ const props = defineProps<{ roster: Roster; ministry: string }>()
 const emit = defineEmits<{ saved: [value: Roster] }>()
 const config = ref(JSON.parse(JSON.stringify(props.roster.settings)) as NonNullable<Roster['settings']>)
 const editing = ref(false)
-const selected = ref<RosterService>()
+const selected = shallowRef<EventRow>()
 const teamMode = computed(
   () =>
     !!props.roster.teams.length &&
@@ -65,8 +65,11 @@ async function rotate() {
 const base = computed(() => '/ministry-rosters/' + props.ministry)
 const group = (id: number) => props.roster.teams.find((g) => g.id === id)
 const person = (id: number | null) => props.roster.people.find((p) => p.id === id)?.name || 'Open'
-const sheet = (e: RosterService) =>
-  props.roster.lineups?.find((s) => e.seriesId === s.series && e.originalDate === s.day)
+type EventRow = RosterService & { slot?: number }
+const sheet = (e: EventRow) =>
+  props.roster.lineups?.find(
+    (s) => e.seriesId === s.series && e.originalDate === s.day && (s.slot ?? 1) === (e.slot ?? 1),
+  )
 const current = computed(() => selected.value && sheet(selected.value))
 const live = computed(() => current.value?.live || [])
 const template = computed(() => config.value.templates.find((t) => t.team === team.value))
@@ -96,6 +99,25 @@ const availableEvents = computed(() =>
       ),
   ),
 )
+const eventRows = computed(() =>
+  availableEvents.value.flatMap((e) => {
+    const assigned =
+      props.roster.lineups?.filter((s) => s.series === e.seriesId && s.day === e.originalDate) || []
+    return assigned.length ? assigned.map((s) => ({ ...e, slot: s.slot || 1 })) : [{ ...e, slot: 1 }]
+  }),
+)
+const addSecond = (e: EventRow) => {
+  const siblings = eventRows.value.filter(
+    (r) => r.seriesId === e.seriesId && r.originalDate === e.originalDate,
+  )
+  const next = config.value.templates.find((t) => !siblings.some((r) => sheet(r)?.team === t.team))
+  if (next) void start({ ...e, slot: Math.max(...siblings.map((r) => r.slot)) + 1 }, next.team)
+}
+const multiple = computed(() =>
+  seats.value
+    .filter((s, i, all) => s.personId && all.findIndex((o) => o.personId === s.personId) !== i)
+    .map((s) => s.personId!),
+)
 const risks = ref<{ busy: number[]; absent: number[] }>({ busy: [], absent: [] })
 const acknowledged = ref(false)
 const overlaps = computed(() =>
@@ -104,7 +126,7 @@ const overlaps = computed(() =>
 const unavailable = computed(() =>
   seats.value.some((s) => s.personId && risks.value.absent.includes(s.personId)),
 )
-async function start(e: RosterService, id: number) {
+async function start(e: EventRow, id: number) {
   selected.value = e
   team.value = id
   seats.value = (sheet(e)?.seats ?? template.value?.seats ?? []).map((s) => ({ ...s }))
@@ -124,7 +146,7 @@ async function start(e: RosterService, id: number) {
 function openSettings() {
   editing.value = true
   team.value = props.roster.teams[0]?.id || 0
-  notice.value = ""
+  notice.value = ''
 }
 function addPosition() {
   const name = position.value.trim()
@@ -157,11 +179,12 @@ async function save(publish = false) {
       const { data } = await axios.put<TeamSheet>(
         base.value + '/lineups/' + event.seriesId + '/' + event.originalDate,
         {
+          slot: event.slot ?? 1,
           team: team.value,
           seats: seats.value,
           revision: current.value?.revision ?? 0,
           publish,
-          acknowledged: acknowledged.value ? overlaps.value : [],
+          acknowledged: acknowledged.value ? [...overlaps.value, ...multiple.value] : [],
           responses: Object.fromEntries(live.value.map((l) => [l.assignment, l.response])),
         },
       )
@@ -196,11 +219,7 @@ async function save(publish = false) {
                 : 'Staffing'
         }}
       </h2>
-      <button
-        v-if="!selected && !editing"
-        class="app-link-btn"
-        @click="openSettings"
-      >
+      <button v-if="!selected && !editing" class="app-link-btn" @click="openSettings">
         {{ teamMode ? 'Set up positions' : 'Staffing settings' }}
       </button>
     </header>
@@ -295,7 +314,20 @@ async function save(publish = false) {
         </template>
       </template>
       <template v-if="editing || selected">
-        <p v-if="selected" class="pt-2 text-slate-600">{{ group(team)?.name }} · This event only</p>
+        <div v-if="selected" class="flex flex-wrap items-center gap-2 pt-2 text-slate-600">
+          <select
+            v-if="!review && config.templates.length > 1"
+            aria-label="Serving team"
+            class="app-field max-w-52"
+            v-model="team"
+            @change="seats = (template?.seats || []).map((s) => ({ ...s }))"
+          >
+            <option v-for="t in config.templates" :key="t.team" :value="t.team">
+              {{ group(t.team)?.name }}
+            </option>
+          </select>
+          <b v-else>{{ group(team)?.name }}</b> · This event only
+        </div>
         <template v-if="!review">
           <div
             v-for="(s, i) in editing ? template?.seats : seats"
@@ -366,6 +398,10 @@ async function save(publish = false) {
           <p v-if="unavailable" class="text-red-800">
             An assigned person is unavailable. Go back to choose a replacement.
           </p>
+          <label v-if="multiple.length" class="block text-amber-900">
+            <input type="checkbox" v-model="acknowledged" /> I checked that
+            {{ multiple.map(person).join(', ') }} can cover multiple positions and any conflicts below.
+          </label>
           <label v-if="overlaps.length" class="block text-amber-900"
             ><input type="checkbox" v-model="acknowledged" /> I checked overlapping duties for
             {{ overlaps.map(person).join(', ') }}</label
@@ -387,7 +423,7 @@ async function save(publish = false) {
             <button v-if="!review" class="app-link-btn" @click="save()">Save draft</button>
             <button
               class="primary disabled:opacity-40"
-              :disabled="review && (unavailable || (!!overlaps.length && !acknowledged))"
+              :disabled="review && (unavailable || (!!(overlaps.length || multiple.length) && !acknowledged))"
               @click="review ? save(true) : ((review = true), (acknowledged = false))"
             >
               {{ review ? 'Publish line-up' : 'Review changes' }}
@@ -437,16 +473,34 @@ async function save(publish = false) {
           Set up your usual team and positions to invite individual members.
         </p>
         <div
-          v-for="e in availableEvents"
+          v-for="e in eventRows"
           v-else
-          :key="e.seriesId + e.originalDate"
+          :key="e.seriesId + e.originalDate + e.slot"
           class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3"
         >
           <div>
-            <b>{{ e.title }}</b>
+            <b>{{ e.title }}{{ e.slot > 1 ? ' · Team ' + e.slot : '' }}</b>
             <p class="text-slate-500">{{ formatDay(e.date) }} · {{ e.time?.slice(0, 5) }}</p>
           </div>
           <template v-if="sheet(e)">
+            <button
+              v-if="
+                e.slot === 1 &&
+                config.templates.some(
+                  (t) =>
+                    !eventRows.some(
+                      (r) =>
+                        r.seriesId === e.seriesId &&
+                        r.originalDate === e.originalDate &&
+                        sheet(r)?.team === t.team,
+                    ),
+                )
+              "
+              class="text-xs font-semibold text-sky-800"
+              @click="addSecond(e)"
+            >
+              + Another team
+            </button>
             <span
               class="rounded-full px-3 py-1 text-xs font-medium"
               :class="

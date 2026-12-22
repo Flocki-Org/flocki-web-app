@@ -115,6 +115,7 @@ export const rostersApi = {
 
 export interface Seat { position:string; personId:number|null }
 export interface TeamSheet {
+  slot?: number
   id:number; series:number; day:string; team:number; revision:number; draft:boolean; liveTeam:number
   seats:Seat[]; live:(Seat & {assignment:number; response:RosterAnswer|null})[]
 }
