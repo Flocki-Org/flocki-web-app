@@ -419,8 +419,7 @@ async function save(publish = false) {
             </button>
           </div>
           <p class="text-slate-600">
-            Select a position and choose a team member below. We’ll remember what they can do. Expand a
-            position to include backups from other teams.
+            Choose the people who normally serve in this team. Flocki remembers their positions automatically.
           </p>
           <div class="flex flex-wrap gap-2">
             <button v-for="n in suggestions" :key="n" class="app-link-btn" @click="suggest(n)">
@@ -437,16 +436,6 @@ async function save(publish = false) {
               @keydown.enter.prevent="addPosition"
             /><button class="app-link-btn shrink-0" @click="addPosition">Add position</button>
           </div>
-          <details v-for="p in config.positions" :key="p.name" class="rounded-lg bg-slate-50 p-3">
-            <summary class="cursor-pointer font-medium">
-              {{ p.name }} · {{ p.people.length }} eligible
-            </summary>
-            <div class="grid sm:grid-cols-2">
-              <label v-for="member in roster.people" :key="member.id" class="flex min-h-11 items-center gap-2"
-                ><input v-model="p.people" type="checkbox" :value="member.id" />{{ member.name }}</label
-              >
-            </div>
-          </details>
         </template>
       </template>
       <template v-if="editing || selected">
@@ -466,6 +455,7 @@ async function save(publish = false) {
         </div>
         <p v-if="selected && !isRosterable(team)" class="rounded bg-amber-50 p-2 text-amber-900">This group is no longer rostered. Existing assignments remain; choose another team to make new assignments.</p>
         <template v-if="!review">
+          <h3 v-if="editing && team" class="font-semibold text-slate-800">Usual line-up</h3>
           <template v-for="(s, i) in editing ? template?.seats : seats" :key="i">
             <button
               v-if="!editing && editingIndex !== i"
@@ -596,6 +586,20 @@ async function save(publish = false) {
             {{ seats.filter((s) => !s.personId || existing(s)?.response === 'declined').length }} open
           </p>
         </div>
+        <details v-if="editing && config.positions.length" class="rounded-lg bg-slate-50 p-3">
+          <summary class="cursor-pointer font-semibold">Eligible backups (optional)</summary>
+          <p class="my-2 text-slate-600">Choose other ministry members who can cover a position when someone is unavailable.</p>
+          <details v-for="p in config.positions" :key="p.name" class="rounded-lg bg-slate-50 p-3">
+            <summary class="cursor-pointer font-medium">
+              {{ p.name }} · {{ p.people.length }} eligible
+            </summary>
+            <div class="grid sm:grid-cols-2">
+              <label v-for="member in roster.people" :key="member.id" class="flex min-h-11 items-center gap-2"
+                ><input v-model="p.people" type="checkbox" :value="member.id" />{{ member.name }}</label
+              >
+            </div>
+          </details>
+        </details>
         <details v-if="editing && roster.eventTypes?.length" class="rounded-lg bg-slate-50 p-3">
           <summary class="cursor-pointer font-semibold">Event requirements (optional)</summary>
           <p class="my-2 text-slate-600">Use a position or duty name and the number needed at each event.</p>
@@ -638,7 +642,7 @@ async function save(publish = false) {
             + Add requirement
           </button>
         </details>
-        <div class="sticky bottom-0 flex flex-wrap gap-3 border-t bg-white py-2">
+        <div class="flex flex-wrap gap-3 border-t bg-white py-2" :class="{ 'sticky bottom-0': !editing }">
           <button v-if="editing" class="primary" @click="save()">Save defaults</button>
           <template v-else-if="seats.length && isRosterable(team)">
             <button v-if="!review" class="app-link-btn" @click="save()">Save draft</button>
