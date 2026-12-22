@@ -111,6 +111,7 @@ const draft = ref({
   description: '',
   categoryId: '' as number | '',
   status: 'active',
+  rosterable: true,
   contactEmail: '',
   contactPhone: '',
 })
@@ -169,6 +170,7 @@ const openEdit = () => {
     description: group.value.description || '',
     categoryId: group.value.category?.id || '',
     status: group.value.status || 'active',
+    rosterable: group.value.rosterable !== false,
     contactEmail: group.value.contactEmail || '',
     contactPhone: group.value.contactPhone || '',
   }
@@ -190,6 +192,7 @@ const saveGroup = async () => {
       description: draft.value.description.trim() || null,
       categoryId: draft.value.categoryId ? Number(draft.value.categoryId) : null,
       status: draft.value.status,
+      rosterable: draft.value.rosterable,
       contactEmail: draft.value.contactEmail.trim() || null,
       contactPhone: draft.value.contactPhone.trim() || null,
     })
@@ -461,6 +464,10 @@ const addEvent = () => {
           <p v-if="venues.length === 0" class="text-xs text-slate-600">No additional venues available. Add them in Settings → Venues.</p>
         </div>
       </fieldset>
+      <label v-if="group?.ministry" class="block rounded-lg border border-slate-200 p-3 text-sm">
+        <span class="flex items-center gap-2 font-semibold"><input type="checkbox" v-model="draft.rosterable" /> Can be rostered for events</span>
+        <span class="mt-1 block text-slate-600">Turn off for groups used only for membership or notifications. Existing published assignments stay in place.</span>
+      </label>
       <label class="block text-sm"><span class="app-label">Contact email</span><input v-model="draft.contactEmail" type="email" class="app-field" /></label>
       <label class="block text-sm"><span class="app-label">Contact phone</span><input v-model="draft.contactPhone" class="app-field" /></label>
     </div>
