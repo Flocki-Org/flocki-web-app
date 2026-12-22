@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { answerLabel, answerTone } from '@/views/Ministries/rosterAnswers'
+import ReplyBadge from '@/views/Ministries/ReplyBadge.vue'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import { hasAnyScope, hasPermission } from '@/accessSession'
@@ -9,7 +9,6 @@ import PlannerSongReasons from '@/components/worship/PlannerSongReasons.vue'
 import ServiceSuggestionReasons, { type ServiceSongMatch } from '@/components/worship/ServiceSuggestionReasons.vue'
 import ServiceHandover from '@/components/events/ServiceHandover.vue'
 import ServicePlanReadiness from '@/components/events/ServicePlanReadiness.vue'
-import ServiceItemResponse from '@/components/events/ServiceItemResponse.vue'
 import ServiceWorshipTeam from '@/components/events/ServiceWorshipTeam.vue'
 import { serviceWorshipTeam } from '@/utils/serviceWorshipTeam'
 import ServiceSundayView from '@/components/events/ServiceSundayView.vue'
@@ -25,7 +24,7 @@ import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { eventsApi, planItemPayload, namedTemplatesApi, serviceItemAssignee, currentAssignmentResponse, assignmentResponseLabels, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
+import { eventsApi, planItemPayload, namedTemplatesApi, currentAssignmentResponse, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
@@ -756,10 +755,6 @@ const quickItems: { value: PlanItemType; label: string }[] = [
   { value: 'corporate_reading', label: 'Corporate Bible Reading' },
   { value: 'prayer', label: 'Prayer' },
 ]
-function responseLabel(item: PlanItem) {
-  const response = currentAssignmentResponse(item, effectiveWorshipTeamId.value)
-  return response ? assignmentResponseLabels[response.status] : ''
-}
 const moreItems = PLAN_ITEM_TYPES.filter(type => !quickItems.some(item => item.value === type.value))
 const move = (index: number, direction: number) => reorder(index, direction > 0 ? blockEnd(items.value, index) + 1 : index - 1)
 
@@ -965,6 +960,9 @@ const searchPeople = async (index: number) => {
   }
 }
 
+const awaitingRosterReplies = computed(() => (plan.value?.rosterDuties ?? []).filter(
+  duty => duty.personId && duty.responseExpected === true && !duty.response,
+).length)
 const eligibleReaders = computed(() => (plan.value?.rosterDuties ?? []).filter(duty =>
   duty.planItemKind === 'reading' && duty.personId !== null && duty.response !== 'declined' && duty.response !== 'withdrawn'))
 const rosterChoices = (item: PlanItem) => eligibleReaders.value.filter(duty =>
@@ -1338,6 +1336,9 @@ const printPlan = () => window.print()
         <summary class="cursor-pointer text-sm font-semibold" :class="readerConflicts.length ? 'text-orange-950' : 'text-sky-900'">Ministry roster
           <span v-if="readerConflicts.length" class="font-normal"> · Reader mismatch</span>
           <span v-else class="font-normal"> · {{ plan?.rosterDuties?.length }} scheduled</span>
+          <span v-if="awaitingRosterReplies" class="ml-2 inline-block rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
+            {{ awaitingRosterReplies }} awaiting reply
+          </span>
         </summary>
         <ul v-if="readerConflicts.length" class="mt-2 space-y-2 text-sm text-orange-950">
           <li v-for="{ item, match, assigned } in readerConflicts" :key="item.editorId" class="flex flex-wrap items-center justify-between gap-2">
@@ -1351,7 +1352,7 @@ const printPlan = () => window.print()
         <ul class="mt-2 space-y-1 text-sm text-slate-700">
           <li v-for="duty in plan?.rosterDuties" :key="duty.id">
             <strong>{{ duty.personName }}</strong> · {{ duty.label }} <span class="text-slate-500">({{ duty.ministry }})</span>
-            <span v-if="duty.personId" class="ml-1 rounded-md px-2 py-1 text-xs font-semibold" :class="answerTone(duty.response)">{{ answerLabel(duty.response) }}</span>
+            <ReplyBadge v-if="duty.personId" class="ml-1" :response="duty.response" :expected="duty.responseExpected" />
             <span v-if="items.some(item => item.rosterAssignmentId === duty.id && item.personId === duty.personId)" class="text-sky-800"> · Linked</span>
           </li>
         </ul>
@@ -1449,7 +1450,6 @@ const printPlan = () => window.print()
                   <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                   <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
                   <span v-if="item.leaderCue?.trim()" class="block truncate text-xs font-medium text-indigo-700">Cue: {{ item.leaderCue }}</span>
-                  <span v-if="!isTemplate && responseLabel(item)" class="block text-xs font-medium text-indigo-700">Assignment: {{ responseLabel(item) }}</span>
                   <span v-if="assignmentName(item)" class="block truncate text-xs text-slate-500 sm:hidden">{{ assignmentName(item) }}</span>
                 </span>
               </span>
@@ -1632,8 +1632,6 @@ const printPlan = () => window.print()
           <textarea v-model="item.leaderCue" maxlength="300" rows="2" class="app-field mt-1" placeholder="e.g. Leave a moment of silence before the reading" />
           <span class="mt-1 block text-xs font-normal text-slate-600">A reminder to read just before this item. Shown in Sunday view and on the printed plan.</span>
         </label>
-        <ServiceItemResponse v-if="fullEditor && !isTemplate && serviceItemAssignee(item, effectiveWorshipTeamId)"
-          :item="item" :worship-team-group-id="effectiveWorshipTeamId" @update:response="item.assignmentResponse = $event" />
           <div class="flex items-center justify-between gap-3 pt-1">
             <button v-if="canRemoveItem(item)" type="button" class="app-danger-btn" :disabled="saving" @click="requestRemoveItem(item)">Remove item</button>
             <button type="button" class="app-link-btn" @click="openId = null">Done editing</button>

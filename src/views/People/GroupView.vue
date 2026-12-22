@@ -42,7 +42,7 @@ const ledStudy = computed(() => accessIdentity.value?.ledStudyIds?.includes(Numb
 const canAssign = computed(() => hasPermission('groups.assign_leaders') || accessIdentity.value?.administeredGroupIds?.includes(Number(route.params.id)))
 const delegated = computed(() => accessIdentity.value?.coordinatedGroupIds?.includes(Number(route.params.id)) ||
   accessIdentity.value?.managedGroupIds?.includes(Number(route.params.id)))
-const canManageMembers = computed(() => hasPermission('groups.edit') || delegated.value)
+const canManageMembers = computed(() => !group.value?.automatic && (hasPermission('groups.edit') || delegated.value))
 const standalone = computed(() => !group.value?.ministry && !group.value?.linked)
 const transfer = ref<{ id: number; firstName: string; lastName: string }>()
 const destination = ref<number>()
@@ -127,7 +127,10 @@ const loadGroup = (id) => {
     .get(`/groups/${id}`, { params: { include_members: true } })
     .then((response) => {
       group.value = response.data
-      void loadApprovedVenues(Number(id))
+      if (!response.data.automatic) {
+        void loadApprovedVenues(Number(id))
+        if (accessIdentity.value?.superadmin || delegated.value) loadRequests()
+      }
       isLoading.value = false
     })
     .catch(() => {
@@ -211,7 +214,7 @@ interface ReviewQueue { roles: string[]; requests: { id: number; name: string }[
 const queue = ref<ReviewQueue>()
 const queuePath = '/access/membership-requests/' + route.params.id
 const needsApproval = computed(() => delegated.value && !accessIdentity.value?.superadmin && Boolean(queue.value?.roles?.length))
-if (accessIdentity.value?.superadmin || delegated.value) {
+function loadRequests() {
   axios.get<ReviewQueue>(queuePath).then(({ data }) => { queue.value = data }).catch(() => {
     actionError.value = 'Could not check membership approvals. Reload the group to try again.'
   })
@@ -311,7 +314,15 @@ const addEvent = () => {
       </h1><router-link v-if="group" class="app-link-btn" :to="{path:'/attendance',query:{group:group.id}}">Attendance</router-link>
       <span v-if="group?.status" class="rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-medium capitalize text-sky-800">{{ group.status }}</span>
       <RouterLink v-if="group?.status === 'active' && (ledStudy || hasPermission('addresses.view'))" class="app-link-btn" :to="{ name: 'member-maps', params: { kind: 'groups', id: group.id } }">Address map</RouterLink>
-      <Button v-if="group && hasPermission('groups.edit')" stealth @click="openEdit">Edit group</Button>
+      <Button v-if="group && !group.automatic && hasPermission('groups.edit')" stealth @click="openEdit">Edit group</Button>
+    </div>
+    <div v-if="group?.automatic" class="mx-main-lr mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-950">
+      <div class="max-w-xl">
+        <p class="font-semibold">Automatic group</p>
+        <p class="mt-1">Flocki lists each person once. Add or remove members in the individual groups.</p>
+      </div>
+      <RouterLink v-if="group.ministry && hasPermission('departments.view')" class="app-link-btn"
+        :to="{ name: 'ministry', params: { id: group.ministry.id } }">View ministry groups</RouterLink>
     </div>
     <div class="app-detail-grid" v-if="group">
       <div class="app-detail-primary">
@@ -405,14 +416,14 @@ const addEvent = () => {
           <RouterLink v-if="group.ministry && (hasPermission('departments.view') || accessIdentity?.coordinatedGroupIds?.includes(group.id))" class="app-link-btn mt-3"
             :to="hasPermission('departments.view') ? {name:'ministry',params:{id:group.ministry.id}, query:{tab:'leadership'}} : {name:'ministry-leadership',params:{id:group.ministry.id}}">View ministry leadership</RouterLink>
           <p v-if="standalone" class="mt-1 text-sm text-slate-600">Group leaders manage this group’s members.</p>
-          <label v-if="hasPermission('groups.edit')" class="app-label mt-4 block">Ministry
+          <label v-if="!group.automatic && hasPermission('groups.edit')" class="app-label mt-4 block">Ministry
           <select v-if="hasPermission('groups.edit')" class="app-field mt-3" :value="group.ministry?.id || ''" aria-label="Ministry" @change="assignMinistry">
             <option value="">No ministry</option>
             <option v-for="ministry in ministries" :key="ministry.id" :value="ministry.id">{{ ministry.name }}</option>
           </select>
           </label>
         </div>
-        <section class="app-panel app-panel-pad space-y-3 py-6" aria-label="Group venues">
+        <section v-if="!group.automatic" class="app-panel app-panel-pad space-y-3 py-6" aria-label="Group venues">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2>Venues</h2>
             <Button v-if="canCreateVenue" stealth @click="creatingVenue = true">Create venue</Button>
@@ -422,7 +433,7 @@ const addEvent = () => {
             <li v-for="venue in approvedVenues" :key="venue.id">{{ venue.name }}</li>
           </ul>
         </section>
-        <div class="app-panel app-panel-pad py-6">
+        <div v-if="!group.automatic" class="app-panel app-panel-pad py-6">
           <h2>About</h2>
           <p v-if="group.category" class="mt-3 text-sm text-gray-600">{{ group.category.name }}</p>
           <p v-if="group.description" class="mt-2 text-sm leading-6 text-gray-600">{{ group.description }}</p>
@@ -433,7 +444,7 @@ const addEvent = () => {
       </div>
     </div>
   </div>
-  <Dialog :show="editing" title="Edit group" :is-form="true" @close="editing = false" @submit="saveGroup">
+  <Dialog v-if="!group?.automatic" :show="editing" title="Edit group" :is-form="true" @close="editing = false" @submit="saveGroup">
     <div class="space-y-3">
       <label class="block text-sm"><span class="app-label">Name</span><input v-model="draft.name" class="app-field" /></label>
       <label class="block text-sm"><span class="app-label">Description</span><textarea v-model="draft.description" class="app-field" rows="3"></textarea></label>
@@ -479,7 +490,7 @@ const addEvent = () => {
     </template>
   </Dialog>
   <VenueEditor v-if="creatingVenue && group" :group-id="group.id" @close="creatingVenue = false" @saved="groupVenueCreated" />
-  <Dialog :show="!!transfer" title="Move member" :is-form="true" @close="transfer = undefined" @submit="moveMember">
+  <Dialog v-if="!group?.automatic" :show="!!transfer" title="Move member" :is-form="true" @close="transfer = undefined" @submit="moveMember">
     <p class="mb-3 text-sm">Move {{ transfer?.firstName }} {{ transfer?.lastName }} from {{ group?.name }} to another group in this ministry.</p>
     <label class="app-label">Destination group
       <select v-model="destination" class="app-field" required>

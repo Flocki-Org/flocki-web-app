@@ -7,9 +7,9 @@ vi.mock('@/accessSession', () => ({ accessIdentity: { value: {} }, hasPermission
 vi.mock('@/api/events', () => ({ eventsApi: { seriesList: async () => [] } }))
 vi.mock('@/axios', () => ({ axios: {} }))
 
-async function view(linked: boolean) {
+async function view(linked: boolean, automatic = false) {
   const group = {
-    id: 9, name: 'North', status: 'active', linked,
+    id: 9, name: 'North', status: 'active', linked, automatic,
     ministry: linked ? { id: 4, name: 'Sunday' } : null,
     coordinators: linked ? ['Pat Lee'] : [],
     members: [{ person: { id: 7, firstName: 'Abby', lastName: 'Kay', address: 'Secret street' } }],
@@ -36,4 +36,14 @@ it('allows a standalone group leader appointment without an administrator or rol
   expect(wrapper.text()).not.toMatch(/View ministry leadership|Group administrator|Assistant leader/i)
   await wrapper.findAll('button').find(button => button.text() === 'Make group leader')!.trigger('click')
   expect(put).toHaveBeenCalledWith('/groups/9/members/7', { roleName: 'Leader' })
+})
+
+it('keeps combined membership searchable and read-only for group editors', async () => {
+  const { wrapper } = await view(true, true)
+  expect(wrapper.text()).toContain('Automatic group')
+  expect(wrapper.text()).toContain('View ministry groups')
+  expect(wrapper.text()).not.toMatch(/Edit group|Remove member|Move member|Click a name to add|Make group leader/)
+  expect(wrapper.find('[aria-label="Ministry"]').exists()).toBe(false)
+  await wrapper.get('input[type=search]').setValue('unknown')
+  expect(wrapper.text()).toContain('No group members match')
 })

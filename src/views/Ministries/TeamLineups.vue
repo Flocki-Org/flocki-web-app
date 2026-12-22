@@ -1,10 +1,19 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
+import ReplyBadge from '@/views/Ministries/ReplyBadge.vue'
+import { confirmationSummary } from './rosterAnswers'
 import InvitationAction from './InvitationAction.vue'
 import { axios } from '@/axios'
 import type { Roster, RosterService, TeamSheet, Seat } from '@/api/rosters'
 
-const props = defineProps<{ roster: Roster; ministry: string; openSetup?: boolean; tabbed?: boolean }>()
+const props = defineProps<{
+  roster: Roster
+  ministry: string
+  openSetup?: boolean
+  tabbed?: boolean
+  focusSeries?: number
+  focusDay?: string
+}>()
 const emit = defineEmits<{ saved: [value: Roster]; schedule: []; setup: [] }>()
 const config = ref(JSON.parse(JSON.stringify(props.roster.settings)) as NonNullable<Roster['settings']>)
 const editing = ref(false)
@@ -12,14 +21,39 @@ const initial = ref('')
 const serialize = () => JSON.stringify([team.value, seats.value])
 const dirty = computed(() =>
   editing.value
-    ? !!position.value || JSON.stringify(config.value) !== JSON.stringify(props.roster.settings)
+    ? !!teamChanges.value.length ||
+      !!position.value.trim() ||
+      JSON.stringify(config.value) !== JSON.stringify(props.roster.settings)
     : !!selected.value && (serialize() !== initial.value || !current.value),
 )
 
 const selected = shallowRef<EventRow>()
-const rosterableTeams = computed(() => props.roster.teams.filter((t) => t.rosterable !== false))
+const switches = ref<Record<number, boolean>>({})
+const enabled = (id: number) =>
+  switches.value[id] ?? props.roster.teams.find((t) => t.id === id)?.rosterable !== false
+const teamChanges = computed(() =>
+  props.roster.teams
+    .filter((g) => enabled(g.id) !== (g.rosterable !== false))
+    .map((g) => ({ id: g.id, rosterable: enabled(g.id) })),
+)
+const rosterableTeams = computed(() => props.roster.teams.filter((t) => enabled(t.id)))
+function toggleGroup(id: number) {
+  if (position.value.trim() && (team.value === id || !enabled(id))) suggest(position.value)
+  switches.value[id] = !enabled(id)
+  if (enabled(id)) team.value = id
+  else if (team.value === id) team.value = rosterableTeams.value[0]?.id || 0
+  notice.value = ''
+}
+function selectGroup(id: number) {
+  if (team.value !== id && position.value.trim()) suggest(position.value)
+  team.value = id
+  notice.value = ''
+}
+const positionCount = (id: number) => config.value.templates.find((t) => t.team === id)?.seats.length || 0
 const isRosterable = (id: number) => rosterableTeams.value.some((t) => t.id === id)
-const activeTemplates = computed(() => config.value.templates.filter((t) => isRosterable(t.team)))
+const activeTemplates = computed(() =>
+  config.value.templates.filter((t) => t.seats.length && isRosterable(t.team)),
+)
 const teamMode = computed(
   () =>
     !!props.roster.teams.length &&
@@ -81,7 +115,6 @@ async function batch(publish: boolean) {
   const changes = publish
     ? picked.value.map((l) => ({
         ...l,
-        acknowledged: acknowledgedSheets.value.includes(l.id) ? batchProblems(l).check : [],
         publish: true,
         responses: Object.fromEntries(l.live.map((a) => [a.assignment, a.response])),
       }))
@@ -199,6 +232,7 @@ const availableEvents = computed(() =>
   props.roster.services.filter(
     (e) =>
       e.status !== 'cancelled' &&
+      !e.notRequired &&
       !props.roster.slots.some(
         (s) =>
           s.serviceSeriesId === e.seriesId &&
@@ -232,13 +266,24 @@ const multiple = computed(() =>
 )
 const checked = ref(false)
 const risks = ref<{ busy: number[]; absent: number[] }>({ busy: [], absent: [] })
-const acknowledged = ref(false)
 const overlaps = computed(() =>
   seats.value.map((s) => s.personId).filter((id): id is number => !!id && risks.value.busy.includes(id)),
 )
-const unavailable = computed(() =>
-  seats.value.some((s) => s.personId && risks.value.absent.includes(s.personId)),
-)
+const unavailable = computed(() => [
+  ...new Set(
+    seats.value.flatMap((s) =>
+      s.personId && (risks.value.absent.includes(s.personId) || existing(s)?.unavailable) ? [s.personId] : [],
+    ),
+  ),
+])
+const otherTeamDuties = (e: RosterService, slot: number) =>
+  (props.roster.lineups || [])
+    .filter((l) => l.series === e.seriesId && l.day === e.originalDate && (l.slot || 1) !== slot)
+    .flatMap((l) => [
+      ...l.seats,
+      ...l.live.filter((s) => !['declined', 'withdrawn'].includes(s.response || '')),
+    ])
+    .flatMap((s) => (s.personId ? [s.personId] : []))
 async function start(e: EventRow, id: number) {
   selected.value = e
   team.value = id
@@ -252,17 +297,16 @@ async function start(e: EventRow, id: number) {
   error.value = notice.value = ''
   checked.value = false
   risks.value = { busy: [], absent: [] }
-  acknowledged.value = false
   try {
     const { data } = await axios.get(
       base.value + '/lineups/' + e.seriesId + '/' + e.originalDate + '/conflicts',
     )
     if (selected.value === e) {
-      risks.value = data
+      risks.value = { absent: data.absent, busy: [...data.busy, ...otherTeamDuties(e, e.slot || 1)] }
       checked.value = true
     }
   } catch {
-    error.value = 'Availability check failed. Publication will recheck.'
+    error.value = 'Couldn’t check availability. You can still publish or reopen this date to retry.'
   }
 }
 function cancelEdit() {
@@ -320,6 +364,10 @@ function addPosition() {
     config.value.positions.push({ name, people: [] })
   position.value = ''
 }
+function removeForDate(i: number) {
+  seats.value.splice(i, 1)
+  editingIndex.value = -1
+}
 function addSeat() {
   const name = config.value.positions[0]?.name
   if (!name) return
@@ -337,13 +385,22 @@ async function save(publish = false) {
   error.value = notice.value = ''
   try {
     if (editing.value) {
+      if (position.value.trim()) suggest(position.value)
       config.value.templates = config.value.templates.filter((t) => t.seats.length)
-      const { data } = await axios.put(base.value + '/settings', config.value)
+      const changes = teamChanges.value
+      const { data } = await axios.put(base.value + '/settings', {
+        ...config.value,
+        ...(changes.length ? { teamChanges: changes } : {}),
+      })
       config.value = JSON.parse(JSON.stringify(data))
       order.value = activeTemplates.value.map((t) => t.team)
-      emit('saved', { ...props.roster, settings: data })
+      emit('saved', {
+        ...props.roster,
+        settings: data,
+        teams: props.roster.teams.map((g) => ({ ...g, rosterable: enabled(g.id) })),
+      })
       editing.value = !!props.openSetup && !!props.tabbed
-      notice.value = 'Team defaults saved. Scheduled dates are unchanged.'
+      notice.value = 'Changes saved. Existing dates are unchanged.'
     } else if (selected.value) {
       const event = selected.value
       const { data } = await axios.put<TeamSheet>(
@@ -354,7 +411,6 @@ async function save(publish = false) {
           seats: seats.value,
           revision: current.value?.revision ?? 0,
           publish,
-          acknowledged: acknowledged.value ? [...overlaps.value, ...multiple.value] : [],
           responses: Object.fromEntries(live.value.map((l) => [l.assignment, l.response])),
         },
       )
@@ -364,7 +420,7 @@ async function save(publish = false) {
       })
       selected.value = undefined
       notice.value = publish
-        ? 'Line-up published. New invitations queued.'
+        ? 'Line-up published. Only new assignments trigger invitations.'
         : 'Draft saved. Nobody has been contacted.'
     }
   } catch (e) {
@@ -376,6 +432,17 @@ async function save(publish = false) {
 }
 defineExpose({ dirty, busy, selected })
 
+function summary(line: TeamSheet) {
+  const accepted = line.live.filter(s => s.response === 'accepted' && !s.unavailable).length
+  const optional = line.live.filter(s => s.responseExpected === false && !s.unavailable &&
+    (!s.response || s.response === 'tentative')).length
+  return confirmationSummary(accepted, line.seats.length, optional)
+}
+
+const outstanding = computed(() => live.value.filter(s =>
+  s.responseExpected !== false && !s.response && s.delivery && s.delivery !== 'pending' &&
+  !s.unavailable && seats.value.some(seat => existing(seat) === s),
+))
 function attention(l: TeamSheet) {
   if (l.draft) return ''
   const unavailable = l.live.find((s) => s.unavailable && s.response !== 'declined')
@@ -385,38 +452,41 @@ function attention(l: TeamSheet) {
   const open = l.seats.find((s) => !s.personId)
   if (open) return open.position + ' open'
   const failed = l.live.find(
-    (s) => !s.response && ['failed', 'blocked', 'obsolete'].includes(s.delivery || ''),
+    (s) => s.responseExpected !== false && !s.response && ['failed', 'blocked', 'obsolete'].includes(s.delivery || ''),
   )
   return failed ? failed.position + ' invitation not delivered' : ''
 }
 const warnings = ref<Record<number, { busy: number[]; absent: number[] }>>({})
-const acknowledgedSheets = ref<number[]>([])
 const batchProblems = (line: TeamSheet) => {
   const ids = line.seats.flatMap((s) => (s.personId ? [s.personId] : []))
   const risks = warnings.value[line.id]
+  const event = draftEvent(line)
+  const other = event ? otherTeamDuties(event, line.slot || 1) : []
   return {
     absent: ids.filter((id) => risks?.absent.includes(id)),
-    check: [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i || risks?.busy.includes(id)))],
+    check: [
+      ...new Set(
+        ids.filter((id, i) => ids.indexOf(id) !== i || risks?.busy.includes(id) || other.includes(id)),
+      ),
+    ],
   }
 }
-const batchBlocked = computed(() =>
-  picked.value.some(
-    (l) =>
-      batchProblems(l).absent.length ||
-      (batchProblems(l).check.length && !acknowledgedSheets.value.includes(l.id)),
-  ),
-)
 async function reviewDrafts() {
   busy.value = true
   error.value = ''
-  acknowledgedSheets.value = []
   chosen.value = drafts.value.filter((l) => isRosterable(l.team)).map((l) => l.id)
   try {
+    if (!chosen.value.length) {
+      batchReview.value = true
+      return
+    }
     const results = await axios.post(base.value + '/lineups/review', chosen.value)
     warnings.value = Object.fromEntries(results.data.map((r: { id: number }) => [r.id, r]))
     batchReview.value = true
   } catch {
-    error.value = 'Could not check these drafts. Refresh and try again.'
+    warnings.value = {}
+    batchReview.value = true
+    error.value = 'Could not check availability. You can still publish or go back to retry.'
   } finally {
     busy.value = false
   }
@@ -432,13 +502,13 @@ async function reviewDrafts() {
         {{
           editing
             ? teamMode
-              ? 'Usual line-up'
+              ? 'Groups on the roster'
               : 'Duty settings'
             : selected
               ? selected.title + ' · ' + formatDay(selected.date)
               : teamMode
                 ? 'Scheduled teams'
-                : 'Staffing'
+                : 'Duties'
         }}
       </h2>
       <button v-if="!tabbed && !selected && !editing" class="app-link-btn" @click="openSettings">
@@ -453,15 +523,72 @@ async function reviewDrafts() {
         Review drafts ({{ drafts.length }})
       </button>
     </header>
-    <p v-if="notice" role="status" class="my-2 text-emerald-800">{{ notice }}</p>
+    <div v-if="notice" role="status" class="my-2 flex flex-wrap items-center gap-3 text-emerald-800">
+      {{ notice }}
+      <button v-if="editing && !dirty" class="app-link-btn" @click="cancelEdit">Go to schedule</button>
+    </div>
     <fieldset :disabled="busy" class="min-w-0 space-y-3">
       <template v-if="editing">
-        <p v-if="teamMode && rosterableTeams.length" class="text-slate-600">
-          Choose who normally serves. Flocki remembers their positions for future dates.
-        </p>
-        <p v-else-if="teamMode" class="rounded-lg bg-sky-50 p-3">
-          To get started, open a group below and enable “Can be rostered for events” in Edit group.
-        </p>
+        <template v-if="teamMode">
+          <p class="text-slate-600">
+            Switch groups on to schedule them. Select a group to edit its usual line-up.
+          </p>
+          <div class="divide-y rounded-xl border border-slate-200 overflow-hidden">
+            <div
+              v-for="g in roster.teams"
+              :key="g.id"
+              class="flex items-center gap-2 px-3"
+              :class="team === g.id ? 'bg-sky-50' : ''"
+            >
+              <button
+                type="button"
+                class="min-w-0 flex-1 py-2 text-left"
+                :disabled="!enabled(g.id)"
+                :aria-pressed="team === g.id"
+                :aria-label="'Edit line-up for ' + g.name"
+                @click="selectGroup(g.id)"
+              >
+                <span class="block font-semibold break-words" :class="team === g.id ? 'text-sky-900' : ''">{{
+                  g.name
+                }}</span>
+                <span class="text-xs text-slate-600"
+                  >{{ g.members?.length || 0 }} {{ g.members?.length === 1 ? 'member' : 'members' }} ·
+                  {{
+                    !enabled(g.id)
+                      ? 'Off the roster'
+                      : positionCount(g.id)
+                        ? positionCount(g.id) + (positionCount(g.id) === 1 ? ' position' : ' positions')
+                        : 'No positions yet'
+                  }}</span
+                >
+              </button>
+              <span v-if="g.shared" class="text-xs text-slate-600">Shared group</span>
+              <button
+                v-else
+                type="button"
+                role="switch"
+                :aria-checked="enabled(g.id)"
+                :aria-label="'Allow ' + g.name + ' on the roster'"
+                @click="toggleGroup(g.id)"
+                class="flex min-h-11 items-center gap-2 px-1 font-medium text-xs"
+              >
+                {{ enabled(g.id) ? 'On' : 'Off' }}
+                <span
+                  class="flex w-10 items-center rounded-full p-1"
+                  :class="enabled(g.id) ? 'bg-sky-700 justify-end' : 'bg-slate-400'"
+                >
+                  <span class="size-4 rounded-full bg-white"></span>
+                </span>
+              </button>
+            </div>
+          </div>
+          <p v-if="!rosterableTeams.length" class="rounded-lg bg-sky-50 p-3">
+            Switch on at least one group above to schedule a team.
+          </p>
+          <p v-if="teamChanges.length" role="status" class="text-sm text-amber-900">
+            Save changes to apply these switches. Existing assignments and saved line-ups stay in place.
+          </p>
+        </template>
         <p v-else-if="!roster.teams.length && roster.ministryType === 'worship'" class="text-slate-600">
           Add a worship group to this ministry first.
           <RouterLink class="app-link-btn" :to="{ name: 'ministry', params: { id: ministry } }"
@@ -486,12 +613,15 @@ async function reviewDrafts() {
             "
         /></label>
         <template v-if="teamMode && rosterableTeams.length">
-          <label class="block font-semibold"
-            >Team
-            <select class="app-field mt-1" v-model="team" aria-label="Team">
-              <option v-for="g in rosterableTeams" :value="g.id" :key="g.id">{{ g.name }}</option>
-            </select>
-          </label>
+          <div class="pt-2">
+            <h3 class="text-base font-semibold">{{ group(team)?.name }} · Usual line-up</h3>
+            <p class="mt-1 text-slate-600">
+              Choose who normally serves. You can change people for individual dates.
+            </p>
+            <p v-if="!usual().length" class="mt-2 text-amber-900">
+              This group has no members yet. You can still set up positions.
+            </p>
+          </div>
           <div
             v-if="!template?.seats.length && activeTemplates.some((t) => t.team !== team && t.seats.length)"
             class="rounded-lg bg-sky-50 p-3"
@@ -524,31 +654,20 @@ async function reviewDrafts() {
           <b v-else>{{ group(team)?.name }}</b> · This event only
         </div>
         <p v-if="selected && !isRosterable(team)" class="rounded bg-amber-50 p-2 text-amber-900">
-          This group is no longer rostered. Existing assignments remain; choose another team to make new
+          This group is off the roster. Existing assignments stay in place. Choose another team to make new
           assignments.
         </p>
         <div
-          v-if="
-            selected &&
-            !review &&
-            current?.live.some((s) => !s.response && s.delivery && !s.unavailable && s.delivery !== 'pending')
-          "
+          v-if="selected && !review && outstanding.length"
           class="rounded-lg bg-slate-50 px-3 py-1"
         >
           <details
-            :open="current.live.some((s) => !s.response && ['failed', 'blocked'].includes(s.delivery || ''))"
+            :open="outstanding.some((s) => ['failed', 'blocked', 'obsolete'].includes(s.delivery || ''))"
           >
             <summary class="cursor-pointer py-2 font-semibold">Outstanding invitations</summary>
-            <template v-for="invite in current.live" :key="invite.assignment">
+            <template v-for="invite in outstanding" :key="invite.assignment">
               <div
-                v-if="
-                  invite.personId &&
-                  !invite.response &&
-                  invite.delivery &&
-                  !invite.unavailable &&
-                  invite.delivery !== 'pending' &&
-                  seats.some((s) => existing(s) === invite)
-                "
+                v-if="invite.personId"
                 class="flex flex-wrap items-center justify-between gap-2 border-t py-2"
               >
                 <span>{{ person(invite.personId) }} · {{ invite.position }}</span>
@@ -572,26 +691,16 @@ async function reviewDrafts() {
           <template v-for="(s, i) in editing ? template?.seats : seats" :key="i">
             <button
               v-if="!editing && editingIndex !== i"
-              class="flex w-full flex-wrap items-center gap-3 border-b border-slate-100 py-2 text-left"
+              class="grid w-full grid-cols-[1fr_1fr_auto] items-center gap-x-3 gap-y-1.5 border-b border-slate-100 py-3 text-left sm:grid-cols-[8rem_1fr_auto_auto]"
               @click="((editingIndex = i), (search = ''))"
             >
-              <b class="w-32">{{ s.position }}</b
-              ><span class="flex-1">{{ person(s.personId) }}</span>
-              <span
-                class="text-xs capitalize"
-                :class="existing(s)?.response === 'accepted' ? 'text-emerald-700' : 'text-amber-800'"
-                >{{
-                  s.personId
-                    ? existing(s)?.response ||
-                      (existing(s)
-                        ? ['failed', 'blocked', 'obsolete'].includes(existing(s)?.delivery || '')
-                          ? 'Not delivered'
-                          : 'Pending'
-                        : 'Draft')
-                    : 'Open'
-                }}</span
-              >
-              <span v-if="existing(s)?.unavailable" class="text-sm text-rose-800">Unavailable</span>
+              <b class="break-words">{{ s.position }}</b>
+              <span class="break-words">{{ person(s.personId) }}</span>
+              <span class="col-span-full row-start-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:row-auto">
+                <ReplyBadge v-if="existing(s)" :response="existing(s)?.response" :expected="existing(s)?.responseExpected" />
+                <span v-else class="text-xs text-amber-800">{{ s.personId ? 'Draft' : 'Open' }}</span>
+                <span v-if="existing(s)?.unavailable" class="text-sm text-rose-800">Unavailable</span>
+              </span>
               <span class="text-sky-800">Change</span>
             </button>
             <div
@@ -629,7 +738,7 @@ async function reviewDrafts() {
                     v-for="p in candidates(s)"
                     :key="p.id"
                     class="block w-full border-b py-2 text-left disabled:opacity-50"
-                    :disabled="risks.absent.includes(p.id)"
+                    :class="{ 'text-amber-900': risks.absent.includes(p.id) || risks.busy.includes(p.id) }"
                     @click="((s.personId = p.id), (search = ''), (editingIndex = -1))"
                   >
                     <b>{{ p.name }}</b> · {{ otherTeam(p.id) }} ·
@@ -656,6 +765,7 @@ async function reviewDrafts() {
                 <option v-for="p in usual()" :key="p.id" :value="p.id">{{ p.name }}</option>
               </select>
               <button
+                v-if="editing"
                 class="col-start-2 row-start-1 w-11 text-xl text-slate-500 sm:col-start-3"
                 :aria-label="'Remove ' + s.position"
                 @click="(editing ? template?.seats : seats)?.splice(i, 1)"
@@ -665,6 +775,12 @@ async function reviewDrafts() {
               <div v-if="!editing" class="col-span-full flex justify-between text-sky-800">
                 <button v-if="s.personId" @click="((s.personId = null), (editingIndex = -1))">
                   Leave open
+                </button>
+                <button
+                  v-if="seats.length > 1"
+                  @click="removeForDate(i)"
+                >
+                  Remove for this date
                 </button>
                 <button @click="editingIndex = -1">Close</button>
               </div>
@@ -697,7 +813,7 @@ async function reviewDrafts() {
                 class="app-field min-w-0"
                 list="existing-positions"
                 v-model="position"
-                placeholder="Choose or type a position"
+                placeholder="New position"
                 aria-label="New position"
                 maxlength="64"
                 @keydown.enter.prevent="suggest(position)"
@@ -716,21 +832,26 @@ async function reviewDrafts() {
         </template>
         <div v-else class="space-y-2 rounded-lg bg-sky-50 p-4">
           <h3 class="font-semibold">Review changes</h3>
-          <p v-if="unavailable" class="text-red-800">
-            An assigned person is unavailable. Go back to choose a replacement.
-          </p>
-          <label v-if="multiple.length" class="block text-amber-900">
-            <input type="checkbox" v-model="acknowledged" /> I checked that
-            {{ multiple.map(person).join(', ') }} can cover multiple positions.<span v-if="overlaps.length">
-              I also checked overlapping duties for {{ overlaps.map(person).join(', ') }}.</span
-            >
-          </label>
-          <label v-if="overlaps.length && !multiple.length" class="block text-amber-900"
-            ><input type="checkbox" v-model="acknowledged" /> I checked overlapping duties for
-            {{ overlaps.map(person).join(', ') }}</label
+          <div
+            v-if="unavailable.length || multiple.length || overlaps.length"
+            class="space-y-1 rounded-lg bg-amber-50 p-3 text-amber-950"
+            role="status"
           >
+            <p v-if="unavailable.length">
+              {{ unavailable.map(person).join(', ') }} marked this time away. External invitations are paused
+              while they’re away.
+            </p>
+            <p v-if="multiple.length">
+              Multiple positions · {{ [...new Set(multiple)].map(person).join(', ') }}
+            </p>
+            <p v-if="overlaps.length">
+              Overlapping duties · {{ [...new Set(overlaps)].map(person).join(', ') }}
+            </p>
+            <p class="font-medium">You can still publish this line-up.</p>
+          </div>
           <p v-for="s in invites" :key="s.position + String(s.personId)">
-            Invite {{ person(s.personId) }} · {{ s.position }}
+            {{ s.personId && unavailable.includes(s.personId) ? 'Assign' : 'Invite' }}
+            {{ person(s.personId) }} · {{ s.position }}
           </p>
           <p v-for="s in releases" :key="s.assignment">
             End assignment for {{ person(s.personId) }} · {{ s.position }}
@@ -740,24 +861,6 @@ async function reviewDrafts() {
             {{ seats.filter((s) => !s.personId || existing(s)?.response === 'declined').length }} open
           </p>
         </div>
-        <details
-          :open="!rosterableTeams.length"
-          v-if="editing && tabbed && roster.teams.length"
-          class="rounded-lg bg-slate-50 p-3"
-        >
-          <summary class="cursor-pointer font-semibold">Which groups can be scheduled?</summary>
-          <div v-for="g in roster.teams" :key="g.id" class="flex items-center justify-between gap-2 py-2">
-            <span
-              >{{ g.name }}
-              <span class="text-xs text-slate-600"
-                >· {{ g.rosterable === false ? 'Not rostered' : 'Rostered' }}</span
-              ></span
-            >
-            <RouterLink class="app-link-btn" :to="{ name: 'group', params: { id: g.id } }"
-              >Group settings</RouterLink
-            >
-          </div>
-        </details>
         <details v-if="editing && team && config.positions.length" class="rounded-lg bg-slate-50 p-3">
           <summary class="cursor-pointer font-semibold">Eligible backups (optional)</summary>
           <p class="my-2 text-slate-600">
@@ -774,72 +877,26 @@ async function reviewDrafts() {
             </div>
           </details>
         </details>
-        <details v-if="editing && roster.eventTypes?.length" class="rounded-lg bg-slate-50 p-3">
-          <summary class="cursor-pointer font-semibold">Event requirements (optional)</summary>
-          <p class="my-2 text-slate-600">Use a position or duty name and the number needed at each event.</p>
-          <div
-            v-for="(r, i) in config.requirements"
-            :key="i"
-            class="grid gap-2 py-2 sm:grid-cols-[1fr_1fr_5rem_auto]"
-          >
-            <select class="app-field" aria-label="Event type" v-model="r.eventType">
-              <option v-for="e in roster.eventTypes" :key="e.id" :value="e.id">{{ e.name }}</option>
-            </select>
-            <input
-              class="app-field"
-              aria-label="Required duty"
-              list="duty-options"
-              v-model="r.duty"
-              placeholder="e.g. Piano"
-            />
-            <input
-              class="app-field"
-              type="number"
-              min="1"
-              max="100"
-              aria-label="Required count"
-              v-model.number="r.count"
-            />
-            <button class="app-link-btn" @click="config.requirements?.splice(i, 1)">Remove</button>
-          </div>
-          <datalist id="duty-options">
-            <option v-for="d in [...config.duties, ...config.positions.map((p) => p.name)]" :key="d">
-              {{ d }}
-            </option>
-          </datalist>
-          <button
-            class="app-link-btn"
-            @click="
-              (config.requirements ??= []).push({ eventType: roster.eventTypes[0].id, duty: '', count: 1 })
-            "
-          >
-            + Add requirement
-          </button>
-        </details>
-        <div class="flex flex-wrap items-center gap-2 border-t bg-white pt-3">
-          <span v-if="editing && position" class="w-full text-xs text-amber-900"
-            >Add the position or clear the field before saving.</span
+        <div class="flex flex-wrap items-center gap-2 border-t bg-white pt-3" :class="{ 'sticky bottom-0 z-10 pb-3': editing && dirty }">
+          <span v-if="editing && position.trim()" class="w-full text-xs text-amber-900"
+            >Saving will add “{{ position.trim() }}” to {{ group(team)?.name }}.</span
           >
           <button
             v-if="editing"
             class="primary disabled:opacity-50"
-            :disabled="!dirty || !!position"
+            :disabled="!dirty"
             @click="save()"
           >
-            Save defaults
+            Save changes
           </button>
           <template v-else-if="seats.length && isRosterable(team)">
             <button v-if="!review" class="app-link-btn" @click="save()">Save draft</button>
-            <button
-              class="primary disabled:opacity-40"
-              :disabled="review && (unavailable || (!!(overlaps.length || multiple.length) && !acknowledged))"
-              @click="review ? save(true) : ((review = true), (acknowledged = false))"
-            >
+            <button class="primary disabled:opacity-40" @click="review ? save(true) : (review = true)">
               {{ review ? 'Publish line-up' : 'Review changes' }}
             </button>
           </template>
           <button class="app-link-btn" @click="cancelEdit">
-            {{ review ? 'Back' : 'Cancel' }}
+            {{ review ? 'Back' : editing && !dirty ? 'Back to schedule' : 'Cancel' }}
           </button>
         </div>
       </template>
@@ -880,22 +937,17 @@ async function reviewDrafts() {
               Release {{ person(a.personId) }} · {{ a.position }}
             </p>
             <template v-if="chosen.includes(l.id)">
-              <p v-if="batchProblems(l).absent.length" class="py-2 text-rose-800">
-                {{ batchProblems(l).absent.map(person).join(', ') }} unavailable. Deselect this date or change
-                the line-up.
+              <p v-if="batchProblems(l).absent.length" class="py-2 text-amber-900">
+                Unavailable · {{ batchProblems(l).absent.map(person).join(', ') }}. External invitations are
+                paused while they’re away.
               </p>
-              <label
-                v-else-if="batchProblems(l).check.length"
-                class="flex items-center gap-2 rounded-lg bg-amber-50 p-3 text-amber-900"
-              >
-                <input type="checkbox" v-model="acknowledgedSheets" :value="l.id" />
-                I checked multiple positions or overlapping duties for
-                {{ batchProblems(l).check.map(person).join(', ') }}.
-              </label>
+              <p v-if="batchProblems(l).check.length" class="py-2 text-amber-900">
+                Multiple positions or overlapping duties · {{ batchProblems(l).check.map(person).join(', ') }}
+              </p>
             </template>
           </div>
-          <button class="primary mr-4" :disabled="!picked.length || batchBlocked" @click="batch(true)">
-            Publish {{ picked.length }} line-ups
+          <button class="primary mr-4" :disabled="!picked.length" @click="batch(true)">
+            Publish {{ picked.length }} {{ picked.length === 1 ? 'line-up' : 'line-ups' }}
           </button>
           <button @click="batchReview = false">Back</button>
         </div>
@@ -941,21 +993,22 @@ async function reviewDrafts() {
             class="rounded-lg bg-sky-50 p-4"
           >
             <b>No groups are enabled for scheduling.</b>
-            <p class="my-2">
-              Choose a group in Teams &amp; duties. Open its settings and turn on “Can be rostered for
-              events”.
-            </p>
+            <p class="my-2">Switch on the groups you want to schedule in Teams &amp; duties.</p>
             <button class="app-link-btn" @click="tabbed ? emit('setup') : openSettings()">View groups</button>
           </div>
-          <p v-else-if="!teamMode" class="text-slate-600">Set required staffing levels by event type.</p>
+          <p v-else-if="!teamMode" class="text-slate-600">Add duties to the schedule for each date.</p>
           <p v-else-if="!activeTemplates.length && !roster.lineups?.length" class="mt-3 text-slate-600">
             Set up your usual team and positions in Teams &amp; duties to invite individual members.
             <button v-if="tabbed" class="app-link-btn ml-2" @click="emit('setup')">Set up teams</button>
+          </p>
+          <p v-else-if="!eventRows.length" class="text-slate-600">
+            No team dates in this window. Try the next 13 weeks.
           </p>
           <div
             v-for="e in eventRows"
             v-else
             :key="e.seriesId + e.originalDate + e.slot"
+            :class="{ 'bg-sky-50 rounded-lg p-3': e.seriesId === focusSeries && e.originalDate === focusDay }"
             class="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 sm:grid sm:grid-cols-[1fr_auto_minmax(0,1.5fr)_10rem]"
           >
             <div>
@@ -997,10 +1050,7 @@ async function reviewDrafts() {
                 {{
                   sheet(e)!.draft
                     ? 'Draft'
-                    : sheet(e)!.live.filter((l) => l.response === 'accepted' && !l.unavailable).length +
-                      ' of ' +
-                      sheet(e)!.seats.length +
-                      ' confirmed'
+                    : summary(sheet(e)!)
                 }}<span v-if="attention(sheet(e)!)"> · {{ attention(sheet(e)!) }}</span></span
               >
               <button class="app-link-btn" @click="start(e, sheet(e)!.team)">
@@ -1012,13 +1062,14 @@ async function reviewDrafts() {
                 }}
               </button>
             </template>
+            <button v-else-if="!activeTemplates.length" class="app-link-btn sm:col-start-4" @click="tabbed ? emit('setup') : openSettings()">Set up teams</button>
             <select
               v-else
               class="app-field max-w-52 sm:col-start-4"
               :aria-label="'Team for ' + e.date"
               @change="start(e, Number(($event.target as HTMLSelectElement).value))"
             >
-              <option value="">Select team</option>
+              <option disabled value="">Select team</option>
               <option v-for="t in activeTemplates" :value="t.team" :key="t.team">
                 {{ group(t.team)?.name }}
               </option>

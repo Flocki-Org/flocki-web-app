@@ -112,6 +112,7 @@ const createGroup = () => {
               <tr v-for="group in groups" :key="group.id">
                 <td>
                   <router-link class="font-medium no-underline" :to="{ name: 'group', params: { id: group.id } }">{{ group.name }}</router-link>
+                  <span v-if="group.automatic" class="ml-2 inline-block rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-900">Automatic</span>
                   <p v-if="group.description" class="mt-0.5 max-w-md truncate text-xs text-gray-400">{{ group.description }}</p>
                 </td>
                 <td class="text-gray-600">
