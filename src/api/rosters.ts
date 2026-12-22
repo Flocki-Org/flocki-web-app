@@ -47,7 +47,7 @@ export interface Duty extends DutyInput {
   responseSource?: 'automatic' | 'assignee' | null
   assigneeName: string
 }
-export interface DutyOption { id: number; name: string; members?:number[] }
+export interface DutyOption { id: number; name: string; members?:number[]; rosterable?: boolean }
 export interface RosterOption extends DutyOption { ministryType: string }
 export interface RosterService {
   seriesId: number
