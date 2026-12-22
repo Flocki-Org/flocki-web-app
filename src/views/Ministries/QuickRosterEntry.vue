@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import type { Duty, DutyInput, DutyOption, RosterService } from '@/api/rosters'
 
 const props = defineProps<{
-  services: RosterService[]; slots: Duty[]; people: DutyOption[]; teams: DutyOption[]
+  duties?:string[]; services: RosterService[]; slots: Duty[]; people: DutyOption[]; teams: DutyOption[]
   ministryName: string; ministryType: string; start: string; saving: boolean; error: string
 }>()
 const emit = defineEmits<{ save: [assignments: DutyInput[]]; close: [] }>()
@@ -23,7 +23,7 @@ const leading = computed(() => props.ministryType === 'service-leading')
 const mode = ref<'services' | 'weekly'>(leading.value || allServices.value.length ? 'services' : 'weekly')
 const corporate = computed(() => props.ministryType === 'corporate-bible-reading')
 const readersOnly = computed(() => corporate.value && mode.value === 'services')
-const label = ref(leading.value ? 'Lead service' : corporate.value ? 'Corporate Scripture reading' : props.ministryType === 'preaching' ? 'Preach' : props.ministryName.slice(0, 120))
+const label = ref(props.duties?.[0] ?? (leading.value ? 'Lead service' : corporate.value ? 'Corporate Scripture reading' : props.ministryType === 'preaching' ? 'Preach' : props.ministryName.slice(0, 120)))
 const time = ref('')
 const weekday = ref(new Date(props.start + 'T12:00:00').getDay())
 const choices = ref<Record<string, string>>({})
@@ -130,7 +130,7 @@ function close() {
         </div>
         <button type="button" class="app-link-btn shrink-0" :disabled="saving" @click="close">Close</button>
       </div>
-      <div v-if="!leading" class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Schedule type">
+      <div v-if="!leading && ministryType !== 'worship'" class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Schedule type">
         <button v-for="option in (['services', 'weekly'] as const)" :key="option" type="button"
           class="rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
           :class="mode === option ? 'border-sky-300 bg-sky-100 text-sky-900' : 'border-slate-200 bg-white text-slate-700'"
@@ -152,9 +152,9 @@ function close() {
             <option v-for="(name, day) in ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']" :key="day" :value="day">{{ name }}</option>
           </select>
         </label>
-        <label v-if="!leading && !readersOnly" class="block text-sm font-medium text-slate-700">
+        <label v-if="!leading && !readersOnly && duties?.length !== 1" class="block text-sm font-medium text-slate-700">
           Duty name
-          <input v-model="label" class="app-field mt-1" :disabled="saving" maxlength="120" required />
+          <select v-if="duties?.length" v-model="label" class="app-field"><option v-for="d in duties" :key="d">{{d}}</option></select><input v-else v-model="label" class="app-field mt-1" :disabled="saving" maxlength="120" required />
         </label>
         <label v-if="mode === 'weekly'" class="block text-sm font-medium text-slate-700">
           Time (optional)
