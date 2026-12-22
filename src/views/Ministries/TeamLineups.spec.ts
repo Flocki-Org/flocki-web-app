@@ -4,7 +4,7 @@ import TeamLineups from './TeamLineups.vue'
 import { axios } from '@/axios'
 
 vi.mock('@/axios', () => ({
-  axios: { put: vi.fn(), get: vi.fn().mockResolvedValue({ data: { busy: [], absent: [] } }) },
+  axios: { post: vi.fn(), put: vi.fn(), get: vi.fn().mockResolvedValue({ data: { busy: [], absent: [] } }) },
 }))
 
 it('reviews a cross-team replacement and keeps the accepted guitarist', async () => {
@@ -22,6 +22,7 @@ it('reviews a cross-team replacement and keeps the accepted guitarist', async ()
         slots: [],
         people: ['Sarah', 'Peter', 'James'].map((name, i) => ({ id: i + 1, name })),
         teams: [
+          { id: 99, name: 'All Worship', rosterable: false, members: [1, 2, 3] },
           { id: 1, name: 'Team A', members: [1, 2] },
           { id: 2, name: 'Team B', members: [3] },
         ],
@@ -68,6 +69,13 @@ it('reviews a cross-team replacement and keeps the accepted guitarist', async ()
       .findAll('button')
       .find((b) => b.text() === text)!
       .trigger('click')
+  const roster = view.props('roster')
+  const line = roster.lineups![0]!
+  const live = line.live.map((s) => ({ ...s, response: 'accepted' as const, unavailable: s.personId === 1 }))
+  await view.setProps({ roster: { ...roster, lineups: [{ ...line, live }] } })
+  expect(view.text()).toContain('1 of 2 confirmed')
+  expect(view.text()).toContain('Piano unavailable')
+  await view.setProps({ roster })
   await click('Find replacement')
   expect(view.text()).toContain('James · Team B')
   expect(view.find('select[aria-label="Guitar"]').exists()).toBe(false)
@@ -140,4 +148,112 @@ it('reuses positions without carrying across people and learns the new member’
     positions: [{ name: 'Piano', people: [1, 2] }],
     templates: [...settings.templates, { team: 2, seats: [{ position: 'Piano', personId: 2 }] }],
   })
+})
+
+it('excludes a container group even when it still has a saved usual line-up', async () => {
+  const view = mount(TeamLineups, {
+    props: {
+      ministry: '7',
+      roster: {
+        ministryType: 'worship',
+        ministryName: 'Music',
+        canEdit: true,
+        people: [{ id: 1, name: 'Sam' }],
+        teams: [
+          { id: 1, name: 'Team A', rosterable: true, members: [1] },
+          { id: 2, name: 'Full Worship', rosterable: false, members: [1] },
+        ],
+        settings: {
+          revision: 0,
+          duties: [],
+          positions: [{ name: 'Piano', people: [1] }],
+          templates: [1, 2].map((team) => ({ team, seats: [{ position: 'Piano', personId: 1 }] })),
+        },
+        services: [
+          {
+            seriesId: 8,
+            originalDate: '2027-01-10',
+            date: '2027-01-10',
+            time: null,
+            title: 'Sunday',
+            status: 'scheduled',
+          },
+        ],
+        slots: [],
+      },
+    },
+  })
+  const picker = view.get('select[aria-label="Team for 2027-01-10"]')
+  expect(picker.text()).toContain('Team A')
+  expect(picker.text()).not.toContain('Full Worship')
+  expect(view.text()).not.toContain('Rotate teams')
+  view.unmount()
+})
+
+it('keeps the add-team action after the original team is removed and checks double duties in bulk', async () => {
+  const seats = [
+    { position: 'Piano', personId: 1 },
+    { position: 'Vocals', personId: 1 },
+  ]
+  const line = {
+    team: 1,
+    liveTeam: 1,
+    series: 8,
+    id: 4,
+    day: '2027-01-10',
+    draft: true,
+    revision: 1,
+    slot: 2,
+    seats,
+    live: [],
+  }
+  const view = mount(TeamLineups, {
+    props: {
+      ministry: '7',
+      roster: {
+        ministryType: 'worship',
+        ministryName: 'Worship',
+        canEdit: true,
+        slots: [],
+        people: [{ id: 1, name: 'Sam' }],
+        teams: [
+          { id: 1, name: 'Team A', members: [1] },
+          { id: 2, name: 'Team B', members: [2] },
+        ],
+        settings: {
+          revision: 1,
+          templates: [
+            { team: 1, seats },
+            { team: 2, seats: [] },
+          ],
+          duties: [],
+          positions: [],
+        },
+        services: [
+          {
+            seriesId: 8,
+            originalDate: line.day,
+            date: line.day,
+            time: null,
+            title: 'Sunday',
+            status: 'scheduled',
+          },
+        ],
+        lineups: [line],
+      },
+    },
+  })
+  expect(view.text()).toContain('Add another team')
+  vi.mocked(axios.post)
+    .mockResolvedValueOnce({ data: [{ id: 4, busy: [], absent: [] }] })
+    .mockResolvedValueOnce({ data: [{ ...line, draft: false }] })
+  const button = (t: string) => view.findAll('button').find((b) => b.text().startsWith(t))!
+  await button('Review drafts').trigger('click')
+  await flushPromises()
+  expect(button('Publish').attributes('disabled')).toBeDefined()
+  await view.findAll('input[type="checkbox"]')[1]!.setValue(true)
+  await button('Publish').trigger('click')
+  expect(axios.post).toHaveBeenLastCalledWith('/ministry-rosters/7/lineups/batch', [
+    expect.objectContaining({ acknowledged: [1] }),
+  ])
 })

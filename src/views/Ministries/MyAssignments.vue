@@ -26,14 +26,19 @@ async function availability(id?:number) {
   updating.value = true
   error.value = notice.value = ''
   try {
+    let message = "Availability updated."
     if (id) {
       await rostersApi.removeAbsence(id)
       window.absences = window.absences.filter(r=>r.id!==id)
     } else {
-      window.absences.push(await rostersApi.addAbsence(from.value,until.value))
+      const period = await rostersApi.addAbsence(from.value,until.value)
+      window.absences.push(period)
+      if(period.conflicts?.length) message = "Your coordinator has been alerted. Review your reply for " +
+        period.conflicts.map(c=>c.label+" on "+displayDate(c.date)).join(", ")+"."
       from.value = until.value = ''
     }
-    notice.value = 'Availability updated. Please respond separately to existing assignments.'
+    await load()
+    notice.value = message
   } catch {error.value = 'Check your dates and try again.'}
   finally {updating.value = false}
 }
@@ -135,10 +140,11 @@ async function answer(item: MyAssignment, choice: RosterAnswer) {
               <h2 class="text-lg font-semibold text-slate-900">{{ item.label }}</h2>
               <p class="text-sm text-slate-600">{{ [item.ministry, item.team, item.service].filter(Boolean).join(' · ') }}</p>
             </div>
+            <p v-if="item.unavailable && item.response!=='declined'" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">You marked this time as unavailable. Decline here or update your unavailable dates to accept.</p>
             <div v-if="!item.response || changing === item.id" class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" role="group" :aria-label="'Your response for ' + item.label">
               <button v-for="option in options" :key="option.value" type="button"
                 class="min-h-11 rounded-lg px-3 text-sm font-semibold hover:brightness-95 disabled:opacity-50"
-                :class="[option.tone, { 'col-span-2 row-start-2': option.value === 'tentative' }]" :disabled="!!saving || item.response === option.value"
+                :class="[option.tone, { 'col-span-2 row-start-2': option.value === 'tentative' }]" :disabled="!!saving || item.response === option.value || (item.unavailable && option.value!=='declined')"
                 @click="answer(item, option.value)">{{ option.action }}</button>
               <button v-if="item.response" type="button" class="col-span-2 py-2 text-sm text-slate-600 underline" :disabled="!!saving" @click="changing = undefined">Cancel</button>
             </div>

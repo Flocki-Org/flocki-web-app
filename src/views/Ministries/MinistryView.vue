@@ -48,7 +48,7 @@ const saving = ref(false)
 const draft = ref({ active: true, name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: false, tasksEnabled: false, ministryType: '', customTypeLabel: '', eventTypeIds: [] as number[] })
 const addingGroup = ref(false)
 const groupMode = ref<'new' | 'existing'>('new')
-const groupDraft = ref({ name: '', description: '' })
+const groupDraft = ref({ name: '', description: '', rosterable: true })
 const existingGroupId = ref<number | ''>('')
 
 const messageOf = (err: unknown, fallback: string) => {
@@ -171,7 +171,7 @@ const saveMinistry = async () => {
 
 const openAddGroup = () => {
   groupMode.value = 'new'
-  groupDraft.value = { name: '', description: '' }
+  groupDraft.value = { name: '', description: '', rosterable: true }
   existingGroupId.value = ''
   addingGroup.value = true
 }
@@ -197,10 +197,11 @@ const createGroup = async () => {
   try {
     const response = await axios.post(`/departments/${ministry.value.id}/groups`, {
       name: groupDraft.value.name.trim(),
+      ...(ministry.value.rosterEnabled ? { rosterable: groupDraft.value.rosterable } : {}),
       description: groupDraft.value.description.trim() || null,
     })
     ministry.value = response.data
-    groupDraft.value = { name: '', description: '' }
+    groupDraft.value = { name: '', description: '', rosterable: true }
     closeAddGroup()
     loadUnassigned()
   } catch (err) {
@@ -324,6 +325,7 @@ const unassignGroup = async (groupId: number, name: string) => {
                     </span>
                     <span class="min-w-0 flex-1">
                       <span class="block break-words text-sm font-semibold text-slate-900">{{ group.name }}</span>
+                      <span v-if="ministry.rosterEnabled && group.rosterable === false" class="text-xs text-slate-500">Not rostered</span>
                       <span class="block text-xs text-slate-600">{{ group.memberCount ?? group.members?.length ?? 0 }} {{ (group.memberCount ?? group.members?.length) === 1 ? 'member' : 'members' }}</span>
                     </span>
                     <span class="hidden shrink-0 gap-1 sm:flex" aria-hidden="true">
@@ -400,6 +402,7 @@ const unassignGroup = async (groupId: number, name: string) => {
         <p class="text-sm text-gray-500">This group will belong to {{ ministry?.name }}.</p>
         <label class="block text-sm"><span class="app-label">Name</span><input v-model="groupDraft.name" class="app-field" /></label>
         <label class="block text-sm"><span class="app-label">Description</span><textarea v-model="groupDraft.description" class="app-field" rows="2"></textarea></label>
+        <label v-if="ministry?.rosterEnabled" class="block rounded-lg border p-3 text-sm"><span class="flex gap-2 font-semibold"><input type="checkbox" v-model="groupDraft.rosterable" /> Can be rostered for events</span><span class="mt-1 block text-slate-600">Turn off for a full ministry group used for announcements or membership.</span></label>
       </div>
       <div v-else class="space-y-2">
         <p class="text-sm text-gray-500">These groups are not in a ministry yet.</p>

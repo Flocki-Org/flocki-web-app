@@ -1,13 +1,25 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
+import InvitationAction from './InvitationAction.vue'
 import { axios } from '@/axios'
 import type { Roster, RosterService, TeamSheet, Seat } from '@/api/rosters'
 
-const props = defineProps<{ roster: Roster; ministry: string; openSetup?: boolean }>()
-const emit = defineEmits<{ saved: [value: Roster] }>()
+const props = defineProps<{ roster: Roster; ministry: string; openSetup?: boolean; tabbed?: boolean }>()
+const emit = defineEmits<{ saved: [value: Roster]; schedule: []; setup: [] }>()
 const config = ref(JSON.parse(JSON.stringify(props.roster.settings)) as NonNullable<Roster['settings']>)
 const editing = ref(false)
+const initial = ref('')
+const serialize = () => JSON.stringify([team.value, seats.value])
+const dirty = computed(() =>
+  editing.value
+    ? !!position.value || JSON.stringify(config.value) !== JSON.stringify(props.roster.settings)
+    : !!selected.value && (serialize() !== initial.value || !current.value),
+)
+
 const selected = shallowRef<EventRow>()
+const rosterableTeams = computed(() => props.roster.teams.filter((t) => t.rosterable !== false))
+const isRosterable = (id: number) => rosterableTeams.value.some((t) => t.id === id)
+const activeTemplates = computed(() => config.value.templates.filter((t) => isRosterable(t.team)))
 const teamMode = computed(
   () =>
     !!props.roster.teams.length &&
@@ -43,7 +55,7 @@ const history = ref<
 >()
 const chosen = ref<number[]>([])
 const drafts = computed(() => props.roster.lineups?.filter((l) => l.draft) || [])
-const picked = computed(() => drafts.value.filter((l) => chosen.value.includes(l.id)))
+const picked = computed(() => drafts.value.filter((l) => isRosterable(l.team) && chosen.value.includes(l.id)))
 function move(i: number, offset: number) {
   const [entry] = order.value.splice(i, 1)
   order.value.splice(i + offset, 0, entry)
@@ -69,6 +81,7 @@ async function batch(publish: boolean) {
   const changes = publish
     ? picked.value.map((l) => ({
         ...l,
+        acknowledged: acknowledgedSheets.value.includes(l.id) ? batchProblems(l).check : [],
         publish: true,
         responses: Object.fromEntries(l.live.map((a) => [a.assignment, a.response])),
       }))
@@ -128,7 +141,7 @@ async function undo(action: 'discard' | 'remove') {
     busy.value = false
   }
 }
-const order = ref<number[]>(config.value.templates.map((t) => t.team))
+const order = ref<number[]>(activeTemplates.value.map((t) => t.team))
 const preview = computed(() =>
   props.roster.services
     .filter(
@@ -173,7 +186,11 @@ const candidates = (seat: Seat) =>
 const draftEvent = (line: TeamSheet) =>
   props.roster.services.find((e) => e.seriesId === line.series && e.originalDate === line.day)
 const usual = () => props.roster.people.filter((p) => group(team.value)?.members?.includes(p.id))
-const otherTeam = (id: number) => props.roster.teams.find((g) => g.members?.includes(id))?.name
+const otherTeam = (id: number) =>
+  rosterableTeams.value
+    .filter((g) => g.members?.includes(id))
+    .map((g) => g.name)
+    .join(', ') || 'Ministry member'
 const same = (a: Seat, b: Seat) => a.position === b.position && a.personId === b.personId
 const existing = (s: Seat) => live.value.find((l) => same(s, l) && current.value?.liveTeam === team.value)
 const invites = computed(() => seats.value.filter((s) => s.personId && !existing(s)))
@@ -202,8 +219,11 @@ const addSecond = (e: EventRow) => {
   const siblings = eventRows.value.filter(
     (r) => r.seriesId === e.seriesId && r.originalDate === e.originalDate,
   )
-  const next = config.value.templates.find((t) => !siblings.some((r) => sheet(r)?.team === t.team))
-  if (next) void start({ ...e, slot: Math.max(...siblings.map((r) => r.slot)) + 1 }, next.team)
+  const next = activeTemplates.value.find((t) => !siblings.some((r) => sheet(r)?.team === t.team))
+  const free = Array.from({ length: 20 }, (_, i) => i + 1).find(
+    (slot) => !siblings.some((r) => r.slot === slot),
+  )
+  if (next && free) void start({ ...e, slot: free }, next.team)
 }
 const multiple = computed(() =>
   seats.value
@@ -223,7 +243,10 @@ async function start(e: EventRow, id: number) {
   selected.value = e
   team.value = id
   seats.value = (sheet(e)?.seats ?? template.value?.seats ?? []).map((s) => ({ ...s }))
-  editingIndex.value = seats.value.findIndex((s) => existing(s)?.response === 'declined' || !s.personId)
+  initial.value = serialize()
+  editingIndex.value = seats.value.findIndex(
+    (s) => existing(s)?.response === 'declined' || existing(s)?.unavailable || !s.personId,
+  )
   search.value = ''
   review.value = false
   error.value = notice.value = ''
@@ -242,9 +265,24 @@ async function start(e: EventRow, id: number) {
     error.value = 'Availability check failed. Publication will recheck.'
   }
 }
+function cancelEdit() {
+  if (review.value) {
+    review.value = false
+    return
+  }
+  if (editing.value && props.tabbed) {
+    emit('schedule')
+    return
+  }
+  if (dirty.value && !window.confirm('Discard these unsaved changes?')) return
+  selected.value = undefined
+  editing.value = false
+  config.value = JSON.parse(JSON.stringify(props.roster.settings))
+  error.value = ''
+}
 function openSettings() {
   editing.value = true
-  team.value = props.roster.teams[0]?.id || 0
+  team.value = rosterableTeams.value[0]?.id || 0
   notice.value = ''
 }
 if (props.openSetup) openSettings()
@@ -252,7 +290,7 @@ const suggestions = computed(() =>
   (props.roster.ministryType === 'worship'
     ? ['Worship leader', 'Piano', 'Acoustic guitar', 'Bass guitar', 'Drums', 'Vocals']
     : ['Lead', 'Assistant']
-  ).filter((n) => !config.value.positions.some((p) => p.name === n)),
+  ).filter((n) => !template.value?.seats.some((s) => s.position === n)),
 )
 function copyPositions(source: Seat[]) {
   const seats = source.map(({ position }) => ({ position, personId: null }))
@@ -260,6 +298,10 @@ function copyPositions(source: Seat[]) {
   else config.value.templates.push({ team: team.value, seats })
 }
 function suggest(name: string) {
+  if (!name.trim()) return
+  name =
+    config.value.positions.find((p) => p.name.toLowerCase() === name.trim().toLowerCase())?.name ||
+    name.trim()
   position.value = name
   addPosition()
   if (!team.value) return
@@ -298,9 +340,9 @@ async function save(publish = false) {
       config.value.templates = config.value.templates.filter((t) => t.seats.length)
       const { data } = await axios.put(base.value + '/settings', config.value)
       config.value = JSON.parse(JSON.stringify(data))
-      order.value = config.value.templates.map((t) => t.team)
+      order.value = activeTemplates.value.map((t) => t.team)
       emit('saved', { ...props.roster, settings: data })
-      editing.value = false
+      editing.value = !!props.openSetup && !!props.tabbed
       notice.value = 'Team defaults saved. Scheduled dates are unchanged.'
     } else if (selected.value) {
       const event = selected.value
@@ -332,43 +374,100 @@ async function save(publish = false) {
     busy.value = false
   }
 }
+defineExpose({ dirty, busy, selected })
+
+function attention(l: TeamSheet) {
+  if (l.draft) return ''
+  const unavailable = l.live.find((s) => s.unavailable && s.response !== 'declined')
+  if (unavailable) return unavailable.position + ' unavailable'
+  const declined = l.live.find((s) => s.response === 'declined')
+  if (declined) return declined.position + ' declined'
+  const open = l.seats.find((s) => !s.personId)
+  if (open) return open.position + ' open'
+  const failed = l.live.find(
+    (s) => !s.response && ['failed', 'blocked', 'obsolete'].includes(s.delivery || ''),
+  )
+  return failed ? failed.position + ' invitation not delivered' : ''
+}
+const warnings = ref<Record<number, { busy: number[]; absent: number[] }>>({})
+const acknowledgedSheets = ref<number[]>([])
+const batchProblems = (line: TeamSheet) => {
+  const ids = line.seats.flatMap((s) => (s.personId ? [s.personId] : []))
+  const risks = warnings.value[line.id]
+  return {
+    absent: ids.filter((id) => risks?.absent.includes(id)),
+    check: [...new Set(ids.filter((id, i) => ids.indexOf(id) !== i || risks?.busy.includes(id)))],
+  }
+}
+const batchBlocked = computed(() =>
+  picked.value.some(
+    (l) =>
+      batchProblems(l).absent.length ||
+      (batchProblems(l).check.length && !acknowledgedSheets.value.includes(l.id)),
+  ),
+)
+async function reviewDrafts() {
+  busy.value = true
+  error.value = ''
+  acknowledgedSheets.value = []
+  chosen.value = drafts.value.filter((l) => isRosterable(l.team)).map((l) => l.id)
+  try {
+    const results = await axios.post(base.value + '/lineups/review', chosen.value)
+    warnings.value = Object.fromEntries(results.data.map((r: { id: number }) => [r.id, r]))
+    batchReview.value = true
+  } catch {
+    error.value = 'Could not check these drafts. Refresh and try again.'
+  } finally {
+    busy.value = false
+  }
+}
 </script>
 <template>
-  <section class="rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm">
-    <header class="flex flex-wrap items-center justify-between gap-3">
+  <section
+    v-if="!tabbed || openSetup || teamMode"
+    class="rounded-xl border border-slate-200 bg-white p-4 text-sm shadow-sm"
+  >
+    <header class="mb-3 flex flex-wrap items-center justify-between gap-3">
       <h2 class="text-lg font-semibold text-slate-900">
         {{
           editing
-            ? 'Roster settings'
+            ? teamMode
+              ? 'Usual line-up'
+              : 'Duty settings'
             : selected
               ? selected.title + ' · ' + formatDay(selected.date)
               : teamMode
-                ? 'Team line-ups'
+                ? 'Scheduled teams'
                 : 'Staffing'
         }}
       </h2>
-      <button v-if="!selected && !editing" class="app-link-btn" @click="openSettings">Roster settings</button>
+      <button v-if="!tabbed && !selected && !editing" class="app-link-btn" @click="openSettings">
+        Roster settings
+      </button>
+      <button
+        v-if="!selected && !editing && drafts.length && !batchReview"
+        :disabled="busy"
+        class="primary"
+        @click="reviewDrafts"
+      >
+        Review drafts ({{ drafts.length }})
+      </button>
     </header>
     <p v-if="notice" role="status" class="my-2 text-emerald-800">{{ notice }}</p>
-    <details v-if="!editing && !selected" class="my-2 text-slate-600" @toggle="showHistory()">
-      <summary class="cursor-pointer text-xs font-semibold">Assignment history</summary>
-      <p v-if="!history?.length" class="py-2">No recorded changes yet.</p>
-      <div v-for="h in history" :key="h.id" class="border-b py-2">
-        <b>{{ h.action }}</b> · {{ h.label }} {{ h.person }} · {{ h.date || 'Series' }}
-        <p class="text-xs">
-          {{ h.actor || h.person || 'Flocki' }} · {{ h.created.replace('T', ' ').slice(0, 16) }} UTC
-        </p>
-      </div>
-      <button
-        v-if="history?.length && history.length % 50 === 0"
-        class="app-link-btn"
-        @click="showHistory(true)"
-      >
-        Older changes
-      </button>
-    </details>
     <fieldset :disabled="busy" class="min-w-0 space-y-3">
       <template v-if="editing">
+        <p v-if="teamMode && rosterableTeams.length" class="text-slate-600">
+          Choose who normally serves. Flocki remembers their positions for future dates.
+        </p>
+        <p v-else-if="teamMode" class="rounded-lg bg-sky-50 p-3">
+          To get started, open a group below and enable “Can be rostered for events” in Edit group.
+        </p>
+        <p v-else-if="!roster.teams.length && roster.ministryType === 'worship'" class="text-slate-600">
+          Add a worship group to this ministry first.
+          <RouterLink class="app-link-btn" :to="{ name: 'ministry', params: { id: ministry } }"
+            >Open ministry</RouterLink
+          >
+        </p>
         <label
           v-if="
             !['worship', 'preaching', 'service-leading', 'corporate-bible-reading'].includes(
@@ -386,62 +485,20 @@ async function save(publish = false) {
                 .filter(Boolean)
             "
         /></label>
-        <details v-if="roster.eventTypes?.length" class="rounded-lg bg-slate-50 p-3">
-          <summary class="cursor-pointer font-semibold">Event staffing requirements</summary>
-          <p class="my-2 text-slate-600">Use a position or duty name and the number needed at each event.</p>
-          <div
-            v-for="(r, i) in config.requirements"
-            :key="i"
-            class="grid gap-2 py-2 sm:grid-cols-[1fr_1fr_5rem_auto]"
-          >
-            <select class="app-field" aria-label="Event type" v-model="r.eventType">
-              <option v-for="e in roster.eventTypes" :key="e.id" :value="e.id">{{ e.name }}</option>
-            </select>
-            <input
-              class="app-field"
-              aria-label="Required duty"
-              list="duty-options"
-              v-model="r.duty"
-              placeholder="e.g. Piano"
-            />
-            <input
-              class="app-field"
-              type="number"
-              min="1"
-              max="100"
-              aria-label="Required count"
-              v-model.number="r.count"
-            />
-            <button class="app-link-btn" @click="config.requirements?.splice(i, 1)">Remove</button>
-          </div>
-          <datalist id="duty-options">
-            <option v-for="d in [...config.duties, ...config.positions.map((p) => p.name)]" :key="d">
-              {{ d }}
-            </option>
-          </datalist>
-          <button
-            class="app-link-btn"
-            @click="
-              (config.requirements ??= []).push({ eventType: roster.eventTypes[0].id, duty: '', count: 1 })
-            "
-          >
-            + Add requirement
-          </button>
-        </details>
-        <template v-if="teamMode">
+        <template v-if="teamMode && rosterableTeams.length">
           <label class="block font-semibold"
-            >Usual line-up for
+            >Team
             <select class="app-field mt-1" v-model="team" aria-label="Team">
-              <option v-for="g in roster.teams" :value="g.id" :key="g.id">{{ g.name }}</option>
+              <option v-for="g in rosterableTeams" :value="g.id" :key="g.id">{{ g.name }}</option>
             </select>
           </label>
           <div
-            v-if="!template?.seats.length && config.templates.some((t) => t.team !== team && t.seats.length)"
+            v-if="!template?.seats.length && activeTemplates.some((t) => t.team !== team && t.seats.length)"
             class="rounded-lg bg-sky-50 p-3"
           >
             <p>Reuse another team’s positions, then choose your own members.</p>
             <button
-              v-for="t in config.templates.filter((t) => t.team !== team && t.seats.length)"
+              v-for="t in activeTemplates.filter((t) => t.team !== team && t.seats.length)"
               :key="t.team"
               class="app-link-btn mr-2 mt-2"
               @click="copyPositions(t.seats)"
@@ -449,53 +506,69 @@ async function save(publish = false) {
               Copy positions from {{ group(t.team)?.name }}
             </button>
           </div>
-          <p class="text-slate-600">
-            Select a position and choose a team member below. We’ll remember what they can do. Expand a
-            position to include backups from other teams.
-          </p>
-          <div class="flex flex-wrap gap-2">
-            <button v-for="n in suggestions" :key="n" class="app-link-btn" @click="suggest(n)">
-              + {{ n }}
-            </button>
-          </div>
-          <div class="flex gap-2">
-            <input
-              class="app-field min-w-0"
-              v-model="position"
-              placeholder="e.g. Piano"
-              aria-label="New position"
-              maxlength="64"
-              @keydown.enter.prevent="addPosition"
-            /><button class="app-link-btn shrink-0" @click="addPosition">Add position</button>
-          </div>
-          <details v-for="p in config.positions" :key="p.name" class="rounded-lg bg-slate-50 p-3">
-            <summary class="cursor-pointer font-medium">
-              {{ p.name }} · {{ p.people.length }} eligible
-            </summary>
-            <div class="grid sm:grid-cols-2">
-              <label v-for="member in roster.people" :key="member.id" class="flex min-h-11 items-center gap-2"
-                ><input v-model="p.people" type="checkbox" :value="member.id" />{{ member.name }}</label
-              >
-            </div>
-          </details>
         </template>
       </template>
       <template v-if="editing || selected">
         <div v-if="selected" class="flex flex-wrap items-center gap-2 pt-2 text-slate-600">
           <select
-            v-if="!review && config.templates.length > 1"
+            v-if="!review && (activeTemplates.length > 1 || (!isRosterable(team) && activeTemplates.length))"
             aria-label="Serving team"
             class="app-field max-w-52"
             v-model="team"
             @change="seats = (template?.seats || []).map((s) => ({ ...s }))"
           >
-            <option v-for="t in config.templates" :key="t.team" :value="t.team">
+            <option v-for="t in activeTemplates" :key="t.team" :value="t.team">
               {{ group(t.team)?.name }}
             </option>
           </select>
           <b v-else>{{ group(team)?.name }}</b> · This event only
         </div>
+        <p v-if="selected && !isRosterable(team)" class="rounded bg-amber-50 p-2 text-amber-900">
+          This group is no longer rostered. Existing assignments remain; choose another team to make new
+          assignments.
+        </p>
+        <div
+          v-if="
+            selected &&
+            !review &&
+            current?.live.some((s) => !s.response && s.delivery && !s.unavailable && s.delivery !== 'pending')
+          "
+          class="rounded-lg bg-slate-50 px-3 py-1"
+        >
+          <details
+            :open="current.live.some((s) => !s.response && ['failed', 'blocked'].includes(s.delivery || ''))"
+          >
+            <summary class="cursor-pointer py-2 font-semibold">Outstanding invitations</summary>
+            <template v-for="invite in current.live" :key="invite.assignment">
+              <div
+                v-if="
+                  invite.personId &&
+                  !invite.response &&
+                  invite.delivery &&
+                  !invite.unavailable &&
+                  invite.delivery !== 'pending' &&
+                  seats.some((s) => existing(s) === invite)
+                "
+                class="flex flex-wrap items-center justify-between gap-2 border-t py-2"
+              >
+                <span>{{ person(invite.personId) }} · {{ invite.position }}</span>
+                <InvitationAction
+                  :ministry="ministry"
+                  :assignment="invite.assignment"
+                  :person="invite.personId"
+                  :status="invite"
+                />
+              </div>
+            </template>
+          </details>
+        </div>
         <template v-if="!review">
+          <div
+            v-if="editing && team && template?.seats.length"
+            class="hidden sm:grid grid-cols-[1fr_1.5fr_44px] gap-2 px-3 text-xs font-semibold text-slate-600"
+          >
+            <span>Position</span><span>Usual member</span>
+          </div>
           <template v-for="(s, i) in editing ? template?.seats : seats" :key="i">
             <button
               v-if="!editing && editingIndex !== i"
@@ -508,9 +581,17 @@ async function save(publish = false) {
                 class="text-xs capitalize"
                 :class="existing(s)?.response === 'accepted' ? 'text-emerald-700' : 'text-amber-800'"
                 >{{
-                  s.personId ? existing(s)?.response || (existing(s) ? 'Pending' : 'Draft') : 'Open'
+                  s.personId
+                    ? existing(s)?.response ||
+                      (existing(s)
+                        ? ['failed', 'blocked', 'obsolete'].includes(existing(s)?.delivery || '')
+                          ? 'Not delivered'
+                          : 'Pending'
+                        : 'Draft')
+                    : 'Open'
                 }}</span
               >
+              <span v-if="existing(s)?.unavailable" class="text-sm text-rose-800">Unavailable</span>
               <span class="text-sky-800">Change</span>
             </button>
             <div
@@ -534,6 +615,7 @@ async function save(publish = false) {
                   {{ s.personId ? person(s.personId) : 'Unassigned'
                   }}{{ existing(s)?.response ? ' · ' + existing(s)?.response : '' }}
                 </p>
+
                 <input
                   v-model="search"
                   type="search"
@@ -588,15 +670,47 @@ async function save(publish = false) {
               </div>
             </div>
           </template>
-          <div v-if="selected && current" class="flex flex-wrap gap-4">
-            <button v-if="current.draft" class="text-slate-600" @click="undo('discard')">
-              Discard draft
-            </button>
-            <button v-if="current.live.length || !current.draft" class="text-red-700" @click="undo('remove')">
-              Remove team from this date
-            </button>
+          <details v-if="selected && current" class="text-sm">
+            <summary class="cursor-pointer py-2 text-slate-600">More actions for this date</summary>
+            <div class="flex flex-wrap gap-4">
+              <button v-if="current.draft" class="text-slate-600" @click="undo('discard')">
+                Discard draft
+              </button>
+              <button
+                v-if="current.live.length || !current.draft"
+                class="text-red-700"
+                @click="undo('remove')"
+              >
+                Remove team from this date
+              </button>
+            </div>
+          </details>
+          <div v-if="editing && team" class="space-y-2 rounded-lg border border-dashed border-slate-300 p-3">
+            <p class="font-medium">Add a position to {{ group(team)?.name }}</p>
+            <div v-if="suggestions.length" class="flex flex-wrap gap-2">
+              <button v-for="n in suggestions" :key="n" class="app-link-btn" @click="suggest(n)">
+                + {{ n }}
+              </button>
+            </div>
+            <div class="flex gap-2">
+              <input
+                class="app-field min-w-0"
+                list="existing-positions"
+                v-model="position"
+                placeholder="Choose or type a position"
+                aria-label="New position"
+                maxlength="64"
+                @keydown.enter.prevent="suggest(position)"
+              />
+              <datalist id="existing-positions">
+                <option v-for="p in config.positions" :key="p.name" :value="p.name" />
+              </datalist>
+              <button class="app-link-btn shrink-0" :disabled="!position.trim()" @click="suggest(position)">
+                Add position
+              </button>
+            </div>
           </div>
-          <button v-if="team && config.positions.length" class="app-link-btn" @click="addSeat">
+          <button v-if="!editing && team && config.positions.length" class="app-link-btn" @click="addSeat">
             + Add to line-up
           </button>
         </template>
@@ -626,9 +740,95 @@ async function save(publish = false) {
             {{ seats.filter((s) => !s.personId || existing(s)?.response === 'declined').length }} open
           </p>
         </div>
-        <div class="sticky bottom-0 flex flex-wrap gap-3 border-t bg-white py-2">
-          <button v-if="editing" class="primary" @click="save()">Save defaults</button>
-          <template v-else-if="seats.length">
+        <details
+          :open="!rosterableTeams.length"
+          v-if="editing && tabbed && roster.teams.length"
+          class="rounded-lg bg-slate-50 p-3"
+        >
+          <summary class="cursor-pointer font-semibold">Which groups can be scheduled?</summary>
+          <div v-for="g in roster.teams" :key="g.id" class="flex items-center justify-between gap-2 py-2">
+            <span
+              >{{ g.name }}
+              <span class="text-xs text-slate-600"
+                >· {{ g.rosterable === false ? 'Not rostered' : 'Rostered' }}</span
+              ></span
+            >
+            <RouterLink class="app-link-btn" :to="{ name: 'group', params: { id: g.id } }"
+              >Group settings</RouterLink
+            >
+          </div>
+        </details>
+        <details v-if="editing && team && config.positions.length" class="rounded-lg bg-slate-50 p-3">
+          <summary class="cursor-pointer font-semibold">Eligible backups (optional)</summary>
+          <p class="my-2 text-slate-600">
+            Choose other ministry members who can cover a position when someone is unavailable.
+          </p>
+          <details v-for="p in config.positions" :key="p.name" class="rounded-lg bg-slate-50 p-3">
+            <summary class="cursor-pointer font-medium">
+              {{ p.name }} · {{ p.people.length }} eligible
+            </summary>
+            <div class="grid sm:grid-cols-2">
+              <label v-for="member in roster.people" :key="member.id" class="flex min-h-11 items-center gap-2"
+                ><input v-model="p.people" type="checkbox" :value="member.id" />{{ member.name }}</label
+              >
+            </div>
+          </details>
+        </details>
+        <details v-if="editing && roster.eventTypes?.length" class="rounded-lg bg-slate-50 p-3">
+          <summary class="cursor-pointer font-semibold">Event requirements (optional)</summary>
+          <p class="my-2 text-slate-600">Use a position or duty name and the number needed at each event.</p>
+          <div
+            v-for="(r, i) in config.requirements"
+            :key="i"
+            class="grid gap-2 py-2 sm:grid-cols-[1fr_1fr_5rem_auto]"
+          >
+            <select class="app-field" aria-label="Event type" v-model="r.eventType">
+              <option v-for="e in roster.eventTypes" :key="e.id" :value="e.id">{{ e.name }}</option>
+            </select>
+            <input
+              class="app-field"
+              aria-label="Required duty"
+              list="duty-options"
+              v-model="r.duty"
+              placeholder="e.g. Piano"
+            />
+            <input
+              class="app-field"
+              type="number"
+              min="1"
+              max="100"
+              aria-label="Required count"
+              v-model.number="r.count"
+            />
+            <button class="app-link-btn" @click="config.requirements?.splice(i, 1)">Remove</button>
+          </div>
+          <datalist id="duty-options">
+            <option v-for="d in [...config.duties, ...config.positions.map((p) => p.name)]" :key="d">
+              {{ d }}
+            </option>
+          </datalist>
+          <button
+            class="app-link-btn"
+            @click="
+              (config.requirements ??= []).push({ eventType: roster.eventTypes[0].id, duty: '', count: 1 })
+            "
+          >
+            + Add requirement
+          </button>
+        </details>
+        <div class="flex flex-wrap items-center gap-2 border-t bg-white pt-3">
+          <span v-if="editing && position" class="w-full text-xs text-amber-900"
+            >Add the position or clear the field before saving.</span
+          >
+          <button
+            v-if="editing"
+            class="primary disabled:opacity-50"
+            :disabled="!dirty || !!position"
+            @click="save()"
+          >
+            Save defaults
+          </button>
+          <template v-else-if="seats.length && isRosterable(team)">
             <button v-if="!review" class="app-link-btn" @click="save()">Save draft</button>
             <button
               class="primary disabled:opacity-40"
@@ -638,42 +838,30 @@ async function save(publish = false) {
               {{ review ? 'Publish line-up' : 'Review changes' }}
             </button>
           </template>
-          <button
-            class="app-link-btn"
-            @click="
-              review
-                ? (review = false)
-                : ((editing = false),
-                  (selected = undefined),
-                  (config = JSON.parse(JSON.stringify(roster.settings))),
-                  (error = ''))
-            "
-          >
+          <button class="app-link-btn" @click="cancelEdit">
             {{ review ? 'Back' : 'Cancel' }}
           </button>
         </div>
       </template>
       <template v-else>
-        <button
-          v-if="drafts.length && !batchReview"
-          class="primary"
-          @click="((chosen = drafts.map((l) => l.id)), (batchReview = true))"
-        >
-          Review drafts ({{ drafts.length }})
-        </button>
         <div v-if="batchReview" class="space-y-3 rounded-xl bg-sky-50 p-4">
           <h3 class="font-semibold">Review before publishing</h3>
-          <label v-for="l in drafts" :key="l.id" class="block border-b py-2">
-            <input type="checkbox" v-model="chosen" :value="l.id" />
-            <b
-              >{{
-                formatDay(
-                  roster.services.find((e) => e.seriesId === l.series && e.originalDate === l.day)?.date ||
-                    l.day,
-                )
-              }}
-              · {{ group(l.team)?.name }}</b
-            >
+          <div v-for="l in drafts" :key="l.id" class="block border-b py-3">
+            <label class="flex items-center gap-2">
+              <input type="checkbox" v-model="chosen" :value="l.id" :disabled="!isRosterable(l.team)" />
+              <b
+                >{{
+                  formatDay(
+                    roster.services.find((e) => e.seriesId === l.series && e.originalDate === l.day)?.date ||
+                      l.day,
+                  )
+                }}
+                · {{ group(l.team)?.name }}</b
+              >
+            </label>
+            <p v-if="!isRosterable(l.team)" class="text-amber-900">
+              This group is no longer rostered. Change the team before publishing.
+            </p>
             <p>{{ draftEvent(l)?.title }} {{ draftEvent(l)?.time?.slice(0, 5) }}</p>
             <p v-for="(s, i) in l.seats" :key="i">
               {{ s.position }} · {{ person(s.personId) }} ·
@@ -691,14 +879,28 @@ async function save(publish = false) {
             >
               Release {{ person(a.personId) }} · {{ a.position }}
             </p>
-          </label>
-          <button class="primary mr-4" :disabled="!picked.length" @click="batch(true)">
+            <template v-if="chosen.includes(l.id)">
+              <p v-if="batchProblems(l).absent.length" class="py-2 text-rose-800">
+                {{ batchProblems(l).absent.map(person).join(', ') }} unavailable. Deselect this date or change
+                the line-up.
+              </p>
+              <label
+                v-else-if="batchProblems(l).check.length"
+                class="flex items-center gap-2 rounded-lg bg-amber-50 p-3 text-amber-900"
+              >
+                <input type="checkbox" v-model="acknowledgedSheets" :value="l.id" />
+                I checked multiple positions or overlapping duties for
+                {{ batchProblems(l).check.map(person).join(', ') }}.
+              </label>
+            </template>
+          </div>
+          <button class="primary mr-4" :disabled="!picked.length || batchBlocked" @click="batch(true)">
             Publish {{ picked.length }} line-ups
           </button>
           <button @click="batchReview = false">Back</button>
         </div>
         <template v-else>
-          <details v-if="config.templates.length > 1" class="rounded-lg bg-slate-50 p-3">
+          <details v-if="activeTemplates.length > 1" class="rounded-lg bg-slate-50 p-3">
             <summary class="cursor-pointer font-semibold text-sky-800">Rotate teams</summary>
             <select class="app-field my-2" aria-label="Event series" v-model="rotation">
               <option :value="0">Select a series</option>
@@ -722,10 +924,7 @@ async function save(publish = false) {
                 ↓
               </button>
             </div>
-            <label
-              v-for="t in config.templates"
-              :key="t.team"
-              class="mr-3 inline-flex items-center gap-2 py-3"
+            <label v-for="t in activeTemplates" :key="t.team" class="mr-3 inline-flex items-center gap-2 py-3"
               ><input type="checkbox" v-model="order" :value="t.team" />{{ group(t.team)?.name }}</label
             >
             <template v-if="order.length && rotation">
@@ -737,15 +936,27 @@ async function save(publish = false) {
               </button>
             </template>
           </details>
-          <p v-if="!teamMode" class="text-slate-600">Set required staffing levels by event type.</p>
-          <p v-else-if="!config.templates.length && !roster.lineups?.length" class="mt-3 text-slate-600">
-            Set up your usual team and positions to invite individual members.
+          <div
+            v-if="teamMode && !rosterableTeams.length && !roster.lineups?.length"
+            class="rounded-lg bg-sky-50 p-4"
+          >
+            <b>No groups are enabled for scheduling.</b>
+            <p class="my-2">
+              Choose a group in Teams &amp; duties. Open its settings and turn on “Can be rostered for
+              events”.
+            </p>
+            <button class="app-link-btn" @click="tabbed ? emit('setup') : openSettings()">View groups</button>
+          </div>
+          <p v-else-if="!teamMode" class="text-slate-600">Set required staffing levels by event type.</p>
+          <p v-else-if="!activeTemplates.length && !roster.lineups?.length" class="mt-3 text-slate-600">
+            Set up your usual team and positions in Teams &amp; duties to invite individual members.
+            <button v-if="tabbed" class="app-link-btn ml-2" @click="emit('setup')">Set up teams</button>
           </p>
           <div
             v-for="e in eventRows"
             v-else
             :key="e.seriesId + e.originalDate + e.slot"
-            class="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-3"
+            class="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 sm:grid sm:grid-cols-[1fr_auto_minmax(0,1.5fr)_10rem]"
           >
             <div>
               <b>{{ e.title }}{{ e.slot > 1 ? ' · Team ' + e.slot : '' }}</b>
@@ -754,8 +965,11 @@ async function save(publish = false) {
             <template v-if="sheet(e)">
               <details
                 v-if="
-                  e.slot === 1 &&
-                  config.templates.some(
+                  eventRows.find((r) => r.seriesId === e.seriesId && r.originalDate === e.originalDate)
+                    ?.slot === e.slot &&
+                  eventRows.filter((r) => r.seriesId === e.seriesId && r.originalDate === e.originalDate)
+                    .length < 20 &&
+                  activeTemplates.some(
                     (t) =>
                       !eventRows.some(
                         (r) =>
@@ -771,11 +985,11 @@ async function save(publish = false) {
                 <button class="app-link-btn" @click="addSecond(e)">Add another team</button>
               </details>
               <span
-                class="rounded-full px-3 py-1 text-xs font-medium"
+                class="justify-self-start rounded-xl px-3 py-1 text-xs font-medium sm:col-start-3"
                 :class="
                   sheet(e)!.draft
                     ? 'bg-slate-100 text-slate-700'
-                    : sheet(e)!.live.some((l) => l.response === 'declined')
+                    : attention(sheet(e)!)
                       ? 'bg-red-50 text-red-800'
                       : 'bg-sky-50 text-sky-800'
                 "
@@ -783,17 +997,15 @@ async function save(publish = false) {
                 {{
                   sheet(e)!.draft
                     ? 'Draft'
-                    : sheet(e)!.live.filter((l) => l.response === 'accepted').length +
+                    : sheet(e)!.live.filter((l) => l.response === 'accepted' && !l.unavailable).length +
                       ' of ' +
                       sheet(e)!.seats.length +
                       ' confirmed'
-                }}<span v-if="sheet(e)!.live.some((l) => l.response === 'declined')">
-                  · {{ sheet(e)!.live.find((l) => l.response === 'declined')?.position }} declined</span
-                ></span
+                }}<span v-if="attention(sheet(e)!)"> · {{ attention(sheet(e)!) }}</span></span
               >
               <button class="app-link-btn" @click="start(e, sheet(e)!.team)">
                 {{
-                  sheet(e)!.live.some((l) => l.response === 'declined') ||
+                  sheet(e)!.live.some((l) => l.response === 'declined' || l.unavailable) ||
                   sheet(e)!.seats.some((s) => !s.personId)
                     ? 'Find replacement'
                     : 'View positions'
@@ -802,12 +1014,12 @@ async function save(publish = false) {
             </template>
             <select
               v-else
-              class="app-field max-w-52"
+              class="app-field max-w-52 sm:col-start-4"
               :aria-label="'Team for ' + e.date"
               @change="start(e, Number(($event.target as HTMLSelectElement).value))"
             >
               <option value="">Select team</option>
-              <option v-for="t in config.templates" :value="t.team" :key="t.team">
+              <option v-for="t in activeTemplates" :value="t.team" :key="t.team">
                 {{ group(t.team)?.name }}
               </option>
             </select>
@@ -816,6 +1028,23 @@ async function save(publish = false) {
       </template>
       <p v-if="error" role="alert" class="text-red-700">{{ error }}</p>
     </fieldset>
+    <details v-if="!editing && !selected" class="mt-5 border-t pt-4 text-slate-600" @toggle="showHistory()">
+      <summary class="cursor-pointer text-xs font-semibold">Assignment history</summary>
+      <p v-if="!history?.length" class="py-2">No recorded changes yet.</p>
+      <div v-for="h in history" :key="h.id" class="border-b py-2">
+        <b>{{ h.action }}</b> · {{ h.label }} {{ h.person }} · {{ h.date || 'Series' }}
+        <p class="text-xs">
+          {{ h.actor || h.person || 'Flocki' }} · {{ h.created.replace('T', ' ').slice(0, 16) }} UTC
+        </p>
+      </div>
+      <button
+        v-if="history?.length && history.length % 50 === 0"
+        class="app-link-btn"
+        @click="showHistory(true)"
+      >
+        Older changes
+      </button>
+    </details>
   </section>
 </template>
 <style scoped>
