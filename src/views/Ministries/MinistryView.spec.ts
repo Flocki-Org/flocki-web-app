@@ -13,7 +13,7 @@ it('links to member management or viewing according to access to each group', as
     administeredGroupIds: [4], ledStudyIds: [5],
   }
   setAccessIdentity(identity)
-  const groups = [{ id: 4, name: 'Monday' }, { id: 5, name: 'Tuesday' }, { id: 6, name: 'Friday' }]
+  const groups = [{ id: 7, name: 'All Studies Members', automatic: true, rosterable: false }, { id: 4, name: 'Monday' }, { id: 5, name: 'Tuesday' }, { id: 6, name: 'Friday' }]
   const get = vi.fn(async (url: string) => ({ data: url === '/groups' ? { items: [] } : { id: 1, name: 'Studies', groups } }))
   const empty = { template: '<div />' }
   const router = createRouter({ history: createMemoryHistory(), routes: [
@@ -30,8 +30,12 @@ it('links to member management or viewing according to access to each group', as
   expect(view.get('a.app-link-btn[href="/groups/5"]').text()).toContain('View members')
   expect(view.find('a[href="/groups/6"]').exists()).toBe(false)
 
-  setAccessIdentity({ ...identity, grants: ['groups.view', 'groups.edit'].map(permission => ({ permission, scope: 'global' })) })
+  setAccessIdentity({ ...identity, grants: ['groups.view', 'groups.edit', 'departments.edit'].map(permission => ({ permission, scope: 'global' })) })
   await flushPromises()
+  expect(view.text()).toContain('Automatic')
+  expect(view.get('a.app-link-btn[href="/groups/7"]').text()).toContain('View members')
+  expect(view.find('[aria-label="Remove All Studies Members from ministry"]').exists()).toBe(false)
+  expect(view.find('[aria-label="Remove Monday from ministry"]').exists()).toBe(true)
   const manage = view.get('a.app-link-btn[href="/groups/6"]')
   expect(manage.text()).toContain('Manage members')
   await manage.trigger('click')

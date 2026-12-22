@@ -29,6 +29,7 @@ const eventTypes = ref<EventType[]>([])
 const ministry = ref<Record<string, any> | null>(null)
 const memberView = ref<'groups' | 'members'>('groups')
 const memberQuery = ref('')
+const combinedGroup = computed(() => ministry.value?.groups?.find((g: { automatic?: boolean }) => g.automatic))
 const visibleMembers = computed(() => {
   const words = memberQuery.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
   return ((ministry.value?.members ?? []) as MinistryMember[]).filter(person => {
@@ -297,7 +298,7 @@ const unassignGroup = async (groupId: number, name: string) => {
           <header class="app-panel-pad flex flex-wrap items-start justify-between gap-3 py-5">
             <div class="min-w-0">
               <h2>Membership</h2>
-              <p class="mt-1 text-sm text-slate-600">Browse by group or find someone by name.</p>
+              <p class="mt-1 text-sm text-slate-600">{{ combinedGroup ? 'Update members in the individual groups.' : 'Browse by group or find someone by name.' }}</p>
             </div>
             <Button v-if="hasPermission('departments.edit')" @click="openAddGroup">Add group</Button>
           </header>
@@ -315,7 +316,8 @@ const unassignGroup = async (groupId: number, name: string) => {
           <div v-if="memberView === 'groups'" class="app-panel-pad py-4">
             <p v-if="!ministry.groups?.length" class="text-sm text-slate-600">No groups yet.</p>
             <ul v-else class="space-y-3">
-              <li v-for="group in ministry.groups" :key="group.id" class="rounded-xl border border-slate-200 bg-white">
+              <li v-for="group in ministry.groups" :key="group.id" class="rounded-xl border"
+                :class="group.automatic ? 'border-sky-200 bg-sky-50' : 'border-slate-200 bg-white'">
                 <details class="group">
                   <summary class="flex cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-3.5 hover:bg-slate-50 [&::-webkit-details-marker]:hidden sm:px-4">
                     <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-800" aria-hidden="true">
@@ -324,8 +326,12 @@ const unassignGroup = async (groupId: number, name: string) => {
                       </svg>
                     </span>
                     <span class="min-w-0 flex-1">
-                      <span class="block break-words text-sm font-semibold text-slate-900">{{ group.name }}</span>
-                      <span v-if="ministry.rosterEnabled && group.rosterable === false" class="text-xs text-slate-500">Not rostered</span>
+                      <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-900">
+                        <span class="min-w-0 break-words">{{ group.name }}</span>
+                        <span v-if="group.automatic" class="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-900">Automatic</span>
+                      </span>
+                      <span v-if="group.automatic" class="block py-1 text-xs text-sky-900">Notify everyone across all groups, once per person.</span>
+                      <span v-else-if="ministry.rosterEnabled && group.rosterable === false" class="text-xs text-slate-500">Not rostered</span>
                       <span class="block text-xs text-slate-600">{{ group.memberCount ?? group.members?.length ?? 0 }} {{ (group.memberCount ?? group.members?.length) === 1 ? 'member' : 'members' }}</span>
                     </span>
                     <span class="hidden shrink-0 gap-1 sm:flex" aria-hidden="true">
@@ -335,13 +341,14 @@ const unassignGroup = async (groupId: number, name: string) => {
                     <svg viewBox="0 0 24 24" class="size-5 shrink-0 text-slate-500 group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                   </summary>
                   <div class="border-t border-slate-100 px-3 pb-3 sm:px-4">
+                    <p v-if="group.automatic" class="pt-3 text-sm text-slate-700">This list includes active members of all active groups. <span v-if="ministry.rosterEnabled">Only individual groups can be rostered.</span></p>
                     <MinistryMemberList v-if="group.members?.length" :members="group.members" :profile-links="hasPermission('people.view')" />
                     <p v-else class="py-3 text-sm text-slate-600">No members in this group yet.</p>
                     <div v-if="canViewGroup(group.id) || hasPermission('departments.edit')" class="flex flex-wrap items-center gap-2 pt-2">
                       <RouterLink v-if="canViewGroup(group.id)" class="app-link-btn" :to="{ name: 'group', params: { id: group.id } }">
-                        {{ canManageMembers(group.id) ? 'Manage members' : 'View members' }}<span class="sr-only"> of {{ group.name }}</span>
+                        {{ !group.automatic && canManageMembers(group.id) ? 'Manage members' : 'View members' }}<span class="sr-only"> of {{ group.name }}</span>
                       </RouterLink>
-                      <button v-if="hasPermission('departments.edit')" type="button" class="ml-auto text-xs text-slate-500 hover:text-red-700"
+                      <button v-if="!group.automatic && hasPermission('departments.edit')" type="button" class="ml-auto text-xs text-slate-500 hover:text-red-700"
                         :aria-label="'Remove ' + group.name + ' from ministry'" @click="unassignGroup(group.id, group.name)">Remove group from ministry</button>
                     </div>
                   </div>
