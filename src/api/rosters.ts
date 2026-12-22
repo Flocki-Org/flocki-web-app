@@ -17,7 +17,9 @@ export interface MyAssignment extends Invitation {
   revision: number
   response: RosterAnswer | null
 }
+export interface Absence {id:number; start:string; finish:string}
 export interface AssignmentWindow {
+  absences?: Absence[]
   linked: boolean
   start: string
   end: string
@@ -45,7 +47,7 @@ export interface Duty extends DutyInput {
   responseSource?: 'automatic' | 'assignee' | null
   assigneeName: string
 }
-export interface DutyOption { id: number; name: string }
+export interface DutyOption { id: number; name: string; members?:number[] }
 export interface RosterOption extends DutyOption { ministryType: string }
 export interface RosterService {
   seriesId: number
@@ -56,6 +58,9 @@ export interface RosterService {
   status: string
 }
 export interface Roster {
+  eventTypes?: DutyOption[]
+  settings?: {revision:number; requirements?:{eventType:number;duty:string;count:number}[]; positions:{name:string;people:number[]}[]; templates:{team:number;seats:Seat[]}[]; duties:string[]}
+  lineups?:TeamSheet[]
   ministryName: string
   ministryType: string
   canEdit: boolean
@@ -78,6 +83,8 @@ const readingPath = (series: string, date: string, item: number, slot: number) =
   '/ministry-rosters/service-reading/' + [series, date, item, slot].map(encodeURIComponent).join('/')
 
 export const rostersApi = {
+  addAbsence: (start:string,finish:string) => axios.post<Absence>('/ministry-rosters/mine/availability/add',{start,finish}).then(r=>r.data),
+  removeAbsence: (id:number) => axios.delete('/ministry-rosters/mine/availability/'+id),
   mine: (offset: number) => axios.get<AssignmentWindow>('/ministry-rosters/mine', { params: { offset } }).then(r => r.data),
   answer: ({ id, revision, date, time }: MyAssignment, response: RosterAnswer) =>
     axios.post<{response: RosterAnswer}>('/ministry-rosters/mine/' + id, { revision, date, time, response }).then(r => r.data),
@@ -104,4 +111,10 @@ export const rostersApi = {
     axios.post<Duty[]>(base(id) + '/publish', { slots: slots.map(({ id, revision }) => ({ id, revision })) }).then(r => r.data),
   cancel: (id: string | number, slot: Duty) =>
     axios.post<Duty>(base(id) + '/assignments/' + slot.id + '/cancel', { id: slot.id, revision: slot.revision }).then(r => r.data),
+}
+
+export interface Seat { position:string; personId:number|null }
+export interface TeamSheet {
+  id:number; series:number; day:string; team:number; revision:number; draft:boolean; liveTeam:number
+  seats:Seat[]; live:(Seat & {assignment:number; response:RosterAnswer|null})[]
 }

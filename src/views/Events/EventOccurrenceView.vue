@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import EventStaffing from "./EventStaffing.vue"
 import { hasPermission } from '@/accessSession'
 import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
@@ -333,6 +334,7 @@ async function loadBookletRequest() {
           <CachedImage v-if="occurrence.imageId" class="mt-4 max-h-56 rounded-lg object-cover" :src="getFullImageUrl('/images/' + occurrence.imageId)" alt="" />
         </div>
 
+        <EventStaffing v-if="occurrence.status !== 'cancelled'" :key="occurrence.key" :series="occurrence.seriesId" :day="occurrence.originalDate" :date="occurrence.date" />
         <div v-if="occurrence.eventType.hasOrderOfService" class="app-panel app-panel-pad py-6">
           <h2>Order of service</h2>
           <p class="mt-2 text-sm text-gray-600">

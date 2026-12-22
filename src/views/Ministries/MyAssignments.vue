@@ -17,6 +17,26 @@ const changing = ref<number>()
 const error = ref('')
 const notice = ref('')
 const pending = computed(() => schedule.value?.assignments.filter(a => !a.response).length ?? 0)
+const from = ref('')
+const until = ref('')
+const updating = ref(false)
+async function availability(id?:number) {
+  const window = schedule.value
+  if (!window?.absences || updating.value) return
+  updating.value = true
+  error.value = notice.value = ''
+  try {
+    if (id) {
+      await rostersApi.removeAbsence(id)
+      window.absences = window.absences.filter(r=>r.id!==id)
+    } else {
+      window.absences.push(await rostersApi.addAbsence(from.value,until.value))
+      from.value = until.value = ''
+    }
+    notice.value = 'Availability updated. Please respond separately to existing assignments.'
+  } catch {error.value = 'Check your dates and try again.'}
+  finally {updating.value = false}
+}
 let sequence = 0
 
 function navigate(days: number) {
@@ -72,6 +92,18 @@ async function answer(item: MyAssignment, choice: RosterAnswer) {
           {{ pending }} awaiting reply
         </span>
       </header>
+      <details v-if="schedule?.absences" class="rounded-xl border bg-white p-4 text-sm">
+        <summary class="cursor-pointer font-semibold">My unavailable dates</summary>
+        <p class="my-2 text-slate-600">Use South African time. Existing commitments stay in place until you change your reply.</p>
+        <form @submit.prevent="availability()" class="flex flex-wrap items-end gap-2">
+          <label>From<input required class="app-field" type="datetime-local" v-model="from"></label>
+          <label>Until<input required class="app-field" type="datetime-local" v-model="until"></label>
+          <button class="app-link-btn" :disabled="updating || !from || until<=from">Mark unavailable</button>
+        </form>
+        <p v-for="a in schedule.absences" :key="a.id" class="mt-3">{{a.start.slice(0,16).replace('T',' ')}} – {{a.finish.slice(0,16).replace('T',' ')}}
+          <button class="app-link-btn" :disabled="updating" @click="availability(a.id)">Remove</button>
+        </p>
+      </details>
       <nav class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3" aria-label="Schedule dates">
         <button type="button" class="app-link-btn disabled:opacity-40" aria-label="Previous 30 days"
           :disabled="!offset || !!saving" @click="navigate(Math.max(0, offset - 30))">‹</button>

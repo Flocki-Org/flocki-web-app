@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TeamLineups from "./TeamLineups.vue"
 import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -42,13 +43,22 @@ const slots = computed(() => services.value?.slots.filter(s => s.state !== 'canc
 const drafts = computed(() => slots.value.filter(s => s.state === 'draft'))
 const leading = computed(() => services.value?.ministryType === 'service-leading')
 const readingMinistry = computed(() => services.value?.ministryType === 'corporate-bible-reading')
+const positioned = computed(() => services.value?.ministryType === 'worship' && !!services.value.settings?.templates.length)
+const duties = computed(() => {
+  const type = services.value?.ministryType
+  if (type === 'worship') return ['Worship Team']
+  if (type === 'service-leading') return ['Lead service']
+  if (type === 'preaching') return ['Preach']
+  if (type === 'corporate-bible-reading') return ['Corporate Scripture reading']
+  return services.value?.settings?.duties || []
+})
 const forService = (service: RosterService) => slots.value.filter(s => s.serviceSeriesId === service.seriesId && s.serviceOriginalDate === service.originalDate)
 const standalone = computed(() => slots.value.filter(s => s.dutyDate).sort((a, b) => a.dutyDate!.localeCompare(b.dutyDate!)))
 const open = (service?: RosterService, slot?: Duty) => {
   editing.value = slot || null
   chosen.value = slot ? (slot.personId ? 'person:' + slot.personId : 'team:' + slot.groupId) : ''
   draft.value = slot ? { ...slot } : {
-    label: leading.value ? 'Lead service' : readingMinistry.value ? 'Corporate Scripture reading' : service && services.value?.ministryType === 'preaching' ? 'Preach' : '',
+    label: duties.value[0] || '',
     dutyDate: service ? null : start.value, serviceSeriesId: service?.seriesId ?? null,
     serviceOriginalDate: service?.originalDate ?? null, startTime: null, personId: null, groupId: null,
     planItemKind: service && readingMinistry.value ? 'reading' : null,
@@ -128,10 +138,10 @@ async function cancel(slot: Duty) {
           <h1 class="mt-1 text-3xl font-semibold text-slate-900">{{ bibleReading ? 'Bible Reading' : 'Roster' }}</h1>
           <p class="mt-1 text-sm text-slate-600">Publish to invite each person or team member to respond by Slack or email.</p>
         </div>
-        <div v-if="services?.canEdit && !quick" class="flex flex-wrap gap-2">
+        <div v-if="services?.canEdit && !quick && !positioned" class="flex flex-wrap gap-2">
         <button class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" :disabled="busy || saving || !start"
           @click="quick = true; draft = null; error = ''">{{ readingMinistry ? 'Quick entry readings' : 'Quick entry' }}</button>
-        <button v-if="!leading" class="app-link-btn inline-flex gap-2" type="button" :disabled="busy || saving" @click="open()">
+        <button v-if="!leading && services.ministryType !== 'worship'" class="app-link-btn inline-flex gap-2" type="button" :disabled="busy || saving" @click="open()">
           <span aria-hidden="true">+</span> Standalone duty
         </button>
         </div>
@@ -146,20 +156,22 @@ async function cancel(slot: Duty) {
         <button type="button" class="app-link-btn" aria-label="Next 13 weeks" @click="start = shift(start, 91)"><span aria-hidden="true">›</span></button>
         <span v-if="start" class="text-sm text-slate-600">through {{ dateLabel(end) }}</span>
       </div>
-      <button v-if="services?.canEdit" type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
+      <button v-if="services?.canEdit && (!positioned || drafts.length)" type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
         :disabled="!drafts.length || saving || busy" @click="publish">Publish {{ drafts.length || '' }} {{ drafts.length === 1 ? 'assignment' : 'assignments' }}</button>
     </div>
     <p v-if="notice" class="text-sm text-emerald-700" role="status">{{ notice }}</p>
     <p v-if="error && !quick" class="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
 
-    <QuickRosterEntry v-if="quick && services" :services="services.services" :slots="slots" :people="services.people" :teams="services.teams" :ministry-name="services.ministryName" :ministry-type="services.ministryType" :start="start" :saving="saving" :error="error"
+    <TeamLineups v-if="!busy && services?.canEdit && services.settings && !quick && !draft" :key="id+start" :roster="services" :ministry="id" @saved="services=$event" />
+    <QuickRosterEntry v-if="quick && services"  :duties="duties" :services="services.services" :slots="slots" :people="services.people" :teams="services.teams" :ministry-name="services.ministryName" :ministry-type="services.ministryType" :start="start" :saving="saving" :error="error"
       @save="saveQuick" @close="quick = false; error = ''" />
 
     <form v-if="draft && !quick" ref="dutyEditor" class="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4" @submit.prevent="save">
       <h2 class="font-semibold text-slate-900">{{ editing ? 'Edit assignment' : draft.serviceSeriesId ? 'Add a service duty' : 'Add a standalone duty' }}</h2>
       <p v-if="editing?.state === 'published'" class="text-sm text-amber-900">Saving changes returns this assignment to draft. Publish it again to put it back on the calendar.</p>
       <div class="grid gap-3 sm:grid-cols-2">
-        <label class="text-sm">Duty name<input v-model="draft.label" class="app-field mt-1" required maxlength="120"></label>
+        <label v-if="duties.length > 1" class="text-sm">Duty<select class="app-field" v-model="draft.label"><option v-for="d in duties" :key="d">{{d}}</option></select></label>
+        <label v-else-if="!duties.length || (editing && !duties.includes(editing.label))" class="text-sm">Duty name<input v-model="draft.label" class="app-field mt-1" required maxlength="120"></label>
         <label class="text-sm">Person or team<select v-model="chosen" class="app-field mt-1" required>
           <option value="">Choose someone</option>
           <optgroup v-if="services?.people.length" label="People"><option v-for="person in services.people" :key="person.id" :value="'person:' + person.id">{{ person.name }}</option></optgroup>
@@ -180,11 +192,11 @@ async function cancel(slot: Duty) {
     </form>
     <LoadingIndicator v-if="busy" label="Loading roster…" />
     <template v-else-if="services && !quick">
-      <section class="overflow-hidden rounded-xl border border-slate-200 bg-white">
+      <section v-if="!positioned || slots.some(s=>s.serviceSeriesId)" class="overflow-hidden rounded-xl border border-slate-200 bg-white">
         <h2 class="border-b border-slate-200 bg-slate-50 px-4 py-3 font-semibold text-slate-800">Services</h2>
         <p v-if="!services.services.length" class="p-4 text-sm text-slate-600">No services in this date range.</p>
         <ul v-else class="divide-y divide-slate-100">
-          <li v-for="service in services.services" :key="service.seriesId + ':' + service.originalDate" class="grid gap-3 p-4 sm:grid-cols-[9rem_1fr_auto] sm:items-start">
+          <li v-for="service in services.services.filter(e => !positioned || forService(e).length)" :key="service.seriesId + ':' + service.originalDate" class="grid gap-3 p-4 sm:grid-cols-[9rem_1fr_auto] sm:items-start">
             <div><p class="font-semibold text-slate-900">{{ dateLabel(service.date) }}</p><p class="text-xs text-slate-600">{{ service.time?.slice(0, 5) }} {{ service.status === 'cancelled' ? 'Cancelled' : '' }}</p></div>
             <div class="min-w-0"><p class="text-sm font-medium text-slate-700">{{ service.title }}</p>
               <div v-if="forService(service).length" class="mt-2 flex flex-wrap gap-2">
@@ -205,7 +217,7 @@ async function cancel(slot: Duty) {
               </div>
               <p v-else class="mt-1 text-xs text-slate-500">No one rostered</p>
             </div>
-            <button v-if="services.canEdit && service.status !== 'cancelled' && (!leading || !forService(service).length)" type="button" class="app-link-btn inline-flex items-center gap-1 justify-self-start"
+            <button v-if="!positioned && services.canEdit && service.status !== 'cancelled' && (!leading || !forService(service).length)" type="button" class="app-link-btn inline-flex items-center gap-1 justify-self-start"
               @click="open(service)"><span aria-hidden="true">+</span> {{ leading ? 'Assign leader' : 'Add duty' }}</button>
           </li>
         </ul>
