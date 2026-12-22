@@ -297,3 +297,34 @@ it('enables a team and edits the usual line-up in one save without leaving the r
   )
   expect(view.emitted('saved')![0]![0]).toMatchObject({ teams: [{ id: 3, rosterable: true }] })
 })
+
+it('only follows up on missing replies for active accounts in the published line-up', async () => {
+  const seats = [{ position: 'Keys', personId: 1 }, { position: 'Bass', personId: 2 }]
+  const day = '2027-01-10'
+  const view = mount(TeamLineups, { props: {
+    ministry: '7',
+    roster: {
+      ministryType: 'worship', ministryName: 'Music', canEdit: true, slots: [],
+      people: [{ id: 1, name: 'Alex' }, { id: 2, name: 'Jordan' }],
+      teams: [{ id: 1, name: 'Team A', members: [1, 2] }],
+      settings: {
+        revision: 1, templates: [{ team: 1, seats }], duties: [],
+        positions: seats.map(s => ({ name: s.position, people: [s.personId] })),
+      },
+      services: [{ seriesId: 8, originalDate: day, date: day, time: null, title: 'Sunday', status: 'scheduled' }],
+      lineups: [{
+        id: 9, series: 8, day, revision: 4, team: 1, liveTeam: 1, draft: false, seats,
+        live: seats.map(s => ({ ...s, assignment: s.personId, response: null,
+          responseExpected: s.personId === 2, delivery: s.personId === 1 ? 'failed' : 'email' })),
+      }],
+    },
+  } })
+  expect(view.text()).toContain('0 of 1 confirmed · 1 optional')
+  expect(view.text()).not.toContain('invitation not delivered')
+  await view.findAll('button').find(b => b.text() === 'View positions')!.trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('Reply optional')
+  expect(view.text()).toContain('Awaiting reply')
+  expect(view.text()).not.toContain('Retry invitation')
+  expect(view.text()).toContain('Send reminder')
+})

@@ -11,6 +11,7 @@ export interface Invitation {
   time: string | null
 }
 export interface Delivery {
+  responseExpected?: boolean | null
   delivery?: string | null
   unavailable?: boolean
 }
@@ -74,6 +75,7 @@ export interface Roster {
   slots: Duty[]
 }
 export interface PlanDuty {
+  responseExpected?: boolean | null
   id: number
   label: string
   ministry: string

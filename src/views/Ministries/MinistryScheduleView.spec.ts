@@ -136,3 +136,23 @@ it('warns about overlap without blocking publication and restores a skipped date
   expect(view.text()).toContain('is back on the schedule')
   view.unmount()
 })
+
+it('keeps optional assignments visible without failed delivery warnings or outstanding replies', async () => {
+  const optional = { responseExpected: false, delivery: 'blocked', response: null }
+  load.mockResolvedValue({ ...roster, slots: [
+    { ...slot, ...optional, groupId: null, personId: 3, assigneeName: 'Alex' },
+    { ...slot, id: 20, teamReplies: [
+      { ...optional, name: 'Alex', personId: 3 },
+      { name: 'Blair', personId: 4, responseExpected: true, response: null },
+      { ...optional, name: 'Casey', personId: 5, response: 'accepted' },
+    ] },
+  ] })
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  expect(view.get('summary').text()).toContain('1/2 replied')
+  expect(view.get('summary').text()).toContain('1 optional')
+  expect(view.text().match(/Reply optional/g)).toHaveLength(2)
+  expect(view.text().match(/Awaiting reply/g)).toHaveLength(1)
+  expect(view.text()).toContain('Accepted')
+  expect(view.text()).not.toMatch(/Not delivered|Retry invitation|Send reminder/)
+})

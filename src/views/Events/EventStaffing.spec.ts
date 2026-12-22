@@ -53,3 +53,21 @@ it('skips and restores only this occurrence, keeping read-only ministries visibl
     required: true,
   })
 })
+
+it('counts positions with optional replies as staffed without marking them confirmed', async () => {
+  vi.mocked(axios.get).mockResolvedValue({ data: [{
+    id: 2, name: 'Welcome', state: 'rostered', editable: true,
+    duties: [
+      { label: 'Door', assigned: 1, confirmed: 0, optional: 1, needed: 1, names: ['Jordan'] },
+      { label: 'Coffee', assigned: 1, confirmed: 1, optional: 0, needed: 1, names: ['Eli'] },
+    ],
+  }] })
+  const view = mount(EventStaffing, { props, global })
+  await flushPromises()
+  expect(view.text()).toContain('1 of 1 ministry staffed')
+  expect(view.text()).toContain('Rostered')
+  expect(view.get('details').attributes('open')).toBeUndefined()
+  expect(view.get('summary').text()).toContain('1 of 1 confirmed · 1 optional')
+  expect(view.text()).toContain('Reply optional')
+  expect(view.text()).not.toMatch(/Awaiting confirmation|Needs cover|Invitation failed|0 of 1/)
+})

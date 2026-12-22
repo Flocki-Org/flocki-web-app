@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { hasPermission } from '@/accessSession'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
+import ReplyBadge from '@/views/Ministries/ReplyBadge.vue'
 import dayjs from 'dayjs'
 import { ref } from 'vue'
 import { eventsApi, type Occurrence } from '@/api/events'
@@ -84,7 +85,9 @@ const statusLabel: Record<string, string> = {
                 <td v-if="services.some(s => s.leaderEnabled)">
                   <span v-if="service.leaderReply === 'declined' || service.leaderReply === 'unavailable'" class="text-amber-800">Needs replacement</span>
                   <template v-else>{{ service.leaderName || 'Unassigned' }}
-                    <span v-if="service.leaderReply" class="block text-xs capitalize text-slate-500">{{ service.leaderReply }}</span>
+                    <div v-if="service.leaderReply || service.leaderResponseExpected != null">
+                      <ReplyBadge :response="service.leaderReply" :expected="service.leaderResponseExpected" />
+                    </div>
                   </template>
                 </td>
                 <td>
