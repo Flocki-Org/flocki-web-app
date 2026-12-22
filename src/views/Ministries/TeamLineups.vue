@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
+import ReplyBadge from '@/views/Ministries/ReplyBadge.vue'
+import { confirmationSummary } from './rosterAnswers'
 import InvitationAction from './InvitationAction.vue'
 import { axios } from '@/axios'
 import type { Roster, RosterService, TeamSheet, Seat } from '@/api/rosters'
@@ -430,6 +432,17 @@ async function save(publish = false) {
 }
 defineExpose({ dirty, busy, selected })
 
+function summary(line: TeamSheet) {
+  const accepted = line.live.filter(s => s.response === 'accepted' && !s.unavailable).length
+  const optional = line.live.filter(s => s.responseExpected === false && !s.unavailable &&
+    (!s.response || s.response === 'tentative')).length
+  return confirmationSummary(accepted, line.seats.length, optional)
+}
+
+const outstanding = computed(() => live.value.filter(s =>
+  s.responseExpected !== false && !s.response && s.delivery && s.delivery !== 'pending' &&
+  !s.unavailable && seats.value.some(seat => existing(seat) === s),
+))
 function attention(l: TeamSheet) {
   if (l.draft) return ''
   const unavailable = l.live.find((s) => s.unavailable && s.response !== 'declined')
@@ -439,7 +452,7 @@ function attention(l: TeamSheet) {
   const open = l.seats.find((s) => !s.personId)
   if (open) return open.position + ' open'
   const failed = l.live.find(
-    (s) => !s.response && ['failed', 'blocked', 'obsolete'].includes(s.delivery || ''),
+    (s) => s.responseExpected !== false && !s.response && ['failed', 'blocked', 'obsolete'].includes(s.delivery || ''),
   )
   return failed ? failed.position + ' invitation not delivered' : ''
 }
@@ -645,27 +658,16 @@ async function reviewDrafts() {
           assignments.
         </p>
         <div
-          v-if="
-            selected &&
-            !review &&
-            current?.live.some((s) => !s.response && s.delivery && !s.unavailable && s.delivery !== 'pending')
-          "
+          v-if="selected && !review && outstanding.length"
           class="rounded-lg bg-slate-50 px-3 py-1"
         >
           <details
-            :open="current.live.some((s) => !s.response && ['failed', 'blocked'].includes(s.delivery || ''))"
+            :open="outstanding.some((s) => ['failed', 'blocked', 'obsolete'].includes(s.delivery || ''))"
           >
             <summary class="cursor-pointer py-2 font-semibold">Outstanding invitations</summary>
-            <template v-for="invite in current.live" :key="invite.assignment">
+            <template v-for="invite in outstanding" :key="invite.assignment">
               <div
-                v-if="
-                  invite.personId &&
-                  !invite.response &&
-                  invite.delivery &&
-                  !invite.unavailable &&
-                  invite.delivery !== 'pending' &&
-                  seats.some((s) => existing(s) === invite)
-                "
+                v-if="invite.personId"
                 class="flex flex-wrap items-center justify-between gap-2 border-t py-2"
               >
                 <span>{{ person(invite.personId) }} · {{ invite.position }}</span>
@@ -689,26 +691,16 @@ async function reviewDrafts() {
           <template v-for="(s, i) in editing ? template?.seats : seats" :key="i">
             <button
               v-if="!editing && editingIndex !== i"
-              class="flex w-full flex-wrap items-center gap-3 border-b border-slate-100 py-2 text-left"
+              class="grid w-full grid-cols-[1fr_1fr_auto] items-center gap-x-3 gap-y-1.5 border-b border-slate-100 py-3 text-left sm:grid-cols-[8rem_1fr_auto_auto]"
               @click="((editingIndex = i), (search = ''))"
             >
-              <b class="w-32">{{ s.position }}</b
-              ><span class="flex-1">{{ person(s.personId) }}</span>
-              <span
-                class="text-xs capitalize"
-                :class="existing(s)?.response === 'accepted' ? 'text-emerald-700' : 'text-amber-800'"
-                >{{
-                  s.personId
-                    ? existing(s)?.response ||
-                      (existing(s)
-                        ? ['failed', 'blocked', 'obsolete'].includes(existing(s)?.delivery || '')
-                          ? 'Not delivered'
-                          : 'Pending'
-                        : 'Draft')
-                    : 'Open'
-                }}</span
-              >
-              <span v-if="existing(s)?.unavailable" class="text-sm text-rose-800">Unavailable</span>
+              <b class="break-words">{{ s.position }}</b>
+              <span class="break-words">{{ person(s.personId) }}</span>
+              <span class="col-span-full row-start-2 flex flex-wrap items-center gap-2 sm:col-span-1 sm:row-auto">
+                <ReplyBadge v-if="existing(s)" :response="existing(s)?.response" :expected="existing(s)?.responseExpected" />
+                <span v-else class="text-xs text-amber-800">{{ s.personId ? 'Draft' : 'Open' }}</span>
+                <span v-if="existing(s)?.unavailable" class="text-sm text-rose-800">Unavailable</span>
+              </span>
               <span class="text-sky-800">Change</span>
             </button>
             <div
@@ -1058,10 +1050,7 @@ async function reviewDrafts() {
                 {{
                   sheet(e)!.draft
                     ? 'Draft'
-                    : sheet(e)!.live.filter((l) => l.response === 'accepted' && !l.unavailable).length +
-                      ' of ' +
-                      sheet(e)!.seats.length +
-                      ' confirmed'
+                    : summary(sheet(e)!)
                 }}<span v-if="attention(sheet(e)!)"> · {{ attention(sheet(e)!) }}</span></span
               >
               <button class="app-link-btn" @click="start(e, sheet(e)!.team)">

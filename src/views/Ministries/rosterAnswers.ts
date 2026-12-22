@@ -10,7 +10,13 @@ export const answerLabel = (response?: string | null) =>
   options.find(o => o.value === response)?.label ?? (response === 'withdrawn' ? 'Withdrawn' : 'Awaiting reply')
 
 export const answerTone = (response?: string | null) =>
-  options.find(o => o.value === response)?.tone ?? 'bg-sky-50 text-sky-800'
+  options.find(o => o.value === response)?.tone ?? 'bg-amber-50 text-amber-900'
+
+export function confirmationSummary(confirmed: number, needed: number, optional = 0) {
+  if (!optional) return confirmed + ' of ' + needed + ' confirmed'
+  if (optional === needed) return 'Rostered · Reply optional'
+  return confirmed + ' of ' + (needed - optional) + ' confirmed · ' + optional + ' optional'
+}
 
 export function isAnswer(value?: string): value is RosterAnswer {
   return options.some(o => o.value === value)

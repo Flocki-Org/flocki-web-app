@@ -33,7 +33,7 @@ async function remind() {
   <span v-if="status.unavailable && status.response !== 'declined'" class="font-medium text-amber-900"
     >Unavailable</span
   >
-  <span v-else-if="!status.response && status.delivery" class="flex flex-wrap items-center gap-2 text-xs">
+  <span v-else-if="status.responseExpected !== false && !status.response && status.delivery" class="flex flex-wrap items-center gap-2 text-xs">
     <span v-if="queued || status.delivery === 'pending'" role="status">Invitation queued</span>
     <template v-else>
       <span v-if="failed" class="text-rose-800">Not delivered · check contact details and preferences</span>

@@ -113,6 +113,7 @@ export interface Occurrence extends WebsiteVisibility {
   leaderEnabled?: boolean
   leaderName?: string | null
   leaderReply?: string | null
+  leaderResponseExpected?: boolean | null
   key: string
   id?: number | null
   seriesId: number
@@ -214,6 +215,7 @@ export interface Plan {
   leadingMinistryId?: number | null
   leadingRoster?: boolean
   leaderReply?: string | null
+  leaderResponseExpected?: boolean | null
   leaderReview?: boolean
   finalLeaderName?: string | null
   leaderSlotId?: number | null
@@ -473,12 +475,7 @@ export function currentAssignmentResponse(item: PlanItem, worshipTeamGroupId?: n
     ? response : null
 }
 
-export const assignmentResponseLabels: Record<AssignmentResponseStatus, string> = {
-  confirmed: 'Confirmed',
-  issue: 'Problem raised',
-  question: 'Question asked',
-}
-
+// Preserve legacy notes on unchanged assignments when saving older plans.
 export function planItemPayload(item: PlanItem, worshipTeamGroupId?: number | null) {
   const response = currentAssignmentResponse(item, worshipTeamGroupId)
   const payload = { ...itemPayload(item), ...(item.itemType === 'corporate_reading' ? { rosterAssignmentId: item.rosterAssignmentId ?? null } : {}), assignmentResponse: response ? { ...response, note: response.note?.trim() || null } : null }

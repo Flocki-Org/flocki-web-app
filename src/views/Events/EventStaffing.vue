@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import { confirmationSummary } from '@/views/Ministries/rosterAnswers'
 import { axios } from '@/axios'
 
 const props = defineProps<{ series: number; day: string; date: string }>()
@@ -8,8 +9,9 @@ const labels = {
   delivery: 'Invitation failed',
   unassigned: 'Not rostered',
   draft: 'Draft',
-  pending: 'Awaiting replies',
+  pending: 'Awaiting confirmation',
   confirmed: 'Confirmed',
+  rostered: 'Rostered',
   not_required: 'Not needed',
 }
 type Row = {
@@ -23,6 +25,7 @@ type Row = {
     needed: number
     assigned: number
     confirmed: number
+    optional?: number
     needsCover?: boolean
     failed?: boolean
   }[]
@@ -34,7 +37,8 @@ const error = ref('')
 const notice = ref('')
 const scheduled = computed(() => rows.value.filter((r) => r.state !== 'not_required'))
 const path = '/events/' + props.series + '/' + props.day
-const total = (row: Row, key: 'confirmed' | 'needed') => row.duties.reduce((n, d) => n + d[key], 0)
+const total = (row: Row, key: 'confirmed' | 'needed' | 'optional') =>
+  row.duties.reduce((n, d) => n + (d[key] ?? 0), 0)
 async function load() {
   loading.value = true
   error.value = ''
@@ -77,7 +81,7 @@ async function toggle(row: Row) {
     <header class="flex flex-wrap items-center justify-between gap-2">
       <h2>Roster</h2>
       <span v-if="scheduled.length" class="text-sm text-slate-600">
-        {{ scheduled.filter((r) => r.state === 'confirmed').length }} of {{ scheduled.length }} {{ scheduled.length === 1 ? 'ministry' : 'ministries' }} confirmed
+        {{ scheduled.filter((r) => ['confirmed', 'rostered', 'pending', 'delivery'].includes(r.state)).length }} of {{ scheduled.length }} {{ scheduled.length === 1 ? 'ministry' : 'ministries' }} staffed
       </span>
     </header>
     <p v-if="loading" class="mt-3 text-sm text-slate-600" role="status">Checking roster…</p>
@@ -96,7 +100,7 @@ async function toggle(row: Row) {
                 'bg-rose-50 text-rose-800': ['cover', 'delivery'].includes(row.state),
                 'bg-emerald-50 text-emerald-800': row.state === 'confirmed',
                 'bg-amber-50 text-amber-900': ['pending', 'unassigned'].includes(row.state),
-                'bg-slate-100 text-slate-700': ['draft', 'not_required'].includes(row.state),
+                'bg-slate-100 text-slate-700': ['draft', 'not_required', 'rostered'].includes(row.state),
               }"
               >{{ labels[row.state] }}</span
             >
@@ -130,7 +134,8 @@ async function toggle(row: Row) {
         </button>
         <details v-if="row.duties.length" :open="['cover', 'delivery'].includes(row.state)" class="mt-1">
           <summary class="cursor-pointer py-2 text-slate-600">
-            {{ total(row, 'confirmed') }} of {{ total(row, 'needed') }} confirmed · View duties
+            {{ row.state === 'rostered' && total(row, 'optional') === total(row, 'needed')
+              ? 'Reply optional' : confirmationSummary(total(row, 'confirmed'), total(row, 'needed'), total(row, 'optional')) }} · View duties
           </summary>
           <div
             v-for="d in row.duties"
@@ -147,7 +152,10 @@ async function toggle(row: Row) {
             >
             <span v-else-if="d.needsCover" class="font-semibold text-rose-800">Needs cover</span>
             <span v-else-if="d.failed" class="font-semibold text-rose-800">Invitation failed</span>
-            <span v-else class="text-slate-600">{{ d.confirmed }} of {{ d.needed }} confirmed</span>
+            <span v-else-if="d.optional === d.needed" class="text-slate-600">Reply optional</span>
+            <span v-else :class="d.confirmed + (d.optional || 0) < d.needed ? 'text-amber-900' : 'text-slate-600'">
+              {{ d.needed === 1 ? (d.confirmed ? 'Confirmed' : 'Awaiting confirmation') : confirmationSummary(d.confirmed, d.needed, d.optional) }}
+            </span>
           </div>
         </details>
       </div>

@@ -4,6 +4,7 @@ import { ministryRosters, rosterError, type RosterPerson } from '@/api/ministryR
 import { accessIdentity, hasPermission } from '@/accessSession'
 import { eventsApi, type Plan } from '@/api/events'
 import { axios } from '@/axios'
+import ReplyBadge from '@/views/Ministries/ReplyBadge.vue'
 import Button from '@/components/Forms/Button.vue'
 
 const props = defineProps<{ seriesId: string; date: string; plan: Plan }>()
@@ -62,7 +63,7 @@ async function save(review = false) {
     <p v-if="unavailable" class="text-sm text-amber-800">{{ plan.leaderReply === 'declined' ? 'Declined' : 'No longer eligible' }} · Needs replacement</p>
     <p v-else class="text-sm text-slate-700">
       {{ plan.serviceLeader?.name || 'Unassigned' }}
-      <span v-if="plan.leaderSlotId" class="ml-2 rounded-full bg-sky-50 px-2 py-1 text-xs capitalize text-sky-900">{{ plan.leaderReply || 'Awaiting reply' }}</span>
+      <ReplyBadge v-if="plan.leaderSlotId" class="ml-2" :response="plan.leaderReply" :expected="plan.leaderResponseExpected" />
       <span v-else-if="plan.leadingRoster && plan.serviceLeader" class="text-amber-800"> · Existing manual assignment</span>
     </p>
     <div v-if="plan.leaderReview" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
