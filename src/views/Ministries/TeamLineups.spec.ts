@@ -141,3 +141,23 @@ it('reuses positions without carrying across people and learns the new member’
     templates: [...settings.templates, { team: 2, seats: [{ position: 'Piano', personId: 2 }] }],
   })
 })
+
+it('excludes a container group even when it still has a saved usual line-up', async () => {
+  const view = mount(TeamLineups, {
+    props: { ministry: '7', roster: {
+      ministryType: 'worship', ministryName: 'Music', canEdit: true,
+      people: [{ id: 1, name: 'Sam' }],
+      teams: [{ id: 1, name: 'Team A', rosterable: true, members: [1] },
+        { id: 2, name: 'Full Worship', rosterable: false, members: [1] }],
+      settings: { revision: 0, duties: [], positions: [{ name: 'Piano', people: [1] }],
+        templates: [1, 2].map(team => ({ team, seats: [{ position: 'Piano', personId: 1 }] })) },
+      services: [{ seriesId: 8, originalDate: '2027-01-10', date: '2027-01-10', time: null, title: 'Sunday', status: 'scheduled' }],
+      slots: [],
+    } },
+  })
+  const picker = view.get('select[aria-label="Team for 2027-01-10"]')
+  expect(picker.text()).toContain('Team A')
+  expect(picker.text()).not.toContain('Full Worship')
+  expect(view.text()).not.toContain('Rotate teams')
+  view.unmount()
+})
