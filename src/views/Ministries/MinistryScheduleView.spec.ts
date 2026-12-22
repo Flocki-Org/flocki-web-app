@@ -60,3 +60,32 @@ it('distinguishes team members who declined from those still to reply', async ()
   expect(view.get('summary').text()).toContain('1 declined')
   expect(view.get('details').text()).toContain('Awaiting reply')
 })
+
+it('leaves a non-rosterable group visible in published assignments but excludes it from new choices', async () => {
+  load.mockResolvedValue({ ...roster, teams: [
+    { id: 2, name: 'Team B', rosterable: false },
+    { id: 3, name: 'Team C', rosterable: true },
+  ] })
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  expect(view.text()).toContain('Team B · Lead singing · Published')
+  await view.get(editButton).trigger('click')
+  expect(view.get('select option[value="team:2"]').attributes('disabled')).toBeDefined()
+  expect(view.get('select option[value="team:3"]').attributes('disabled')).toBeUndefined()
+  view.unmount()
+})
+
+it('separates roster setup from the dated schedule', async () => {
+  load.mockResolvedValue({ ...roster, settings: { revision: 0, templates: [], positions: [], duties: [] } })
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  expect(view.text()).toContain('Sunday service')
+  expect(view.text()).not.toContain('Define who normally serves')
+  await view.findAll('nav button').find(b => b.text() === 'Teams & duties')!.trigger('click')
+  expect(view.text()).toContain('Define who normally serves')
+  expect(view.text()).not.toContain('Sunday service')
+  expect(view.find('[aria-label="Start of roster window"]').exists()).toBe(false)
+  await view.findAll('nav button').find(b => b.text() === 'Schedule')!.trigger('click')
+  expect(view.text()).toContain('Sunday service')
+  view.unmount()
+})
