@@ -4,7 +4,7 @@ import EventStaffing from './EventStaffing.vue'
 import { axios } from '@/axios'
 vi.mock('@/axios', () => ({ axios: { get: vi.fn(), put: vi.fn() } }))
 it('shows names and defaults a staffing change to this occurrence', async () => {
-  const duty = { label: 'Piano', assigned: 1, confirmed: 1, needed: 1, names: ['James'] }
+  const duty = { label: 'Piano', assigned: 1, confirmed: 0, needs_cover: true, needed: 1, names: ['James'] }
   const data = [{ id: 2, name: 'Worship', editable: true, duties: [duty] }]
   vi.mocked(axios.get).mockResolvedValue({ data })
   vi.mocked(axios.put).mockResolvedValue({ data })
@@ -17,6 +17,7 @@ it('shows names and defaults a staffing change to this occurrence', async () => 
   await details.trigger('toggle')
   await flushPromises()
   expect(view.text()).toContain('James')
+  expect(view.text()).toContain('Needs cover')
   await view.get('button').trigger('click')
   await view.get('input').setValue('2')
   await view.get('form').trigger('submit')

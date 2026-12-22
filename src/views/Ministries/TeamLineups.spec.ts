@@ -69,6 +69,13 @@ it('reviews a cross-team replacement and keeps the accepted guitarist', async ()
       .findAll('button')
       .find((b) => b.text() === text)!
       .trigger('click')
+  const roster = view.props('roster')
+  const line = roster.lineups![0]!
+  const live = line.live.map((s) => ({ ...s, response: 'accepted' as const, unavailable: s.personId === 1 }))
+  await view.setProps({ roster: { ...roster, lineups: [{ ...line, live }] } })
+  expect(view.text()).toContain('1 of 2 confirmed')
+  expect(view.text()).toContain('Piano unavailable')
+  await view.setProps({ roster })
   await click('Find replacement')
   expect(view.text()).toContain('James · Team B')
   expect(view.find('select[aria-label="Guitar"]').exists()).toBe(false)

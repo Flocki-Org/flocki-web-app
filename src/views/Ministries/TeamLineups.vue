@@ -997,7 +997,7 @@ async function reviewDrafts() {
                 {{
                   sheet(e)!.draft
                     ? 'Draft'
-                    : sheet(e)!.live.filter((l) => l.response === 'accepted').length +
+                    : sheet(e)!.live.filter((l) => l.response === 'accepted' && !l.unavailable).length +
                       ' of ' +
                       sheet(e)!.seats.length +
                       ' confirmed'

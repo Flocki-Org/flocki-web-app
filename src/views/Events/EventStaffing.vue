@@ -13,6 +13,7 @@ type Row = {
     needed: number
     assigned: number
     confirmed: number
+    needs_cover?: boolean
   }[]
 }
 const adjust = ref<{ id: number; label: string; count: number; scope: string }>()
@@ -73,6 +74,7 @@ async function load() {
         </div>
         <span
           >{{ d.assigned }} assigned · {{ d.confirmed }} confirmed
+          <b v-if="d.needs_cover" class="text-rose-800">· Needs cover</b>
           <b v-if="d.needed > d.assigned" class="text-amber-800">· {{ d.needed - d.assigned }} open</b></span
         >
         <button
