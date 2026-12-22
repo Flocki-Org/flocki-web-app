@@ -114,6 +114,7 @@ function pasteNames() {
   pasteReport.value = count + (count === 1 ? ' assignment filled.' : ' assignments filled.')
     + (problems.length ? ' Check manually: ' + problems.join('; ') + '.' : '')
 }
+defineExpose({ dirty: computed(() => !!selected.value.length) })
 function close() {
   if (!selected.value.length || confirm('Discard the unsaved assignments in Quick Entry?')) emit('close')
 }

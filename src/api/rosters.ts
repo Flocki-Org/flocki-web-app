@@ -10,14 +10,18 @@ export interface Invitation {
   date: string
   time: string | null
 }
-export interface MyAssignment extends Invitation {
+export interface Delivery {
+  delivery?: string | null
+  unavailable?: boolean
+}
+export interface MyAssignment extends Invitation, Delivery {
   seriesId?: number
   originalDate?: string
   id: number
   revision: number
   response: RosterAnswer | null
 }
-export interface Absence {id:number; start:string; finish:string}
+export interface Absence {conflicts?:{label:string;date:string}[]; id:number; start:string; finish:string}
 export interface AssignmentWindow {
   absences?: Absence[]
   linked: boolean
@@ -36,13 +40,13 @@ export interface DutyInput {
   groupId: number | null
   planItemKind: 'reading' | null
 }
-export interface Duty extends DutyInput {
+export interface Duty extends DutyInput, Delivery {
   id: number
   departmentId: number
   revision: number
   state: 'draft' | 'published' | 'cancelled'
   response?: RosterAnswer | 'withdrawn' | null
-  teamReplies?: { name: string; response: RosterAnswer | null }[]
+  teamReplies?: (Delivery & {personId?:number; name: string; response: RosterAnswer | null })[]
   replyHidden?: boolean
   responseSource?: 'automatic' | 'assignee' | null
   assigneeName: string
@@ -117,5 +121,5 @@ export interface Seat { position:string; personId:number|null }
 export interface TeamSheet {
   slot?: number
   id:number; series:number; day:string; team:number; revision:number; draft:boolean; liveTeam:number
-  seats:Seat[]; live:(Seat & {assignment:number; response:RosterAnswer|null})[]
+  seats:Seat[]; live:(Seat & Delivery & {assignment:number; response:RosterAnswer|"withdrawn"|null})[]
 }

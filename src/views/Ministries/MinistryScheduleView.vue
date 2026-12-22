@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import TeamLineups from "./TeamLineups.vue"
 import DatePickerField from '@/components/Forms/DatePickerField.vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch, getCurrentInstance, onBeforeUnmount, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import RosterStatus from './RosterStatus.vue'
 import QuickRosterEntry from './QuickRosterEntry.vue'
@@ -27,7 +27,36 @@ const editing = ref<Duty | null>(null)
 const quick = ref(false)
 const tab = ref<'schedule' | 'setup'>(route.query?.setup === '1' ? 'setup' : 'schedule')
 const rosterableTeams = computed(() => services.value?.teams.filter(t => t.rosterable !== false) ?? [])
+const lineup = ref<InstanceType<typeof TeamLineups>>()
+const entry = ref<InstanceType<typeof QuickRosterEntry>>()
+let original = ''
+const dirty = () => lineup.value?.dirty || entry.value?.dirty ||
+  (!!draft.value && original !== JSON.stringify([chosen.value,draft.value]))
+function canLeave() {
+  if(saving.value || lineup.value?.busy) return false
+  return !dirty() || window.confirm('Discard your unsaved roster changes?')
+}
+function beforeUnload(event: BeforeUnloadEvent) {
+  if (dirty()) {
+    event.preventDefault()
+    event.returnValue = true
+  }
+}
+const router = getCurrentInstance()?.proxy?.$router
+let unregister: (()=>void) | undefined
+onMounted(()=>{
+  unregister=router?.beforeEach(()=>canLeave())
+  window.addEventListener('beforeunload',beforeUnload)
+})
+onBeforeUnmount(()=>{
+  unregister?.()
+  window.removeEventListener('beforeunload',beforeUnload)
+})
+function changeDate(value:string|null|undefined) {
+  if (value && value!==start.value && canLeave()) start.value=value
+}
 function switchTab(next: 'schedule' | 'setup') {
+  if (next===tab.value || !canLeave()) return
   tab.value = next
   draft.value = null
   quick.value = false
@@ -63,6 +92,7 @@ const duties = computed(() => {
 const forService = (service: RosterService) => slots.value.filter(s => s.serviceSeriesId === service.seriesId && s.serviceOriginalDate === service.originalDate)
 const standalone = computed(() => slots.value.filter(s => s.dutyDate).sort((a, b) => a.dutyDate!.localeCompare(b.dutyDate!)))
 const open = (service?: RosterService, slot?: Duty) => {
+  if (!canLeave()) return
   editing.value = slot || null
   chosen.value = slot ? (slot.personId ? 'person:' + slot.personId : 'team:' + slot.groupId) : ''
   draft.value = slot ? { ...slot } : {
@@ -72,6 +102,7 @@ const open = (service?: RosterService, slot?: Duty) => {
     planItemKind: service && readingMinistry.value ? 'reading' : null,
   }
   error.value = ''
+  original=JSON.stringify([chosen.value,draft.value])
   void nextTick(() => dutyEditor.value?.querySelector('input')?.focus())
 }
 const detail = (e: unknown, fallback: string) => {
@@ -144,11 +175,11 @@ async function cancel(slot: Duty) {
         <div>
           <p class="text-xs font-semibold uppercase tracking-widest text-sky-700">{{ services?.ministryName || 'Ministries' }}</p>
           <h1 class="mt-1 text-3xl font-semibold text-slate-900">{{ bibleReading ? 'Bible Reading' : 'Roster' }}</h1>
-          <p class="mt-1 text-sm text-slate-600">Publish to invite each person or team member to respond by Slack or email.</p>
+          <p class="mt-1 text-sm text-slate-600">{{ tab === 'setup' ? 'Changes to these defaults leave scheduled dates untouched.' : 'Save drafts privately. Publish when you’re ready to invite people.' }}</p>
         </div>
         <div v-if="services?.canEdit && tab === 'schedule' && !quick && !positioned" class="flex flex-wrap gap-2">
         <button class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" type="button" :disabled="busy || saving || !start"
-          @click="quick = true; draft = null; error = ''">{{ readingMinistry ? 'Quick entry readings' : 'Quick entry' }}</button>
+          @click="if(canLeave()){ quick = true; draft = null; error = '' }">{{ readingMinistry ? 'Quick entry readings' : 'Quick entry' }}</button>
         <button v-if="!leading && services.ministryType !== 'worship'" class="app-link-btn inline-flex gap-2" type="button" :disabled="busy || saving" @click="open()">
           <span aria-hidden="true">+</span> Standalone duty
         </button>
@@ -161,11 +192,11 @@ async function cancel(slot: Duty) {
       <button type="button" class="px-4 py-3 text-sm font-semibold border-b-2" :class="tab === 'setup' ? 'border-sky-700 text-sky-800' : 'border-transparent text-slate-600'" :aria-current="tab === 'setup' ? 'page' : undefined" @click="switchTab('setup')">Teams &amp; duties</button>
     </nav>
     <p v-if="tab === 'schedule' && leading && services?.canEdit" class="rounded-lg bg-sky-50 p-3 text-sm text-sky-900">Choose one leader per service. A draft replacement leaves the published leader in place until you publish.</p>
-    <div v-if="tab === 'schedule' && !quick" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
+    <div v-if="tab === 'schedule' && !quick && !lineup?.selected" class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-4">
       <div class="flex flex-wrap items-center gap-2">
-        <button type="button" class="app-link-btn" aria-label="Previous 13 weeks" @click="start = shift(start, -91)"><span aria-hidden="true">‹</span></button>
-        <DatePickerField v-model="start" aria-label="Start of roster window" required />
-        <button type="button" class="app-link-btn" aria-label="Next 13 weeks" @click="start = shift(start, 91)"><span aria-hidden="true">›</span></button>
+        <button type="button" class="app-link-btn" aria-label="Previous 13 weeks" @click="changeDate(shift(start, -91))"><span aria-hidden="true">‹</span></button>
+        <DatePickerField :model-value="start" @update:model-value="changeDate" aria-label="Start of roster window" required />
+        <button type="button" class="app-link-btn" aria-label="Next 13 weeks" @click="changeDate(shift(start, 91))"><span aria-hidden="true">›</span></button>
         <span v-if="start" class="text-sm text-slate-600">through {{ dateLabel(end) }}</span>
       </div>
       <button v-if="services?.canEdit && (!positioned || drafts.length)" type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
@@ -174,8 +205,8 @@ async function cancel(slot: Duty) {
     <p v-if="notice" class="text-sm text-emerald-700" role="status">{{ notice }}</p>
     <p v-if="error && !quick" class="rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }}</p>
 
-    <TeamLineups v-if="!busy && services?.canEdit && services.settings && !quick && !draft" :key="id+start+tab" :open-setup="tab==='setup'" :tabbed="true" @schedule="switchTab('schedule')" @setup="switchTab('setup')" :roster="services" :ministry="id" @saved="services=$event" />
-    <QuickRosterEntry v-if="tab === 'schedule' && quick && services"  :duties="duties" :services="services.services" :slots="slots" :people="services.people" :teams="rosterableTeams" :ministry-name="services.ministryName" :ministry-type="services.ministryType" :start="start" :saving="saving" :error="error"
+    <TeamLineups ref="lineup" v-if="!busy && services?.canEdit && services.settings && !quick && !draft" :key="id+start+tab" :open-setup="tab==='setup'" :tabbed="true" @schedule="switchTab('schedule')" @setup="switchTab('setup')" :roster="services" :ministry="id" @saved="services=$event" />
+    <QuickRosterEntry ref="entry" v-if="tab === 'schedule' && quick && services"  :duties="duties" :services="services.services" :slots="slots" :people="services.people" :teams="rosterableTeams" :ministry-name="services.ministryName" :ministry-type="services.ministryType" :start="start" :saving="saving" :error="error"
       @save="saveQuick" @close="quick = false; error = ''" />
 
     <form v-if="tab === 'schedule' && draft && !quick" ref="dutyEditor" class="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4" @submit.prevent="save">
