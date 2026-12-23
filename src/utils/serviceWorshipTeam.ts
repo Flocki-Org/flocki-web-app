@@ -1,9 +1,10 @@
 import type { Plan } from '@/api/events'
 
 export type WorshipTeamPlan = Pick<Plan, 'status' | 'worshipTeamGroupId' | 'worshipTeamGroupName'
-  | 'worshipTeamOptions' | 'rosteredWorshipTeam' | 'effectiveWorshipTeamGroupId' | 'effectiveWorshipTeamGroupName'>
+  | 'worshipTeamOptions' | 'rosteredWorshipTeam' | 'effectiveWorshipTeamGroupId' | 'effectiveWorshipTeamGroupName' | 'rosterCoverage'>
 
 export function serviceWorshipTeam(plan: WorshipTeamPlan | null, selectedId: number | null) {
+  if (plan?.rosterCoverage?.some(entry => entry.ministryKey === "worship")) return plan.rosteredWorshipTeam ?? null
   if (selectedId != null) {
     const option = plan?.worshipTeamOptions?.find(team => team.id === selectedId)
     return {
