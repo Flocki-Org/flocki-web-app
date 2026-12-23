@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { PlanItem } from '@/api/events'
-import { applyServiceLeaderDefaults } from './serviceLeaderDefaults'
+import { applyServiceLeaderDefaults, skipServiceLeaderDefault } from './serviceLeaderDefaults'
 
 const leader = { id: 3, name: 'Alex' }
 
@@ -22,9 +22,8 @@ describe('applyServiceLeaderDefaults', () => {
       item({ itemType: 'corporate_reading' }),
     ]
     applyServiceLeaderDefaults(items, leader)
-    expect(items.slice(0, 7).map(row => row.personId)).toEqual([3, 3, 3, 3, 3, 3, 3])
-    expect(items.slice(0, 7).every(row => row.personDisplayName === 'Alex')).toBe(true)
-    expect(items[7].personId).toBeNull()
+    expect(items.slice(0, 8).map(row => row.personId)).toEqual([3, 3, 3, 3, 3, 3, 3, 3])
+    expect(items.slice(0, 8).every(row => row.personDisplayName === 'Alex')).toBe(true)
     expect(items[8].personId).toBeNull()
   })
 
@@ -32,7 +31,7 @@ describe('applyServiceLeaderDefaults', () => {
     const items = [item({ itemType: 'song', title: 'Doxology' })]
     applyServiceLeaderDefaults(items, leader)
     items.push(item({ itemType: 'notices' }))
-    items.push(item({ itemType: 'prayer', title: 'Corporate prayer' }))
+    items.push(item({ itemType: 'prayer', title: 'Opening prayer' }))
     applyServiceLeaderDefaults(items, leader)
     expect(items[0].personId).toBeNull()
     expect(items[1].personId).toBe(3)
@@ -51,5 +50,21 @@ describe('applyServiceLeaderDefaults', () => {
     expect(items[1]).toMatchObject({ personId: null, personName: 'Guest host' })
     expect(items[2]).toMatchObject({ personId: 9, personDisplayName: 'Sam' })
     expect(items[3].personId).toBe(3)
+  })
+
+  it('does not restore the leader after the assignment is changed or cleared', () => {
+    const items = [
+      item({ itemType: 'prayer', title: 'Opening prayer', personId: 3, personDisplayName: 'Alex' }),
+      item({ itemType: 'notices', personId: 3, personDisplayName: 'Alex' }),
+    ]
+    items[0].personId = 9
+    items[0].personDisplayName = 'Sam'
+    skipServiceLeaderDefault(items[0])
+    items[1].personId = null
+    items[1].personDisplayName = ''
+    skipServiceLeaderDefault(items[1])
+    applyServiceLeaderDefaults(items, leader)
+    expect(items[0]).toMatchObject({ personId: 9, personDisplayName: 'Sam', skipLeaderDefault: true })
+    expect(items[1]).toMatchObject({ personId: null, skipLeaderDefault: true })
   })
 })

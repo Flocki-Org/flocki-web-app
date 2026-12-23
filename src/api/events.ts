@@ -172,6 +172,7 @@ export interface PlanItem {
   assignedGroupId?: number | null
   assignedGroupName?: string | null
   skipWorshipTeamDefault?: boolean
+  skipLeaderDefault?: boolean
   durationMinutes?: number | null
   notes?: string | null
   leaderCue?: string | null
@@ -474,6 +475,7 @@ export function itemPayload(item: PlanItem) {
     personName: item.personId ? null : item.personName || null,
     assignedGroupId: item.assignedGroupId ?? null,
     skipWorshipTeamDefault: item.itemType === 'song' && Boolean(item.skipWorshipTeamDefault),
+    skipLeaderDefault: Boolean(item.skipLeaderDefault),
     durationMinutes: item.durationMinutes ?? null,
     notes: item.notes || null,
     leaderCue: item.leaderCue?.trim() || null,
