@@ -1,7 +1,7 @@
 import type { PlanItem } from '@/api/events'
 
-const LEADER_ITEM_TYPES = new Set(['reading', 'notices', 'communion', 'offering'])
-const LEADER_ITEM_TITLES = new Set(['call to worship', 'corporate prayer'])
+const LEADER_ITEM_TYPES = new Set(['reading', 'prayer', 'notices', 'communion', 'offering'])
+const LEADER_ITEM_TITLES = new Set(['call to worship'])
 
 function normalisedTitle(title?: string | null) {
   return (title ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
@@ -17,12 +17,17 @@ export function itemUnassigned(item: Pick<PlanItem, 'personId' | 'personName' | 
   return !item.personId && !(item.personName ?? '').trim() && !item.assignedGroupId
 }
 
+export function skipServiceLeaderDefault(item: PlanItem) {
+  if (defaultsToServiceLeader(item)) item.skipLeaderDefault = true
+}
+
 export function applyServiceLeaderDefaults<T extends PlanItem>(
   items: T[],
   leader: { id: number; name: string } | null | undefined,
 ) {
   if (!leader?.id) return items
   for (const item of items) {
+    if (item.skipLeaderDefault) continue
     if (!defaultsToServiceLeader(item) || !itemUnassigned(item)) continue
     item.personId = leader.id
     item.personName = ''

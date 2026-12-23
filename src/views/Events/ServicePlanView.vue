@@ -32,7 +32,7 @@ import { PLAN_ITEM_TYPES, formatTime, planItemLabel, timeRange } from '@/utils/e
 import { blockEnd, durationBefore, movePlanBlock, removePlanRow, scheduledMinutes, sectionRangeEnd, sectionStarts, timingLabel } from '@/utils/servicePlanLayout'
 
 import { missingSongNumbers, songNeedsTitle } from './planSongValidation'
-import { applyServiceLeaderDefaults } from '@/utils/serviceLeaderDefaults'
+import { applyServiceLeaderDefaults, skipServiceLeaderDefault } from '@/utils/serviceLeaderDefaults'
 
 const props = defineProps<{ template?: boolean; namedTemplate?: boolean }>()
 const route = useRoute()
@@ -73,6 +73,7 @@ function setAssignmentGroup(item: PlanItem, event: Event) {
   item.skipWorshipTeamDefault = item.itemType === 'song' && value === 'none'
   item.assignedGroupId = group?.id ?? null
   item.assignedGroupName = group?.name ?? null
+  skipServiceLeaderDefault(item)
 }
 function assignmentName(item: PlanItem, includeDefault = true) {
   return [includeDefault ? effectiveGroupName(item) : item.assignedGroupName, item.personDisplayName || item.personName].filter(Boolean).join(' · ')
@@ -1104,6 +1105,7 @@ function useGuestReader(item: EditorItem) {
   item.personName = name
   item.personDisplayName = name
   item.rosterAssignmentId = null
+  skipServiceLeaderDefault(item)
   closeReaderPicker()
 }
 
@@ -1113,6 +1115,7 @@ const choosePerson = (index: number, person: { id: number; firstName?: string; l
   item.personId = person.id
   item.personName = ''
   item.personDisplayName = [person.preferredName || person.firstName, person.lastName].filter(Boolean).join(' ')
+  skipServiceLeaderDefault(item)
   personResults.value[item.editorId] = []
   personQuery.value[item.editorId] = ''
   if (changingReader.value === item.editorId) closeReaderPicker()
@@ -1122,6 +1125,7 @@ const clearPerson = (index: number) => {
   items.value[index].rosterAssignmentId = null
   items.value[index].personId = null
   items.value[index].personDisplayName = ''
+  skipServiceLeaderDefault(items.value[index])
 }
 
 function blankItem(item: PlanItem): EditorItem {
@@ -1633,7 +1637,7 @@ const printPlan = () => window.print()
                 </button>
               </li>
             </ul>
-            <input v-model="item.personName" class="app-field" placeholder="Guest name" />
+            <input v-model="item.personName" class="app-field" placeholder="Guest name" @input="skipServiceLeaderDefault(item)" />
           </template>
         </div>
 
