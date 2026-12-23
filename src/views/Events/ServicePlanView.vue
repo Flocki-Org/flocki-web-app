@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import ReplyBadge from '@/views/Ministries/ReplyBadge.vue'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import { hasAnyScope, hasPermission } from '@/accessSession'
@@ -17,7 +16,7 @@ import ServicePlanPrint from './ServicePlanPrint.vue'
 import RemoveServiceItemDialog from '@/components/events/RemoveServiceItemDialog.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
-import ServiceRosterCoverage from '@/components/events/ServiceRosterCoverage.vue'
+import ServiceMinistryRosters from '@/components/events/ServiceMinistryRosters.vue'
 import { type RosterPerson } from '@/api/ministryRosters'
 import { rostersApi, type DutyOption } from '@/api/rosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -971,14 +970,8 @@ const searchPeople = async (index: number) => {
   }
 }
 
-const coverageGaps = computed(() => (plan.value?.rosterCoverage ?? []).filter(entry =>
-  entry.state === 'cover' || entry.state === 'unassigned' || entry.duties.some(duty => duty.needsCover)
-))
 const leaderNeedsReview = computed(() => Boolean(plan.value?.leaderReview ||
   (plan.value?.leadingMinistryId && (!serviceLeader.value || ['declined', 'unavailable'].includes(plan.value.leaderReply ?? '')))))
-const awaitingRosterReplies = computed(() => (plan.value?.rosterDuties ?? []).filter(
-  duty => duty.personId && duty.responseExpected === true && !duty.response,
-).length)
 const eligibleReaders = computed(() => (plan.value?.rosterDuties ?? []).filter(duty =>
   duty.planItemKind === 'reading' && duty.personId !== null && duty.response !== 'declined' && duty.response !== 'withdrawn'))
 const rosterChoices = (item: PlanItem) => eligibleReaders.value.filter(duty =>
@@ -1271,54 +1264,28 @@ const printPlan = () => window.print()
       <p v-else-if="loadFailed" class="app-empty-state"><button type="button" class="app-link-btn" @click="load">Try loading again</button></p>
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
-      <details v-if="!isTemplate && plan && (plan.leadingMinistryId || plan.rosterCoverage?.length || fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam || plan.rosterDuties?.length || readerConflicts.length)"
+      <details v-if="!isTemplate && plan && (plan.leadingMinistryId || fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam)"
         :key="plan.occurrence.key" class="rounded-xl border border-slate-200 bg-white"
-        :open="leaderNeedsReview || !!readerConflicts.length || !!coverageGaps.length">
+        :open="leaderNeedsReview">
         <summary class="cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-50">
           People &amp; rosters
           <span v-if="leaderNeedsReview" class="ml-2 text-amber-900">Check service leader</span>
           <span v-else-if="serviceLeader" class="ml-2 font-normal text-slate-600">Leader · {{ serviceLeader.name }}</span>
           <span v-if="worshipTeamName" class="ml-2 font-normal text-slate-600">Worship · {{ worshipTeamName }}</span>
-          <span v-if="coverageGaps.length" class="ml-2 text-amber-900">Needs cover · {{ coverageGaps.map(entry => entry.name).join(', ') }}</span>
-          <span v-if="readerConflicts.length" class="ml-2 text-amber-900">Reader mismatch</span>
-          <span v-if="awaitingRosterReplies && plan.occurrence.status !== 'cancelled'" class="ml-2 inline-block rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
-            {{ awaitingRosterReplies }} awaiting reply
-          </span>
         </summary>
         <div class="space-y-3 px-3 pb-3">
           <ServiceLeaderPicker v-if="!loading && !loadFailed && plan?.leadingMinistryId && !isTemplate"
             :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :plan="plan"
             @updated="updateLeader" />
-          <ServiceRosterCoverage v-if="!isTemplate && plan && plan.rosterCoverage?.length" :plan="plan"
-            :series-id="seriesId" :date="date" @updated="updateLeader" />
           <ServiceWorshipTeam v-if="!isTemplate && plan && (fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam)"
             v-model="worshipTeamGroupId" :plan="plan" :can-edit="fullEditor && !rosterManaged('worship')" />
-          <details v-if="!isTemplate && plan?.occurrence.status !== 'cancelled' && (plan?.rosterDuties?.length || readerConflicts.length)"
-            class="rounded-xl border px-4 py-3" :class="readerConflicts.length ? 'border-orange-200 bg-orange-50' : 'border-sky-200 bg-sky-50'"
-            :open="readerConflicts.length > 0">
-            <summary class="cursor-pointer text-sm font-semibold" :class="readerConflicts.length ? 'text-orange-950' : 'text-sky-900'">Ministry roster
-              <span v-if="readerConflicts.length" class="font-normal"> · Reader mismatch</span>
-              <span v-else class="font-normal"> · {{ plan?.rosterDuties?.length }} scheduled</span>
-            </summary>
-            <ul v-if="readerConflicts.length" class="mt-2 space-y-2 text-sm text-orange-950">
-              <li v-for="{ item, match, assigned } in readerConflicts" :key="item.editorId" class="flex flex-wrap items-center justify-between gap-2">
-                <span><strong>{{ item.scriptureReference || item.title || 'Scripture reading' }}:</strong>
-                  {{ assigned }} is on the plan<span v-if="match">; {{ match.personName }} is on the roster.</span><span v-else>, but their roster assignment is no longer available.</span>
-                </span>
-                <button v-if="match && fullEditor" type="button" class="rounded-md border border-orange-300 bg-white px-3 py-2 font-semibold text-orange-950 hover:bg-orange-100 disabled:opacity-50"
-                  :disabled="saving" @click="useRosteredReader(item, match.id)">Use rostered reader</button>
-              </li>
-            </ul>
-            <ul class="mt-2 space-y-1 text-sm text-slate-700">
-              <li v-for="duty in plan?.rosterDuties" :key="duty.id">
-                <strong>{{ duty.personName }}</strong> · {{ duty.label }} <span class="text-slate-500">({{ duty.ministry }})</span>
-                <ReplyBadge v-if="duty.personId" class="ml-1" :response="duty.response" :expected="duty.responseExpected" />
-                <span v-if="items.some(item => item.rosterAssignmentId === duty.id && item.personId === duty.personId)" class="text-sky-800"> · Linked</span>
-              </li>
-            </ul>
-          </details>
         </div>
       </details>
+      <ServiceMinistryRosters v-if="!isTemplate && plan && plan.occurrence.status !== 'cancelled' && (plan.rosterCoverage?.length || plan.rosterDuties?.length || readerConflicts.length)"
+        :plan="plan" :series-id="seriesId" :date="date" :items="items" :reader-conflicts="readerConflicts"
+        :can-edit="fullEditor" :saving="saving" @updated="updateLeader"
+        @use-rostered-reader="({ item, dutyId }) => useRosteredReader(item, dutyId)"
+        @open-item="revealPlanItem" />
       <section v-if="!isTemplate && plan" class="rounded-xl border border-indigo-200 border-l-4 border-l-indigo-500 bg-indigo-50/40 p-4 sm:p-5" aria-label="Sermon and service theme">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
