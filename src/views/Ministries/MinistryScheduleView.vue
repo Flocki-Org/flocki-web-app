@@ -7,6 +7,7 @@ import RosterStatus from './RosterStatus.vue'
 import QuickRosterEntry from './QuickRosterEntry.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import { rostersApi, type Duty, type DutyInput, type Roster, type RosterService } from '@/api/rosters'
+import { eventsApi, type Plan } from '@/api/events'
 
 const props = defineProps<{ ministryId?: number; bibleReading?: boolean }>()
 const route = useRoute()
@@ -17,6 +18,8 @@ const dateLabel = (iso: string) => new Intl.DateTimeFormat('en-ZA', { weekday: '
 const start = ref(typeof route.query?.start === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.start) ? route.query.start : dateString(new Date()))
 const end = computed(() => shift(start.value, 90))
 const services = ref<Roster | null>(null)
+const leaderReviews = ref<Record<string, Plan>>({})
+const confirmingLeader = ref<string | null>(null)
 const busy = ref(false)
 const saving = ref(false)
 const error = ref('')
@@ -90,8 +93,15 @@ watch([id, start], async () => {
   error.value = ''
   draft.value = null
   quick.value = false
-  try { const data = await rostersApi.load(id.value, start.value, end.value); if (request === sequence) { services.value = data; if (!data.canEdit || !hasSetup.value) tab.value = 'schedule' } }
-  catch { if (request === sequence) { services.value = null; error.value = 'Could not load the roster.' } }
+  try {
+    const data = await rostersApi.load(id.value, start.value, end.value)
+    if (request === sequence) {
+      services.value = data
+      if (!data.canEdit || !hasSetup.value) tab.value = 'schedule'
+      await loadLeaderReviews(data, request)
+    }
+  }
+  catch { if (request === sequence) { services.value = null; leaderReviews.value = {}; error.value = 'Could not load the roster.' } }
   finally { if (request === sequence) busy.value = false }
 }, { immediate: true })
 
@@ -106,6 +116,39 @@ function dutyDay(row: Duty) {
   return row.dutyDate || scheduledDates.value.find(e => forService(e).some(s => s.id === row.id))?.date || row.serviceOriginalDate
 }
 const leading = computed(() => services.value?.ministryType === 'service-leading')
+const serviceKey = (service: RosterService) => service.seriesId + ':' + service.originalDate
+async function loadLeaderReviews(data: Roster, request: number) {
+  if (data.ministryType !== 'service-leading') {
+    leaderReviews.value = {}
+    return
+  }
+  const entries = await Promise.all(data.services.filter(service => !service.notRequired).map(async service => {
+    try { return [serviceKey(service), await eventsApi.plan(service.seriesId, service.originalDate)] as const }
+    catch { return null }
+  }))
+  if (request !== sequence) return
+  leaderReviews.value = Object.fromEntries(entries.filter((entry): entry is readonly [string, Plan] =>
+    !!entry && !!entry[1].leaderReview))
+}
+async function confirmLeader(service: RosterService) {
+  const key = serviceKey(service)
+  const plan = leaderReviews.value[key]
+  if (!plan?.serviceLeader?.id || confirmingLeader.value) return
+  confirmingLeader.value = key
+  error.value = ''
+  try {
+    await eventsApi.confirmServiceLeader(service.seriesId, service.originalDate, plan.serviceLeader.id, plan.leaderSlotId)
+    const latest = await eventsApi.plan(service.seriesId, service.originalDate)
+    if (latest.leaderReview) leaderReviews.value = { ...leaderReviews.value, [key]: latest }
+    else {
+      const next = { ...leaderReviews.value }
+      delete next[key]
+      leaderReviews.value = next
+    }
+    notice.value = 'Leader change confirmed.'
+  } catch (e) { error.value = detail(e, 'Could not confirm the leader change. Refresh the roster and try again.') }
+  finally { confirmingLeader.value = null }
+}
 const readingMinistry = computed(() => services.value?.ministryType === 'corporate-bible-reading')
 const positioned = computed(() => services.value?.ministryType === 'worship' && !!services.value.settings && !!(services.value.teams.length || services.value.lineups?.length))
 const duties = computed(() => {
@@ -206,6 +249,7 @@ async function publish() {
     warnings.value=[]
     result.forEach(update)
     notice.value = result.length === 1 ? 'One assignment published.' : result.length + ' assignments published.'
+    if (leading.value && services.value) await loadLeaderReviews(services.value, sequence)
   } catch (e) { error.value = detail(e, 'Could not publish the roster.') }
   finally { saving.value = false }
 }
@@ -342,6 +386,12 @@ async function cancel(slot: Duty) {
                 </div>
               </div>
               <p v-else class="mt-1 text-xs text-slate-500">No one rostered</p>
+              <div v-if="leading && leaderReviews[serviceKey(service)]" class="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+                <span>The final plan still shows {{ leaderReviews[serviceKey(service)].finalLeaderName || 'no leader' }}. Review the change.</span>
+                <button v-if="leaderReviews[serviceKey(service)].canFinalise && !['declined', 'unavailable'].includes(leaderReviews[serviceKey(service)].leaderReply ?? '')"
+                  class="app-link-btn" type="button" :disabled="saving || confirmingLeader === serviceKey(service)"
+                  @click="confirmLeader(service)">Confirm change</button>
+              </div>
             </div>
             <button v-if="!positioned && services.canEdit && service.status !== 'cancelled' && (!leading || !forService(service).length)" type="button" class="app-link-btn inline-flex items-center gap-1 justify-self-start"
               @click="open(service)"><span aria-hidden="true">+</span> {{ leading ? 'Assign leader' : 'Add duty' }}</button>

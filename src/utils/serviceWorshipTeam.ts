@@ -1,21 +1,45 @@
-import type { Plan } from '@/api/events'
+import type { Plan, WorshipTeamOption } from '@/api/events'
+import { rostersApi, type Roster } from '@/api/rosters'
 
-export type WorshipTeamPlan = Pick<Plan, 'status' | 'worshipTeamGroupId' | 'worshipTeamGroupName'
-  | 'worshipTeamOptions' | 'rosteredWorshipTeam' | 'effectiveWorshipTeamGroupId' | 'effectiveWorshipTeamGroupName' | 'rosterCoverage'>
+export type WorshipTeamPlan = Pick<Plan, 'rosteredWorshipTeam' | 'rosterCoverage' | 'occurrence'>
 
-export function serviceWorshipTeam(plan: WorshipTeamPlan | null, selectedId: number | null) {
-  if (plan?.rosterCoverage?.some(entry => entry.ministryKey === "worship")) return plan.rosteredWorshipTeam ?? null
-  if (selectedId != null) {
-    const option = plan?.worshipTeamOptions?.find(team => team.id === selectedId)
-    return {
-      id: selectedId,
-      name: option?.name || (plan?.worshipTeamGroupId === selectedId ? plan.worshipTeamGroupName : null) || 'Current team',
-    }
-  }
+export function worshipRosterMinistry(plan: Pick<Plan, 'rosterCoverage'> | null) {
+  const coverage = plan?.rosterCoverage ?? []
+  return coverage.find(entry => entry.ministryKey === 'worship')
+    ?? coverage.find(entry => /worship/i.test(entry.name))
+    ?? null
+}
+
+export function teamFromWorshipRoster(roster: Roster, seriesId: number, originalDate: string): WorshipTeamOption | null {
+  const lineup = roster.lineups?.find(row => row.series === seriesId && row.day === originalDate)
+  const lineupTeamId = lineup?.liveTeam || null
+  const slotTeamIds = [...new Set((roster.slots ?? [])
+    .filter(slot => slot.state === 'published'
+      && slot.serviceSeriesId === seriesId
+      && slot.serviceOriginalDate === originalDate
+      && slot.groupId
+      && !['declined', 'withdrawn'].includes(slot.response ?? ''))
+    .map(slot => slot.groupId!))]
+  const teamId = lineupTeamId ?? (slotTeamIds.length === 1 ? slotTeamIds[0] : null)
+  if (teamId == null) return null
+  const team = roster.teams.find(option => option.id === teamId)
+  return team ? { id: team.id, name: team.name } : { id: teamId, name: 'Current team' }
+}
+
+export async function resolveServiceWorshipTeam(plan: Plan | null): Promise<WorshipTeamOption | null> {
   if (!plan) return null
-  // A final plan with no stored team stays unchanged unless the editor explicitly
-  // chooses a team. Clearing an existing choice resumes the roster on save.
-  if (plan.status !== 'final' || plan.worshipTeamGroupId != null) return plan.rosteredWorshipTeam ?? null
-  if (plan.effectiveWorshipTeamGroupId == null) return null
-  return { id: plan.effectiveWorshipTeamGroupId, name: plan.effectiveWorshipTeamGroupName || 'Current team' }
+  if (plan.rosteredWorshipTeam) return plan.rosteredWorshipTeam
+  const ministry = worshipRosterMinistry(plan)
+  if (!ministry) return null
+  try {
+    const day = plan.occurrence.originalDate || plan.occurrence.date
+    const roster = await rostersApi.load(ministry.ministryId, day, day)
+    return teamFromWorshipRoster(roster, plan.occurrence.seriesId, day)
+  } catch {
+    return null
+  }
+}
+
+export function serviceWorshipTeam(plan: WorshipTeamPlan | null, rostered: WorshipTeamOption | null = null) {
+  return rostered ?? plan?.rosteredWorshipTeam ?? null
 }
