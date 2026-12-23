@@ -31,7 +31,7 @@ const load = async () => {
   try {
     const [result, ministryRows] = await Promise.all([
       eventsApi.types(true),
-      axios.get<MinistryOption[]>('/departments').then((r) => r.data).catch(() => []),
+      axios.get<MinistryOption[]>('/departments').then((r) => r.data),
     ])
     if (request === loadSequence) {
       ministries.value = Array.isArray(ministryRows) ? ministryRows : []
@@ -96,7 +96,7 @@ function detail(err: unknown) {
       <h1 class="grow">Event types</h1>
     </div>
     <div class="app-page-section space-y-5">
-      <form class="app-panel app-panel-pad grid gap-3 py-5 md:grid-cols-6" @submit.prevent="addType">
+      <form v-if="!loading && !loadFailed" class="app-panel app-panel-pad grid gap-3 py-5 md:grid-cols-6" @submit.prevent="addType">
         <input v-model="draft.name" class="app-field md:col-span-2" placeholder="New type name" />
         <input v-model="draft.colour" class="app-field" type="color" aria-label="Colour" />
         <select v-model="draft.defaultLocation" class="app-field">
@@ -113,7 +113,7 @@ function detail(err: unknown) {
 
       <LoadingIndicator v-if="loading" label="Loading event types…" />
       <div v-else-if="loadFailed" class="app-empty-state" role="alert">
-        Couldn't load event types. <button type="button" class="app-link-btn" @click="load">Try again</button>
+        Couldn't load event types or ministry links. <button type="button" class="app-link-btn" @click="load">Try again</button>
       </div>
       <div v-else class="space-y-4">
         <article v-for="type in types" :key="type.id" class="app-panel app-panel-pad space-y-3 py-5">

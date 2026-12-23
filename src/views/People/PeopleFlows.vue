@@ -837,7 +837,7 @@ const days = (c: Card) =>
         </select>
         <p v-if="compact && progress" class="hint">
           Drag a card to advance or finish. On touchscreens, hold then drag.
-          Press Enter to open a task or Space to advance it.
+          Press Enter or Space to open a task and its comments.
         </p>
         <div
           v-if="dragging && compact"
@@ -920,12 +920,6 @@ const days = (c: Card) =>
                 type="button"
                 :aria-label="'Open task and comments for ' + c.name"
                 @click="opened = c"
-                @keydown.space.exact="
-                  compact &&
-                  progress &&
-                  !busy &&
-                  ($event.preventDefault(), command(flow, c.person, c))
-                "
                 draggable="false"
               >
                 <PersonAvatar

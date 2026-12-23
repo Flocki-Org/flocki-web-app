@@ -201,7 +201,7 @@ function summary(p: Resident) {
               <div class="total"><h2>{{ results.length }} {{ results.length === 1 ? 'person' : 'people' }}</h2><span>{{ mapped }} mapped</span></div>
               <p v-if="suggest">Largest cluster of mapped, unenrolled people outside scheduled coverage, within {{ radius }} km of one home. The dashed circle shows a possible area. No host has been chosen.</p>
               <p v-if="gaps">Look for clusters outside {{ radius }} km of any scheduled study venue.</p>
-              <p v-if="mode === 'Optimise' && focus === 'Closer study'">A different scheduled study is closer than the current one.</p>
+              <p v-if="mode === 'Optimise' && focus === 'Closer study'">These people have a closer scheduled study by straight-line distance. Check travel time and capacity before suggesting a move.</p>
               <p v-if="mode === 'People to invite' && cohort === 'Unenrolled'">No active study membership. Some may already visit a study.</p>
               <p v-if="mode === 'People to invite' && cohort === 'No recorded attendance'">Enrolled, with complete registers and no present marks.</p>
               <p v-if="mode === 'People to invite' && cohort === 'Incomplete records'">Enrolled, with missing registers or marks. Attendance is uncertain.</p>
@@ -230,7 +230,7 @@ function summary(p: Resident) {
         <footer>
           <span v-if="overlay === 'homes'">Areas connect outermost member homes. Two homes form a line.</span>
           <span v-else>Distances use straight lines between homes and venues.</span>
-          Scheduled venues use the next meeting in the coming 90 days. Possible hosts have dashed borders.
+          Scheduled venues use the next meeting in the coming 90 days. Dashed borders mark possible hosts. Confirm willingness and space with each person first.
           <span v-if="plan.missingVenues.length">Missing coordinates for {{ plan.missingVenues.join(', ') }}.</span>
         </footer>
       </template>

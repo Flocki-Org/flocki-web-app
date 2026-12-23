@@ -62,6 +62,7 @@ const loadRequest = () => ({ songIds: selected.value.map(item => item.id) })
   <div class="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.9fr)]">
     <section class="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6" aria-labelledby="booklet-song-heading">
       <h2 id="booklet-song-heading" class="font-semibold text-slate-900">Add songs</h2>
+      <p role="status" class="mt-1 text-sm text-slate-600">{{ selected.length }} of 40 songs selected{{ selected.length === 40 ? ' · Remove a song to add another.' : '' }}</p>
       <label for="booklet-song-search" class="sr-only">Find a song for the booklet</label>
       <div class="relative mt-3">
         <svg class="pointer-events-none absolute top-1/2 left-3 h-5 w-5 -translate-y-1/2 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">

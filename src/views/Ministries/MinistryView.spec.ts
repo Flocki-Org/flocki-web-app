@@ -103,3 +103,29 @@ it('links to Events as its own ministry page and keeps the address map available
   expect(view.get('a.app-link-btn[href="/ministries/1/address-map"]').text()).toContain('Address map')
   view.unmount()
 })
+
+it('recovers a failed ministry request and shows setup only for the coordinated ministry', async () => {
+  const get = vi.fn().mockRejectedValueOnce(Error('offline')).mockResolvedValue({ data: {
+    id: 7, name: 'Music', ministryType: 'worship', rosterEnabled: true, groups: [],
+  } })
+  const identity: AccessIdentity = {
+    user: { id: 1, firstName: 'Pat', lastName: 'Smith', email: 'pat@example.org' },
+    grants: [], roles: [], superadmin: false, ledMinistryIds: [8],
+  }
+  setAccessIdentity(identity)
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { name: 'ministry', path: '/ministries/:id', component: MinistryView },
+  ] })
+  await router.push('/ministries/7')
+  const view = mount(MinistryView, { global: { plugins: [router], provide: { axios: { get } },
+    stubs: { RouterLink: true, PersonSearch: true, Dialog: true, Toaster: true } } })
+  await flushPromises()
+  await view.get('[role=alert] button').trigger('click')
+  await flushPromises()
+  expect(view.get('h1').text()).toContain('Music')
+  expect(view.find('[aria-label="Coordinator setup"]').exists()).toBe(false)
+  setAccessIdentity({ ...identity, ledMinistryIds: [7] })
+  await flushPromises()
+  expect(view.find('[aria-label="Coordinator setup"]').exists()).toBe(true)
+  view.unmount()
+})

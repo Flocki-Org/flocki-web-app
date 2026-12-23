@@ -89,7 +89,7 @@ const router = createRouter({
         {
           path: 'people/settings',
           name: 'people-settings',
-          component: () => import('@/views/EmptyView.vue'),
+          redirect: { name: 'people' },
         },
         {
           path: 'people',
@@ -316,7 +316,7 @@ const router = createRouter({
         {
           path: 'giving',
           name: 'giving',
-          component: () => import('@/views/EmptyView.vue'),
+          redirect: { name: 'dashboard' },
         },
         {
           path: 'website',

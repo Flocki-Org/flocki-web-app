@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { accessIdentity, hasPermission } from '@/accessSession'
+import CoordinatorSetup from './CoordinatorSetup.vue'
 import LeadershipPanel from './LeadershipPanel.vue'
 import LeaderMigration from './LeaderMigration.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -39,7 +40,7 @@ const visibleMembers = computed(() => {
 })
 const unassigned = ref<Record<string, any>[]>([])
 const isLoading = ref(true)
-const showError = ref(false)
+
 const notice = ref('')
 const actionError = ref('')
 const addingLeader = ref(false)
@@ -67,12 +68,28 @@ function canManageMembers(id: number) {
     accessIdentity.value?.managedGroupIds?.includes(id) || accessIdentity.value?.coordinatedGroupIds?.includes(id) || accessIdentity.value?.administeredGroupIds?.includes(id)
 }
 
-const loadUnassigned = () => {
-  axios.get('/groups', { params: { unassigned: true, page: 1, page_size: 100 } }).then((response) => {
-    unassigned.value = response.data.items || []
-  }).catch(() => {
-    unassigned.value = []
-  })
+const groupLoadFailed = ref(false)
+const loadingGroups = ref(false)
+const groupSearch = ref('')
+const matchingGroups = computed(() => unassigned.value.filter(group =>
+  group.name.toLowerCase().includes(groupSearch.value.trim().toLowerCase())))
+const loadUnassigned = async () => {
+  if (loadingGroups.value) return
+  loadingGroups.value = true
+  groupLoadFailed.value = false
+  try {
+    const groups = []
+    for (let page = 1; ; page++) {
+      const { data } = await axios.get('/groups', { params: { unassigned: true, page, page_size: 100 } })
+      groups.push(...data.items)
+      if (!data.items.length || groups.length >= (data.total ?? groups.length)) break
+    }
+    unassigned.value = groups
+  } catch {
+    groupLoadFailed.value = true
+  } finally {
+    loadingGroups.value = false
+  }
 }
 
 const loadMinistry = (id) => {
@@ -84,10 +101,9 @@ const loadMinistry = (id) => {
       isLoading.value = false
     })
     .catch(() => {
-      showError.value = true
+      ministry.value = null
       isLoading.value = false
     })
-  loadUnassigned()
 }
 
 loadMinistry(route.params.id)
@@ -118,6 +134,21 @@ const removeLeader = async (personId: number, name: string) => {
   }
 }
 
+const typeStatus = ref<'loading' | 'ready' | 'failed'>('loading')
+let typeRequest = 0
+async function loadTypes() {
+  const request = ++typeRequest
+  typeStatus.value = 'loading'
+  try {
+    const rows = await eventsApi.types(true)
+    if (request !== typeRequest) return
+    eventTypes.value = rows
+    typeStatus.value = 'ready'
+  } catch {
+    if (request === typeRequest) typeStatus.value = 'failed'
+  }
+}
+
 const openEdit = () => {
   if (!ministry.value) return
   draft.value = {
@@ -134,9 +165,7 @@ const openEdit = () => {
     eventTypeIds: eventTypeIdsOf(ministry.value),
   }
   editing.value = true
-  eventsApi.types(true).then((rows) => {
-    eventTypes.value = rows
-  }).catch(() => { eventTypes.value = [] })
+  void loadTypes()
 }
 
 const saveMinistry = async () => {
@@ -145,6 +174,9 @@ const saveMinistry = async () => {
     return
   }
   saving.value = true
+  const previousLinks = eventTypeIdsOf(ministry.value)
+  const linksChanged = JSON.stringify(previousLinks) !== JSON.stringify(draft.value.eventTypeIds)
+  let detailsSaved = false
   try {
     const response = await axios.put(`/departments/${ministry.value.id}`, {
       name: draft.value.name.trim(),
@@ -158,19 +190,26 @@ const saveMinistry = async () => {
       ...(draft.value.ministryType ? { ministryType: draft.value.ministryType } : {}),
       ...(draft.value.ministryType === 'custom' ? { customTypeLabel: draft.value.customTypeLabel.trim() } : {}),
     })
-    ministry.value = response.data
-    await axios.put(`/departments/${ministry.value.id}/event-types`, { eventTypeIds: draft.value.eventTypeIds })
-    ministry.value = { ...ministry.value, eventTypeIds: draft.value.eventTypeIds }
+    ministry.value = { ...response.data, eventTypeIds: previousLinks }
+    detailsSaved = true
     window.dispatchEvent(new Event('flocki-pinned-ministries-changed'))
+    if (linksChanged) {
+      await axios.put(`/departments/${ministry.value.id}/event-types`, { eventTypeIds: draft.value.eventTypeIds })
+      ministry.value = { ...ministry.value, eventTypeIds: draft.value.eventTypeIds }
+    }
     editing.value = false
   } catch (err) {
-    actionError.value = messageOf(err, "Couldn't save this ministry.")
+    actionError.value = detailsSaved
+      ? "Ministry details saved. Couldn't save event types. Check your selections and save again."
+      : messageOf(err, "Couldn't save this ministry.")
   } finally {
     saving.value = false
   }
 }
 
 const openAddGroup = () => {
+  groupSearch.value = ''
+  void loadUnassigned()
   groupMode.value = 'new'
   groupDraft.value = { name: '', description: '', rosterable: true }
   existingGroupId.value = ''
@@ -238,10 +277,12 @@ const unassignGroup = async (groupId: number, name: string) => {
 </script>
 
 <template>
-  <Toaster message="Couldn't retrieve this ministry." type="error" :show="showError" @close="showError = false"></Toaster>
   <Toaster :message="notice" type="success" :show="Boolean(notice)" @close="notice = ''"></Toaster>
   <Toaster :message="actionError" type="error" :show="Boolean(actionError)" @close="actionError = ''"></Toaster>
   <LoadingIndicator v-if="isLoading" label="Loading ministry…" />
+  <div v-else-if="!ministry" class="app-empty-state" role="alert">
+    Couldn't load this ministry. <button class="app-link-btn" @click="loadMinistry(route.params.id)">Try again</button>
+  </div>
   <div v-else class="app-page">
     <div class="app-page-header">
       <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="{ name: 'ministries' }" aria-label="Back to ministries">
@@ -265,10 +306,16 @@ const unassignGroup = async (groupId: number, name: string) => {
       </p>
       <LeaderMigration v-if="ministry.active !== false && ministry.ministryType === 'service-leading'" @linked="loadMinistry(route.params.id)" />
     </template>
-    <nav v-if="ministry" aria-label="Ministry sections" class="mb-4 flex flex-wrap items-center gap-2 border-b border-slate-200">
+    <nav v-if="ministry" aria-label="Ministry sections" class="mx-main-lr mb-4 flex flex-wrap items-center gap-2 border-b border-slate-200">
       <button v-for="tab in sections" :key="tab" type="button" class="border-b-2 px-4 py-3 text-sm font-semibold" :aria-pressed="section === tab"
         :class="section === tab ? 'border-sky-700 text-sky-800' : 'border-transparent text-slate-600'" @click="section = tab">{{ tab }}</button>
     </nav>
+    <CoordinatorSetup class="mx-main-lr"
+      @members="memberView = 'groups'"
+      v-if="section === 'Overview' && ministry.active !== false && ministry.rosterEnabled &&
+        (hasPermission('departments.edit') || accessIdentity?.ledMinistryIds?.includes(ministry.id) || accessIdentity?.rosterMinistryIds?.includes(ministry.id))"
+      :ministry-id="ministry.id" :ministry-type="ministry.ministryType" :groups="ministry.groups || []"
+    />
     <section v-if="ministry && section === 'Leadership'" class="space-y-4">
         <div class="app-panel app-panel-pad py-6">
           <h2>Ministry coordinators</h2>
@@ -295,7 +342,7 @@ const unassignGroup = async (groupId: number, name: string) => {
     <div class="app-detail-grid" v-else-if="ministry">
       <div class="app-detail-primary space-y-4">
         <section class="app-panel">
-          <header class="app-panel-pad flex flex-wrap items-start justify-between gap-3 py-5">
+          <header id="ministry-members" tabindex="-1" class="app-panel-pad flex flex-wrap items-start justify-between gap-3 py-5">
             <div class="min-w-0">
               <h2>Membership</h2>
               <p class="mt-1 text-sm text-slate-600">{{ combinedGroup ? 'Update members in the individual groups.' : 'Browse by group or find someone by name.' }}</p>
@@ -306,7 +353,7 @@ const unassignGroup = async (groupId: number, name: string) => {
             <button type="button" :aria-pressed="memberView === 'groups'"
               class="rounded-lg px-3 py-2 text-sm font-semibold"
               :class="memberView === 'groups' ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-50'"
-              @click="memberView = 'groups'">Groups <span class="ml-1 text-xs">{{ ministry.groups?.length || 0 }}</span></button>
+              @click="memberView = 'groups'">Groups <span class="ml-1 text-xs">{{ (ministry.groups?.length || 0) - (combinedGroup ? 1 : 0) }}</span></button>
             <button type="button" :aria-pressed="memberView === 'members'"
               class="rounded-lg px-3 py-2 text-sm font-semibold"
               :class="memberView === 'members' ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-50'"
@@ -388,8 +435,11 @@ const unassignGroup = async (groupId: number, name: string) => {
         v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled" :can-pin="accessIdentity?.superadmin"
         :current-label="ministry?.ministryTypeLabel || 'Unclassified'" />
-      <RouterLink v-if="ministry?.rosterEnabled && editing" class="app-link-btn" :to="{name:'ministry-schedule',params:{id:ministry.id},query:{setup:'1'}}">Roster settings</RouterLink>
-      <MinistryEventTypeLinks v-if="editing" v-model="draft.eventTypeIds" :ministry-type="ministry?.ministryType" :types="eventTypes" />
+      <p v-if="typeStatus === 'loading'" role="status">Loading event types…</p>
+      <p v-else-if="typeStatus === 'failed'" role="alert">Event types unavailable. Existing links will be kept.
+        <button type="button" class="app-link-btn" @click="loadTypes">Retry</button>
+      </p>
+      <MinistryEventTypeLinks v-else-if="editing" v-model="draft.eventTypeIds" :ministry-type="ministry?.ministryType" :types="eventTypes" />
     </div>
     <template #controls>
       <div class="flex items-center">
@@ -401,7 +451,7 @@ const unassignGroup = async (groupId: number, name: string) => {
 
   <Dialog :show="addingGroup" title="Add group" size="lg" :is-form="true" @close="closeAddGroup" @submit="submitGroup">
     <div class="space-y-4">
-      <div v-if="unassigned.length" class="app-segmented">
+      <div class="app-segmented">
         <button type="button" :class="{ 'is-active': groupMode === 'new' }" @click="groupMode = 'new'">New group</button>
         <button type="button" :class="{ 'is-active': groupMode === 'existing' }" @click="groupMode = 'existing'">Existing group</button>
       </div>
@@ -412,9 +462,14 @@ const unassignGroup = async (groupId: number, name: string) => {
         <label v-if="ministry?.rosterEnabled" class="block rounded-lg border p-3 text-sm"><span class="flex gap-2 font-semibold"><input type="checkbox" v-model="groupDraft.rosterable" /> Can be rostered for events</span><span class="mt-1 block text-slate-600">Turn off for a full ministry group used for announcements or membership.</span></label>
       </div>
       <div v-else class="space-y-2">
-        <p class="text-sm text-gray-500">These groups are not in a ministry yet.</p>
+        <p v-if="loadingGroups" role="status">Loading groups…</p>
+        <p v-else-if="groupLoadFailed" role="alert">Couldn't load groups. <button type="button" class="app-link-btn" @click="loadUnassigned">Retry</button></p>
+        <template v-else>
+          <input v-if="unassigned.length" v-model="groupSearch" type="search" class="app-field" aria-label="Find an unassigned group" placeholder="Find an unassigned group" />
+          <p v-if="!matchingGroups.length">{{ unassigned.length ? 'No matching groups.' : 'No unassigned groups available.' }}</p>
+        </template>
         <label
-          v-for="group in unassigned"
+          v-for="group in loadingGroups || groupLoadFailed ? [] : matchingGroups"
           :key="group.id"
           class="flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm"
           :class="existingGroupId === group.id ? 'border-sky-500 bg-sky-50' : 'border-gray-200'"

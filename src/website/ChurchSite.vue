@@ -49,6 +49,8 @@ const sermons = computed(() =>
 const playing = ref('')
 const visit = computed(() => pages.value.find((p) => p.slug === 'visit'))
 const nextService = computed(() => props.data.services[0])
+const earlierEvent = computed(() => props.data.events.find(event =>
+  nextService.value && event.day && event.day < nextService.value.day))
 const regularServices = computed(() => props.data.regularServices ?? [])
 function regularTime(start: string | null, end: string | null) {
   return start && end ? `${start}–${end}` : start
@@ -211,11 +213,14 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
             </svg>
           </div>
           <div>
-            <small>Next service</small><strong>{{ nextService.title }}</strong>
+            <small>Next regular service</small><strong>{{ nextService.title }}</strong>
           </div>
           <div class="when">
             {{ date(nextService.day) }} <b>{{ nextService.time }}</b>
           </div>
+          <a v-if="earlierEvent && pages.some(page => page.slug === 'events')" :href="url('events')" @click="go($event, 'events')">
+            Coming up first · {{ earlierEvent.title }} · {{ date(earlierEvent.day) }}
+          </a>
           <a v-if="visit" :href="url('visit')" @click="go($event, 'visit')">Visitor information</a>
         </aside>
         <div v-if="p.slug === 'visit' && regularServices.length" class="service-hours">

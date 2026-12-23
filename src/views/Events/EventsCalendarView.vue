@@ -55,15 +55,17 @@ const agendaDays = computed(() =>
 
 const onDate = (date: string) => byDate.value.get(date) ?? []
 
+const dutiesUnavailable = ref(false)
 let loadSequence = 0
 const load = async () => {
   const request = ++loadSequence
   loading.value = true
+  dutiesUnavailable.value = false
   standaloneDuties.value = []
   if (!selectedTypeIds.value.length && !groupId.value) {
     void rostersApi.calendar(isoDate(range.value.start), isoDate(range.value.end)).then(rows => {
       if (request === loadSequence) standaloneDuties.value = rows
-    }).catch(() => {})
+    }).catch(() => { if (request === loadSequence) dutiesUnavailable.value = true })
   }
   loadFailed.value = false
   try {
@@ -199,6 +201,9 @@ function messageOf(err: unknown) {
         </button>
       </div>
 
+      <p v-if="dutiesUnavailable" role="alert" class="rounded-lg bg-amber-50 p-3 text-sm">
+        Standalone duties could not be loaded. <button class="app-link-btn" @click="load">Retry</button>
+      </p>
       <LoadingIndicator v-if="loading" label="Loading events…" />
 
       <div v-else-if="loadFailed" class="app-empty-state" role="alert">

@@ -59,12 +59,6 @@ export const defaultMenu: MenuSection[] = [
         },
         openForPath: '/households',
       },
-      {
-        name: "Settings",
-        to: {
-          name: 'people-settings'
-        }
-      },
     ]
   },
   {
@@ -152,17 +146,10 @@ export const defaultMenu: MenuSection[] = [
       { name: "Church details", to: { name: 'church-settings' }, openForPath: '/settings/church' },
       { name: 'Notification rules', to: { name: 'notification-rules' }, openForPath: '/settings/notifications' },
       { name: "Integrations", key: "slack-settings", to: { name: "integrations" }, openForPath: "/settings/integrations" },
-      { name: 'People Flows', to: { name: 'flow-settings' }, openForPath: '/settings/people-flows' },
+      { name: 'Flow defaults', to: { name: 'flow-settings' }, openForPath: '/settings/people-flows' },
       { name: "Menu order", to: { name: 'menu-order' }, openForPath: '/settings/menu' },
       { name: "Users & Access", to: { name: 'users-and-access' }, openForPath: '/settings/access' },
     ]
-  },
-  {
-    name: "Giving",
-    to: {
-      name: 'giving'
-    },
-    svgIcon: "M20,8H4V6H20M20,18H4V12H20M20,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V6C22,4.89 21.1,4 20,4Z"
   },
   {
     name: "Website",

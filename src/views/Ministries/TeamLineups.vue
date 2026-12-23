@@ -531,7 +531,7 @@ async function reviewDrafts() {
       <template v-if="editing">
         <template v-if="teamMode">
           <p class="text-slate-600">
-            Switch groups on to schedule them. Select a group to edit its usual line-up.
+            Turn on the groups you schedule. Leave announcement groups off. Select a team to change its usual line-up below.
           </p>
           <div class="divide-y rounded-xl border border-slate-200 overflow-hidden">
             <div
@@ -561,6 +561,9 @@ async function reviewDrafts() {
                         : 'No positions yet'
                   }}</span
                 >
+                <span v-if="enabled(g.id)" class="block text-xs font-semibold text-sky-800">
+                  {{ team === g.id ? 'Editing below' : positionCount(g.id) ? 'Edit positions' : 'Add positions' }}
+                </span>
               </button>
               <span v-if="g.shared" class="text-xs text-slate-600">Shared group</span>
               <button

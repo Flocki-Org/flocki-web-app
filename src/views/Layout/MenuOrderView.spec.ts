@@ -54,7 +54,7 @@ it('reorders sections and their own links on save, preserving invisible saved ke
   expect(firstInSidebar(view)).toBe('Services')
   expect(view.get('main').text()).not.toContain('Users & Access')
   expect(namesInSection(view, 'services')).not.toContain('Sermons')
-  expect(namesInSection(view, 'settings')).toEqual(['Church details', 'Integrations', 'People Flows', 'Menu order'])
+  expect(namesInSection(view, 'settings')).toEqual(['Church details', 'Integrations', 'Flow defaults', 'Menu order'])
   expect(namesInSection(view, 'people')).toContain('People Flows')
   expect(namesInSection(view, 'events')).toEqual(['Calendar', 'Event list', 'Venues', 'Event types'])
   await clickText(view, 'Services2 links')
@@ -153,7 +153,7 @@ it('only shows Notification rules after capability is confirmed for the current 
 it('drafts multi-position drops on separate section and link lists, then saves the result', async () => {
   const view = render()
   await flushPromises()
-  await clickText(view, 'People5 links')
+  await clickText(view, 'People4 links')
   const top = view.getComponent<typeof VueDraggable>('ol[aria-label="Menu sections"]')
   const people = view.getComponent<typeof VueDraggable>('#menu-links-people')
   expect(top.props('handle')).toBe('.section-handle')
@@ -167,7 +167,7 @@ it('drafts multi-position drops on separate section and link lists, then saves t
   const links = people.props('modelValue') as MenuLink[]
   people.vm.$emit('update:modelValue', [...links.slice(1), links[0]])
   await flushPromises()
-  expect(namesInSection(view, 'people')).toEqual(['People Flows', 'Address map', 'Households', 'Settings', 'All people'])
+  expect(namesInSection(view, 'people')).toEqual(['People Flows', 'Address map', 'Households', 'All people'])
   expect(namesInSection(view, 'services')).toEqual(['All Services', 'Service templates'])
   expect(firstInSidebar(view)).toBe('Services')
   expect(put).not.toHaveBeenCalled()
@@ -175,7 +175,7 @@ it('drafts multi-position drops on separate section and link lists, then saves t
   await flushPromises()
   expect(firstInSidebar(view)).toBe('People')
   expect(put.mock.calls[0]![1].sections.slice(0, 2)).toEqual([
-    { key: 'people', links: ['people-flows', 'people-address-map', 'households', 'people-settings', 'people'] },
+    { key: 'people', links: ['people-flows', 'people-address-map', 'households', 'people'] },
     sections[1],
   ])
   view.unmount()
@@ -202,5 +202,19 @@ it('discards a drop and disables dragging while saving', async () => {
   finish!()
   await flushPromises()
   expect(top.props('disabled')).toBe(false)
+  view.unmount()
+})
+
+it('retries a failed rules check on focus and stops once confirmed', async () => {
+  const probe = vi.fn().mockRejectedValueOnce(Error('timeout')).mockResolvedValue({ data: { canManage: true } })
+  get.mockImplementation((url: string) => url === '/notification-rules' ? probe() : Promise.resolve({ data: url === PATH ? { sections } : pins }))
+  const view = render()
+  await flushPromises()
+  expect(namesInSection(view, 'settings')).not.toContain('Notification rules')
+  window.dispatchEvent(new Event('focus'))
+  await flushPromises()
+  expect(namesInSection(view, 'settings')).toContain('Notification rules')
+  window.dispatchEvent(new Event('focus'))
+  expect(probe).toHaveBeenCalledTimes(2)
   view.unmount()
 })

@@ -46,3 +46,18 @@ it('submits the selected native date range without converting dates into timesta
   await flushPromises()
   expect(api.songUsage).toHaveBeenLastCalledWith('2026-11-30', '2026-12-01')
 })
+
+it('requires an updated report before exporting a changed date range', async () => {
+  api.songUsage.mockResolvedValue([])
+  const view = mountReport()
+  await flushPromises()
+  expect(download(view).attributes('disabled')).toBeUndefined()
+  view.getComponent({ name: 'DateRangeFields' }).vm.$emit('update:start', '2019-01-01')
+  await flushPromises()
+  expect(download(view).attributes('disabled')).toBeDefined()
+  expect(view.text()).toContain('Select Update')
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  expect(download(view).attributes('disabled')).toBeUndefined()
+  expect(api.songUsage).toHaveBeenLastCalledWith('2019-01-01', expect.any(String))
+})

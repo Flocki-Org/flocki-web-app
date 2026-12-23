@@ -92,12 +92,9 @@ const login = async () => {
       <div class="mx-auto w-full max-w-md flex-1">
         <h1 class="mt-10 text-center sm:mt-16 lg:mt-20">Sign in</h1>
         <p class="mt-2 text-center text-sm text-gray-500">Welcome back to your church workspace.</p>
-        <div class="mt-8 mb-5 text-center sm:mt-10">
-          <button type="button" class="inline-flex cursor-pointer items-center rounded-md border border-gray-200 bg-white px-4 py-2 text-sm font-medium text-gray-700 shadow-sm transition-colors hover:bg-gray-50"><img class="mr-2" src="@/assets/icon-google.png" width="20" height="20" alt="">Sign in with Google</button>
-        </div>
-        <div class="mb-8 border-b border-gray-200 text-center"><span class="relative top-2.5 bg-main px-4 text-xs uppercase tracking-wide text-gray-400">or</span></div>
+
         <div class="mb-4 rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-700" :class="{ hidden: !error }">{{ error }}</div>
-        <form class="w-full" @submit.prevent="login">
+        <form class="mt-8 w-full" @submit.prevent="login">
           <div class="mb-4">
             <Label class="pl-3" for-id="email">Email</Label>
             <Input id="email" type="email" placeholder="Your email address" v-model="credentials.email"></Input>
@@ -118,8 +115,7 @@ const login = async () => {
           </div>
         </form>
         <div class="mt-10 text-center sm:mt-12">
-          Don't have an account?
-          <a href="#">Sign-up</a>.
+          Need access? Ask your church administrator for an invitation.
         </div>
       </div>
     </div>
