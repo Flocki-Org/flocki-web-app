@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=https://render.com/schema/render.yaml.json
+# Declares the existing flocki-admin static site and the first-party session rewrite.
+# Keep /browser-auth/* above the SPA fallback so GET /browser-auth/status reaches the API.
+services:
+  - type: web
+    name: flocki-admin
+    runtime: static
+    branch: main
+    buildCommand: npm run build-only
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /browser-auth/*
+        destination: https://flocki-api.onrender.com/browser-auth/*
+      - type: rewrite
+        source: /*
+        destination: /index.html

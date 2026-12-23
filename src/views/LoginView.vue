@@ -106,7 +106,7 @@ const login = async () => {
           <label v-if="cookieReady" class="mb-6 flex items-start gap-3 rounded-lg border border-gray-200 bg-white px-4 py-3 text-sm">
             <input v-model="trustedDevice" type="checkbox" class="mt-0.5 h-4 w-4 accent-sky-700" aria-labelledby="trusted-device-label" aria-describedby="trusted-device-help">
             <span>
-              <span id="trusted-device-label" class="block font-medium text-gray-900">Keep me signed in for 14 days</span>
+              <span id="trusted-device-label" class="block font-medium text-gray-900">Keep me signed in</span>
               <span id="trusted-device-help" class="mt-0.5 block text-xs text-gray-600">Only choose this on a device you trust. Otherwise, you’ll stay signed in for up to 8 hours.</span>
             </span>
           </label>
