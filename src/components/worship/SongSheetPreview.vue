@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import type { AxiosInstance } from 'axios'
 import { computed, inject, ref, watch } from 'vue'
+import SongSheetViewer from './SongSheetViewer.vue'
+import { openPdfDocument, renderPdfThumbnail } from './pdfDocument'
 import { sheetPath, sheetTypeLabels, type SongSheet } from './songSheets'
 
 const props = defineProps<{ songId: number; sheet: SongSheet }>()
 const axios = inject<AxiosInstance>('axios')!
 const src = ref('')
 const preview = ref('')
+const pageCount = ref(0)
 const failed = ref(false)
 const loading = ref(false)
 const retry = ref(0)
+const viewing = ref(false)
 const label = computed(() => sheetTypeLabels[props.sheet.type] + ' PDF in ' + props.sheet.sheetKey)
+const pageLabel = computed(() => pageCount.value === 1 ? '1 page' : pageCount.value ? pageCount.value + ' pages' : '')
 
 watch(() => [props.songId, props.sheet, retry.value] as const, async ([songId, sheet], _, onCleanup) => {
   const controller = new AbortController()
@@ -25,9 +30,11 @@ watch(() => [props.songId, props.sheet, retry.value] as const, async ([songId, s
     controller.abort()
     releasePdf()
     if (url) URL.revokeObjectURL(url)
+    viewing.value = false
   })
   src.value = ''
   preview.value = ''
+  pageCount.value = 0
   failed.value = false
   loading.value = true
 
@@ -41,24 +48,13 @@ watch(() => [props.songId, props.sheet, retry.value] as const, async ([songId, s
     url = URL.createObjectURL(data.type === 'application/pdf' ? data : new Blob([data], { type: 'application/pdf' }))
     src.value = url
 
-    const [pdfjs, { default: workerSrc }, bytes] = await Promise.all([
-      import('pdfjs-dist'),
-      import('pdfjs-dist/build/pdf.worker.min.mjs?url'),
-      data.arrayBuffer(),
-    ])
+    const bytes = await data.arrayBuffer()
     if (controller.signal.aborted) return
-    pdfjs.GlobalWorkerOptions.workerSrc = workerSrc
-    const task = pdfjs.getDocument({ data: bytes })
-    disposePdf = () => task.destroy().catch(() => {})
-    const pdf = await task.promise
-    const first = await pdf.getPage(1)
-    const native = first.getViewport({ scale: 1 })
-    const viewport = first.getViewport({ scale: Math.min(320 / native.width, 384 / native.height) })
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.ceil(viewport.width)
-    canvas.height = Math.ceil(viewport.height)
-    await first.render({ canvas, viewport, background: '#ffffff' }).promise
-    if (!controller.signal.aborted) preview.value = canvas.toDataURL('image/webp', 0.88)
+    const opened = await openPdfDocument(bytes)
+    disposePdf = opened.destroy
+    pageCount.value = opened.pdf.numPages
+    const thumbnail = await renderPdfThumbnail(opened.pdf)
+    if (!controller.signal.aborted) preview.value = thumbnail
   } catch {
     // A PDF that downloads correctly should still open if thumbnail rendering fails.
     if (!controller.signal.aborted && !url) failed.value = true
@@ -74,16 +70,30 @@ watch(() => [props.songId, props.sheet, retry.value] as const, async ([songId, s
     <p v-if="failed" role="alert" class="text-sm text-red-700">
       Couldn't load this PDF. <button type="button" class="app-link-btn" @click="retry++">Retry</button>
     </p>
-    <a v-else-if="src" :href="src" target="_blank" rel="noopener noreferrer"
-       :aria-label="'Open ' + label + ' in a new tab'"
-       class="group block rounded-lg border border-slate-200 bg-slate-50 p-2 text-center no-underline hover:border-sky-300 focus-visible:outline-2 focus-visible:outline-sky-600">
-      <div class="flex h-36 items-center justify-center">
-        <img v-if="preview" :src="preview" :alt="'First page of ' + label"
-             class="max-h-full max-w-full rounded-sm border border-slate-200 bg-white object-contain shadow-sm" />
-        <span v-else class="rounded border border-slate-200 bg-white p-3 text-xs font-semibold text-slate-600">PDF</span>
+    <button
+      v-else-if="src"
+      type="button"
+      class="group relative block w-full overflow-hidden rounded-xl bg-slate-100 text-left ring-1 ring-slate-200/80 transition hover:ring-sky-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600"
+      :aria-label="'View ' + label"
+      @click="viewing = true"
+    >
+      <div class="flex aspect-[3/4] max-h-72 items-center justify-center bg-[radial-gradient(circle_at_top,_#f8fafc,_#e2e8f0)] p-4">
+        <img
+          v-if="preview"
+          :src="preview"
+          :alt="'First page of ' + label"
+          class="max-h-full max-w-full rounded-[2px] bg-white object-contain shadow-[0_10px_30px_rgba(15,23,42,0.16)] ring-1 ring-black/5"
+        />
+        <span v-else class="rounded-md bg-white px-3 py-2 text-xs font-semibold tracking-wide text-slate-500 shadow-sm ring-1 ring-slate-200">PDF</span>
       </div>
-      <span class="mt-2 block text-xs font-semibold text-sky-700 group-hover:underline">Open full PDF ↗</span>
-    </a>
-    <p v-else-if="loading" role="status" class="flex h-36 items-center justify-center text-sm text-slate-500">Loading PDF preview…</p>
+      <div class="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-slate-950/75 via-slate-950/25 to-transparent px-3 pb-3 pt-10">
+        <span class="text-xs font-semibold text-white">View sheet</span>
+        <span v-if="pageLabel" class="rounded-full bg-white/15 px-2 py-0.5 text-[11px] font-medium text-white/90">{{ pageLabel }}</span>
+      </div>
+    </button>
+    <div v-else-if="loading" role="status" class="flex aspect-[3/4] max-h-72 items-center justify-center rounded-xl bg-slate-100 text-sm text-slate-500 ring-1 ring-slate-200/80">
+      Loading PDF preview…
+    </div>
+    <SongSheetViewer v-if="viewing && src" :src="src" :title="label" @close="viewing = false" />
   </div>
 </template>
