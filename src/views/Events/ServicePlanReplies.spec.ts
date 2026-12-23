@@ -34,15 +34,18 @@ it('shows actual roster replies, removes manual responses and allows finalising 
   }
   vi.spyOn(eventsApi, 'plan').mockResolvedValue(plan)
   const save = vi.spyOn(eventsApi, 'savePlan').mockResolvedValue({ ...plan, status: 'final' })
-  const view = mount(ServicePlanView, { global: {
+  const options = { global: {
     provide: { axios: { get: vi.fn().mockResolvedValue({ data: [] }) } },
     stubs: {
       RouterLink: RouterLinkStub, WatchOccurrence: true, ServiceHandover: true,
       ServicePlanReadiness: true, ServiceSundayView: true, ServicePlanPrint: true, PersonAvatar: true,
     },
-  } })
+  } } as const
+  const view = mount(ServicePlanView, options)
   await flushPromises()
-  expect(view.text()).toContain('1 awaiting reply')
+  const staffing = view.get('details')
+  expect(staffing.attributes('open')).toBeUndefined()
+  expect(staffing.get('summary').text()).toContain('1 awaiting reply')
   expect(view.text().match(/Reply optional/g)).toHaveLength(2)
   expect(view.text()).not.toContain('Assignment: Confirmed')
   await view.get('button[id^="plan-toggle-"]').trigger('click')
@@ -51,5 +54,13 @@ it('shows actual roster replies, removes manual responses and allows finalising 
   await flushPromises()
   expect(save.mock.calls[0]?.[2]).toBe('final')
   view.unmount()
+
+  plan.rosterCoverage = [{ ministryId: 2, name: 'Music', state: 'cover', requested: false,
+    duties: [], canRequest: true, canOpenRoster: false }]
+  const gap = mount(ServicePlanView, options)
+  await flushPromises()
+  expect(gap.get('details').attributes('open')).toBeDefined()
+  expect(gap.get('summary').text()).toContain('Needs cover · Music')
+  gap.unmount()
   vi.restoreAllMocks()
 })
