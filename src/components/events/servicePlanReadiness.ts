@@ -11,7 +11,7 @@ const chartTypes = ['GUITAR', 'LEAD', 'PIANO'] as const
 export function findPlanGaps(items: ReadinessItem[]): ReadinessIssue[] {
   return items.flatMap((item, index) => {
     const row = { id: item.editorId, position: index + 1 }
-    if ((item.itemType === 'reading' || item.itemType === 'corporate_reading') && !item.personId && !item.personName?.trim() && !item.assignedGroupId) {
+    if ((item.itemType === 'reading' || item.itemType === 'call_to_worship_reading' || item.itemType === 'corporate_reading') && !item.personId && !item.personName?.trim() && !item.assignedGroupId) {
       return [{ ...row, label: item.title?.trim() || item.scriptureReference?.trim() || 'Scripture reading', message: 'No reader or group assigned.' }]
     }
     if (item.itemType === 'song' && !item.songId && !item.title?.trim()) {

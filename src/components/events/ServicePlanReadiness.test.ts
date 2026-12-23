@@ -14,9 +14,10 @@ describe('service plan readiness', () => {
       { ...reading, personName: ' Guest reader ' },
       { ...reading, editorId: 8, assignedGroupId: 18 },
       { ...reading, editorId: 9 },
+      { editorId: 10, itemType: 'call_to_worship_reading', scriptureReference: 'Psalm 100' },
       { ...song, editorId: 7, songId: null, title: 'A spoken hymn' },
       { ...song, songId: null, title: ' ' },
-    ]).map(gap => [gap.id, gap.position])).toEqual([[9, 3], [2, 5]])
+    ]).map(gap => [gap.id, gap.position])).toEqual([[9, 3], [10, 4], [2, 6]])
   })
 
   it('checks the selected key and attached media without treating rejected lookups as missing charts', () => {

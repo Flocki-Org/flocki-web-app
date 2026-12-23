@@ -1020,14 +1020,14 @@ async function useRosteredReader(item: PlanItem, dutyId: number) {
   }
 }
 
-const isReading = (item: PlanItem) => item.itemType === 'reading' || item.itemType === 'corporate_reading'
+const isReading = (item: PlanItem) => item.itemType === 'reading' || item.itemType === 'call_to_worship_reading' || item.itemType === 'corporate_reading'
 
 function changeReadingType(item: PlanItem, event: Event) {
   const type = (event.target as HTMLSelectElement).value
-  if (type !== 'reading' && type !== 'corporate_reading') return
+  if (type !== 'reading' && type !== 'call_to_worship_reading' && type !== 'corporate_reading') return
   if (item.itemType === type) return
   item.itemType = type
-  if (type === 'reading') item.rosterAssignmentId = null
+  if (type !== 'corporate_reading') item.rosterAssignmentId = null
   closeReaderPicker()
 }
 
@@ -1543,9 +1543,10 @@ const printPlan = () => window.print()
           Reading type
           <select class="app-field mt-1" :value="item.itemType" @change="changeReadingType(item, $event)">
             <option value="reading">Reading</option>
+            <option value="call_to_worship_reading">Call To Worship Scripture Reading</option>
             <option value="corporate_reading">Corporate Bible Reading</option>
           </select>
-          <span class="mt-1 block text-xs font-normal text-slate-600">{{ item.itemType === 'corporate_reading' ? 'Use this for the dedicated reading that can be assigned from the Bible Readers roster.' : 'Use this for a service-led reading, such as the call to worship. It does not use the Bible Readers roster.' }}</span>
+          <span class="mt-1 block text-xs font-normal text-slate-600">{{ item.itemType === 'corporate_reading' ? 'Use this for the dedicated reading that can be assigned from the Bible Readers roster.' : item.itemType === 'call_to_worship_reading' ? 'Use this for the call to worship scripture reading. It defaults to the service leader and does not use the Bible Readers roster.' : 'Use this for a service-led reading. It does not use the Bible Readers roster.' }}</span>
         </label>
         <input v-if="isReading(item) || item.itemType === 'sermon'" v-model="item.scriptureReference" :aria-label="item.itemType === 'sermon' ? 'Sermon passage' : 'Scripture reading passage'" class="app-field" placeholder="Passage, such as John 1:1-14" />
         <RouterLink v-if="hasAnyScope('sermons.view') && !isTemplate && item.itemType === 'sermon' && item.sermonId" class="inline-block text-sm font-semibold text-indigo-700"

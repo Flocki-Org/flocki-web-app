@@ -80,7 +80,7 @@ function mountPlan() {
 
 it('defaults unassigned leader items to the service leader already on the plan', async () => {
   vi.spyOn(eventsApi, 'plan').mockResolvedValue(leaderPlan([
-    { itemType: 'custom', title: 'Call to Worship', personId: null, personName: null, durationMinutes: 3, notes: null, scriptureReference: null },
+    { itemType: 'call_to_worship_reading', title: 'Call to Worship', personId: null, personName: null, durationMinutes: 3, notes: null, scriptureReference: null },
     { itemType: 'reading', title: 'Reading', personId: null, personName: null, durationMinutes: 3, notes: null, scriptureReference: 'John 1' },
     { itemType: 'notices', title: 'Notices', personId: null, personName: null, durationMinutes: 5, notes: null, scriptureReference: null },
     { itemType: 'communion', title: 'Communion', personId: null, personName: null, durationMinutes: 10, notes: null, scriptureReference: null },
@@ -119,6 +119,11 @@ it('defaults a leader item added after the service leader is set', async () => {
   await flushPromises()
   const prayer = view.findAll('button[id^="plan-toggle-"]').find(row => row.text().includes('Prayer'))
   expect(prayer?.text()).toContain('Alex')
+  await view.findAll('button').find(button => button.text() === '+ Add item')!.trigger('click')
+  await view.findAll('button').find(button => button.text() === 'Call To Worship Scripture Reading')!.trigger('click')
+  await flushPromises()
+  const callToWorship = view.findAll('button[id^="plan-toggle-"]').find(row => row.text().includes('Call To Worship Scripture Reading'))
+  expect(callToWorship?.text()).toContain('Alex')
   view.unmount()
   vi.restoreAllMocks()
 })
