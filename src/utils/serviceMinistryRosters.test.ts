@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupMinistryRosters, ministriesCoveredSummary } from './serviceMinistryRosters'
+import { groupMinistryRosters, ministriesAttentionSummary, ministriesCoveredSummary, ministriesNeedAttention } from './serviceMinistryRosters'
 import type { Plan } from '@/api/events'
 
 const plan = {
@@ -31,6 +31,8 @@ describe('Ministry roster grouping', () => {
     expect(worship.needsAttention).toBe(true)
     expect(worship.people.map(person => person.name)).toEqual(['John Smith', 'Sarah Jones', 'James Wilson'])
     expect(ministriesCoveredSummary(groups)).toBe('2 of 3 ministries covered')
+    expect(ministriesNeedAttention(groups)).toBe(true)
+    expect(ministriesAttentionSummary(groups)).toBe('Worship Team · Bible Reading')
   })
 
   it('collapses a fully covered ministry once replies are in, and flags unassigned reading', () => {
@@ -58,5 +60,7 @@ describe('Ministry roster grouping', () => {
     expect(group.awaitingCount).toBe(0)
     expect(group.needsAttention).toBe(false)
     expect(group.coverageLabel).toBe('Fully covered')
+    expect(ministriesNeedAttention([group])).toBe(false)
+    expect(ministriesAttentionSummary([group])).toBe('')
   })
 })

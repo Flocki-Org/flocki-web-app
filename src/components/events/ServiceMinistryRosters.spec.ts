@@ -27,6 +27,18 @@ const plan = {
   ],
 } as unknown as Plan
 
+const coveredPlan = {
+  ...plan,
+  rosterCoverage: plan.rosterCoverage!.map(entry => entry.ministryId === 8
+    ? { ...entry, state: 'rostered', canRequest: false, canOpenRoster: true,
+      duties: [{ label: 'Reader', names: ['Pat Reader'], needed: 1, assigned: 1, confirmed: 1, optional: 0, needsCover: false }] }
+    : entry),
+  rosterDuties: [
+    ...plan.rosterDuties!.map(duty => ({ ...duty, response: 'accepted' })),
+    { id: 5, personId: 15, personName: 'Pat Reader', label: 'Reader', ministry: 'Bible Reading', response: 'accepted', responseExpected: true },
+  ],
+} as unknown as Plan
+
 const mountRosters = (current: Plan = plan, extras: Record<string, unknown> = {}) => mount(ServiceMinistryRosters, {
   props: {
     plan: current, seriesId: 3, date: '2027-01-10', items: [], readerConflicts: [], canEdit: true, saving: false, ...extras,
@@ -34,22 +46,38 @@ const mountRosters = (current: Plan = plan, extras: Record<string, unknown> = {}
   global: { stubs: { RouterLink: RouterLinkStub } },
 })
 
+const sectionOf = (view: ReturnType<typeof mountRosters>) => view.get('[aria-label="Ministry Rosters"]')
+const ministryRows = (view: ReturnType<typeof mountRosters>) => sectionOf(view).findAll('ul details')
+
 describe('Ministry Rosters', () => {
   it('shows coverage separately from replies, expands ministries that need attention, and keeps fully covered ministries collapsed', () => {
     const view = mountRosters()
-    expect(view.get('h2').text()).toBe('Ministry Rosters')
-    expect(view.text()).toContain('2 of 3 ministries covered')
+    const section = sectionOf(view)
+    expect(section.get('summary').text()).toContain('Ministry Rosters')
+    expect(section.get('summary').text()).toContain('2 of 3 ministries covered')
+    expect(section.get('summary').text()).toContain('Worship Team · Bible Reading')
+    expect(section.attributes('open')).toBeDefined()
     expect(view.text()).toContain('3 assigned · 1 awaiting reply')
     expect(view.text()).toContain('Fully covered')
     expect(view.text()).toContain('David Brown · Preacher')
     expect(view.text()).toContain('No reader assigned')
     expect(view.text()).not.toContain('Ministry coverage')
     expect(view.text()).not.toContain('Ministry roster')
-    const rows = view.findAll('details')
+    const rows = ministryRows(view)
     expect(rows[0].attributes('open')).toBeDefined()
     expect(rows[1].attributes('open')).toBeUndefined()
     expect(rows[2].attributes('open')).toBeDefined()
     expect(view.getComponent(RouterLinkStub).props('to')).toMatchObject({ params: { id: 5 }, query: { start: '2027-01-10' } })
+  })
+
+  it('starts collapsed when every ministry is fully covered and no replies are outstanding', () => {
+    const view = mountRosters(coveredPlan)
+    const section = sectionOf(view)
+    expect(section.attributes('open')).toBeUndefined()
+    expect(section.get('summary').text()).toContain('Ministry Rosters')
+    expect(section.get('summary').text()).toContain('3 of 3 ministries covered')
+    expect(section.get('summary').text()).not.toContain('Worship Team')
+    expect(section.get('summary').text()).not.toContain('Bible Reading')
   })
 
   it('requests cover for the unassigned ministry and keeps reader conflict actions', async () => {
