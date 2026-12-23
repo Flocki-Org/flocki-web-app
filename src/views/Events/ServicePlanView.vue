@@ -587,8 +587,17 @@ watch(draftSnapshot, scheduleAutosave)
 watch(() => route.fullPath, load, { immediate: true })
 onBeforeRouteLeave(protectNavigation)
 onBeforeRouteUpdate(protectNavigation)
-onMounted(() => window.addEventListener('beforeunload', warnBeforeUnload))
+const narrowScreen = window.matchMedia?.('(width < 40rem)')
+const compactActions = ref(narrowScreen?.matches ?? false)
+function updateActions() {
+  compactActions.value = narrowScreen?.matches ?? false
+}
+onMounted(() => {
+  window.addEventListener('beforeunload', warnBeforeUnload)
+  narrowScreen?.addEventListener('change', updateActions)
+})
 onUnmounted(() => {
+  narrowScreen?.removeEventListener('change', updateActions)
   clearAutosaveTimer()
   window.removeEventListener('beforeunload', warnBeforeUnload)
 })
@@ -719,7 +728,6 @@ const addItem = (type: PlanItemType, context?: InsertContext, reveal = true) => 
     notes: '',
   })
   openId.value = editorId
-  addMenuOpen.value = false
   if (reveal) void revealPlanItem(editorId)
   return editorId
 }
@@ -747,20 +755,18 @@ async function openRowInsert(index: number, position: 'above' | 'below', close: 
   insertDialog.value?.showModal()
 }
 
+function openAppendDialog() {
+  insertContext = undefined
+  insertLabel.value = items.value.length ? 'At the end of the running order' : 'Start the running order'
+  insertDialog.value?.showModal()
+}
+
 function insertItem(type: PlanItemType) {
   insertDialog.value?.close()
   if (type === 'song') void openSongPicker(null, undefined, insertContext)
   else addItem(type, insertContext)
 }
 
-const addMenuOpen = ref(false)
-const quickItems: { value: PlanItemType; label: string }[] = [
-  { value: 'song', label: 'Song' },
-  { value: 'reading', label: 'Reading' },
-  { value: 'corporate_reading', label: 'Corporate Bible Reading' },
-  { value: 'prayer', label: 'Prayer' },
-]
-const moreItems = PLAN_ITEM_TYPES.filter(type => !quickItems.some(item => item.value === type.value))
 const move = (index: number, direction: number) => reorder(index, direction > 0 ? blockEnd(items.value, index) + 1 : index - 1)
 
 const reorder = (index: number, target: number) => {
@@ -965,6 +971,11 @@ const searchPeople = async (index: number) => {
   }
 }
 
+const coverageGaps = computed(() => (plan.value?.rosterCoverage ?? []).filter(entry =>
+  entry.state === 'cover' || entry.state === 'unassigned' || entry.duties.some(duty => duty.needsCover)
+))
+const leaderNeedsReview = computed(() => Boolean(plan.value?.leaderReview ||
+  (plan.value?.leadingMinistryId && (!serviceLeader.value || ['declined', 'unavailable'].includes(plan.value.leaderReply ?? '')))))
 const awaitingRosterReplies = computed(() => (plan.value?.rosterDuties ?? []).filter(
   duty => duty.personId && duty.responseExpected === true && !duty.response,
 ).length)
@@ -1232,7 +1243,7 @@ const printPlan = () => window.print()
   </dialog>
 
   <div class="app-page print-hidden">
-    <div class="app-page-header">
+    <div class="app-page-header mx-auto max-w-6xl">
       <router-link class="inline-flex text-gray-600 no-underline" :to="namedTemplate ? { name: 'named-service-templates' } : template ? { name: 'events' } : { name: 'services' }" aria-label="Back">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>
       </router-link>
@@ -1243,7 +1254,7 @@ const printPlan = () => window.print()
           <template v-if="appliedNamedTemplate"> · loaded from {{ appliedNamedTemplate }}</template>
         </p>
       </div>
-      <div class="flex shrink-0 flex-wrap gap-2">
+      <div class="flex max-w-full flex-wrap gap-2">
         <WatchOccurrence v-if="plan && !isTemplate" :series-id="seriesId" :date="date" service />
         <button v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled' && items.length" type="button" class="app-link-btn"
           :disabled="loading || loadFailed" @click="sundayView?.show()">Sunday view</button>
@@ -1258,15 +1269,56 @@ const printPlan = () => window.print()
       </label>
       <LoadingIndicator v-if="loading" label="Loading the order of service…" />
       <p v-else-if="loadFailed" class="app-empty-state"><button type="button" class="app-link-btn" @click="load">Try loading again</button></p>
-      <ServiceLeaderPicker v-if="!loading && !loadFailed && plan?.leadingMinistryId && !isTemplate"
-        :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :plan="plan"
-        @updated="updateLeader" />
-      <ServiceRosterCoverage v-if="!isTemplate && plan && plan.rosterCoverage?.length" :plan="plan"
-        :series-id="seriesId" :date="date" @updated="updateLeader" />
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
-      <ServiceWorshipTeam v-if="!isTemplate && plan && (fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam)"
-        v-model="worshipTeamGroupId" :plan="plan" :can-edit="fullEditor && !rosterManaged('worship')" />
+      <details v-if="!isTemplate && plan && (plan.leadingMinistryId || plan.rosterCoverage?.length || fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam || plan.rosterDuties?.length || readerConflicts.length)"
+        :key="plan.occurrence.key" class="rounded-xl border border-slate-200 bg-white"
+        :open="leaderNeedsReview || !!readerConflicts.length || !!coverageGaps.length">
+        <summary class="cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-50">
+          People &amp; rosters
+          <span v-if="leaderNeedsReview" class="ml-2 text-amber-900">Check service leader</span>
+          <span v-else-if="serviceLeader" class="ml-2 font-normal text-slate-600">Leader · {{ serviceLeader.name }}</span>
+          <span v-if="worshipTeamName" class="ml-2 font-normal text-slate-600">Worship · {{ worshipTeamName }}</span>
+          <span v-if="coverageGaps.length" class="ml-2 text-amber-900">Needs cover · {{ coverageGaps.map(entry => entry.name).join(', ') }}</span>
+          <span v-if="readerConflicts.length" class="ml-2 text-amber-900">Reader mismatch</span>
+          <span v-if="awaitingRosterReplies && plan.occurrence.status !== 'cancelled'" class="ml-2 inline-block rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
+            {{ awaitingRosterReplies }} awaiting reply
+          </span>
+        </summary>
+        <div class="space-y-3 px-3 pb-3">
+          <ServiceLeaderPicker v-if="!loading && !loadFailed && plan?.leadingMinistryId && !isTemplate"
+            :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :plan="plan"
+            @updated="updateLeader" />
+          <ServiceRosterCoverage v-if="!isTemplate && plan && plan.rosterCoverage?.length" :plan="plan"
+            :series-id="seriesId" :date="date" @updated="updateLeader" />
+          <ServiceWorshipTeam v-if="!isTemplate && plan && (fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam)"
+            v-model="worshipTeamGroupId" :plan="plan" :can-edit="fullEditor && !rosterManaged('worship')" />
+          <details v-if="!isTemplate && plan?.occurrence.status !== 'cancelled' && (plan?.rosterDuties?.length || readerConflicts.length)"
+            class="rounded-xl border px-4 py-3" :class="readerConflicts.length ? 'border-orange-200 bg-orange-50' : 'border-sky-200 bg-sky-50'"
+            :open="readerConflicts.length > 0">
+            <summary class="cursor-pointer text-sm font-semibold" :class="readerConflicts.length ? 'text-orange-950' : 'text-sky-900'">Ministry roster
+              <span v-if="readerConflicts.length" class="font-normal"> · Reader mismatch</span>
+              <span v-else class="font-normal"> · {{ plan?.rosterDuties?.length }} scheduled</span>
+            </summary>
+            <ul v-if="readerConflicts.length" class="mt-2 space-y-2 text-sm text-orange-950">
+              <li v-for="{ item, match, assigned } in readerConflicts" :key="item.editorId" class="flex flex-wrap items-center justify-between gap-2">
+                <span><strong>{{ item.scriptureReference || item.title || 'Scripture reading' }}:</strong>
+                  {{ assigned }} is on the plan<span v-if="match">; {{ match.personName }} is on the roster.</span><span v-else>, but their roster assignment is no longer available.</span>
+                </span>
+                <button v-if="match && fullEditor" type="button" class="rounded-md border border-orange-300 bg-white px-3 py-2 font-semibold text-orange-950 hover:bg-orange-100 disabled:opacity-50"
+                  :disabled="saving" @click="useRosteredReader(item, match.id)">Use rostered reader</button>
+              </li>
+            </ul>
+            <ul class="mt-2 space-y-1 text-sm text-slate-700">
+              <li v-for="duty in plan?.rosterDuties" :key="duty.id">
+                <strong>{{ duty.personName }}</strong> · {{ duty.label }} <span class="text-slate-500">({{ duty.ministry }})</span>
+                <ReplyBadge v-if="duty.personId" class="ml-1" :response="duty.response" :expected="duty.responseExpected" />
+                <span v-if="items.some(item => item.rosterAssignmentId === duty.id && item.personId === duty.personId)" class="text-sky-800"> · Linked</span>
+              </li>
+            </ul>
+          </details>
+        </div>
+      </details>
       <section v-if="!isTemplate && plan" class="rounded-xl border border-indigo-200 border-l-4 border-l-indigo-500 bg-indigo-50/40 p-4 sm:p-5" aria-label="Sermon and service theme">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
@@ -1301,6 +1353,8 @@ const printPlan = () => window.print()
           <button v-if="fullEditor && !rosterManaged('preaching') && mainSermon.personId !== rosteredPreacher.personId" type="button" class="app-link-btn" @click="useRosteredPreacher">Use rostered preacher</button>
         </div>
       </section>
+      <ServicePlanReadiness v-if="canEditPlan && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
+        :key="seriesId + ':' + date" :items="items" :planning-path="planningPath" @edit-item="revealPlanItem" />
       <section class="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
@@ -1309,13 +1363,8 @@ const printPlan = () => window.print()
             <p class="mt-1 text-sm text-slate-500">{{ items.length }} {{ items.length === 1 ? 'item' : 'items' }} · {{ total }} minutes planned</p>
           </div>
           <div class="flex flex-wrap items-center gap-2" v-if="canAddSongs || fullEditor" role="group" aria-label="Add plan items">
-            <button v-for="type in (fullEditor ? quickItems : quickItems.filter(option => option.value === 'song'))" :key="type.value" type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800 hover:bg-indigo-100" @click="type.value === 'song' ? openSongPicker() : addItem(type.value)">+ {{ type.label }}</button>
-            <div v-if="fullEditor" class="relative" @keydown.esc="addMenuOpen = false">
-              <button type="button" class="app-link-btn" :aria-expanded="addMenuOpen" aria-controls="more-plan-items" @click="addMenuOpen = !addMenuOpen">+ More</button>
-              <div v-show="addMenuOpen" id="more-plan-items" class="absolute right-0 z-20 mt-2 grid w-48 rounded-lg border border-slate-200 bg-white p-1.5 shadow-lg">
-                <button v-for="type in moreItems" :key="type.value" type="button" class="rounded-md px-3 py-1.5 text-left text-sm text-slate-700 hover:bg-indigo-50" @click="addItem(type.value)">{{ type.label }}</button>
-              </div>
-            </div>
+            <button type="button" class="app-link-btn" @click="openSongPicker()">+ Song</button>
+            <button v-if="fullEditor" type="button" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800" @click="openAppendDialog">+ Add item</button>
           </div>
         </div>
         <details v-if="!isTemplate && hasFocus && canAddSongs" class="mt-3 border-t border-slate-200 pt-2">
@@ -1337,35 +1386,6 @@ const printPlan = () => window.print()
           <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">View all matches</button>
         </details>
       </section>
-      <details v-if="!isTemplate && plan?.occurrence.status !== 'cancelled' && (plan?.rosterDuties?.length || readerConflicts.length)"
-        class="rounded-xl border px-4 py-3" :class="readerConflicts.length ? 'border-orange-200 bg-orange-50' : 'border-sky-200 bg-sky-50'"
-        :open="readerConflicts.length > 0">
-        <summary class="cursor-pointer text-sm font-semibold" :class="readerConflicts.length ? 'text-orange-950' : 'text-sky-900'">Ministry roster
-          <span v-if="readerConflicts.length" class="font-normal"> · Reader mismatch</span>
-          <span v-else class="font-normal"> · {{ plan?.rosterDuties?.length }} scheduled</span>
-          <span v-if="awaitingRosterReplies" class="ml-2 inline-block rounded-md bg-amber-50 px-2 py-1 text-xs text-amber-900">
-            {{ awaitingRosterReplies }} awaiting reply
-          </span>
-        </summary>
-        <ul v-if="readerConflicts.length" class="mt-2 space-y-2 text-sm text-orange-950">
-          <li v-for="{ item, match, assigned } in readerConflicts" :key="item.editorId" class="flex flex-wrap items-center justify-between gap-2">
-            <span><strong>{{ item.scriptureReference || item.title || 'Scripture reading' }}:</strong>
-              {{ assigned }} is on the plan<span v-if="match">; {{ match.personName }} is on the roster.</span><span v-else>, but their roster assignment is no longer available.</span>
-            </span>
-            <button v-if="match && fullEditor" type="button" class="rounded-md border border-orange-300 bg-white px-3 py-2 font-semibold text-orange-950 hover:bg-orange-100 disabled:opacity-50"
-              :disabled="saving" @click="useRosteredReader(item, match.id)">Use rostered reader</button>
-          </li>
-        </ul>
-        <ul class="mt-2 space-y-1 text-sm text-slate-700">
-          <li v-for="duty in plan?.rosterDuties" :key="duty.id">
-            <strong>{{ duty.personName }}</strong> · {{ duty.label }} <span class="text-slate-500">({{ duty.ministry }})</span>
-            <ReplyBadge v-if="duty.personId" class="ml-1" :response="duty.response" :expected="duty.responseExpected" />
-            <span v-if="items.some(item => item.rosterAssignmentId === duty.id && item.personId === duty.personId)" class="text-sky-800"> · Linked</span>
-          </li>
-        </ul>
-      </details>
-      <ServicePlanReadiness v-if="canEditPlan && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
-        :key="seriesId + ':' + date" :items="items" :planning-path="planningPath" @edit-item="revealPlanItem" />
       <div v-if="items.length === 0" class="app-empty-state">
         <div class="max-w-md text-center">
           <p class="text-base font-semibold text-slate-800">{{ isTemplate ? 'Build your template' : 'This plan is empty' }}</p>
@@ -1443,7 +1463,7 @@ const printPlan = () => window.print()
             <span v-if="fullEditor && !item.duringItemKey && sectionAnchor === null" class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
               aria-hidden="true" title="Drag to reorder" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
             <span v-else-if="fullEditor && item.duringItemKey" class="hidden w-5 shrink-0 sm:block" aria-hidden="true"></span>
-            <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.3rem_minmax(0,1fr)_2.2rem] items-center gap-1.5 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="canEditRow(item) && (openId = openId === item.editorId ? null : item.editorId)">
+            <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.3rem_minmax(0,1fr)_2.8rem] items-center gap-1.5 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="canEditRow(item) && (openId = openId === item.editorId ? null : item.editorId)">
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">
                 <svg v-if="item.duringItemKey" viewBox="0 0 24 24" class="size-4 text-sky-700" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5v10h13m-4-4 4 4-4 4"/></svg>
                 <template v-else>{{ plannedStart(index) || String(index + 1).padStart(2, '0') }}</template>
@@ -1451,13 +1471,13 @@ const printPlan = () => window.print()
               <span class="flex min-w-0 items-start gap-1.5 py-1 sm:gap-2">
                 <ServiceItemIcon :type="item.itemType" class="mt-0.5 size-4 shrink-0 text-slate-500" />
                 <span class="min-w-0">
-                  <span class="line-clamp-2 break-words text-sm font-semibold text-slate-900 sm:block sm:truncate">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
+                  <span class="block break-words text-sm font-semibold text-slate-900 sm:block sm:truncate">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
                   <span v-if="item.duringItemKey" class="block text-xs font-semibold text-sky-800">{{ timingLabel(items, item) }}</span>
                   <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
                   <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
                   <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
                   <span v-if="item.leaderCue?.trim()" class="block truncate text-xs font-medium text-indigo-700">Cue: {{ item.leaderCue }}</span>
-                  <span v-if="assignmentName(item)" class="block truncate text-xs text-slate-500 sm:hidden">{{ assignmentName(item) }}</span>
+                  <span v-if="assignmentName(item)" class="block break-words text-xs text-slate-600 sm:hidden">{{ assignmentName(item) }}</span>
                 </span>
               </span>
               <span class="hidden truncate text-sm text-slate-600 sm:block">{{ assignmentName(item) || '—' }}</span>
@@ -1466,8 +1486,8 @@ const printPlan = () => window.print()
             <div v-if="fullEditor" class="flex shrink-0 items-center gap-0.5 pl-1">
               <button v-if="sectionAnchor !== null && canEndSection(index)" type="button" data-section-end
                 class="rounded-md bg-sky-100 px-2 py-1 text-xs font-semibold text-sky-900" @click="nameSection(index)">{{ sectionAnchor === item.editorId ? 'This item only' : 'End here' }}</button>
-              <button v-if="!item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
-              <button v-if="!item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="blockEnd(items, index) === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
+              <button v-if="!compactActions && !item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
+              <button v-if="!compactActions && !item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="blockEnd(items, index) === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
               <Menu v-if="sectionAnchor === null" as="div" class="relative flex shrink-0 items-center">
                 <MenuButton type="button" class="plan-row-action"
                   :aria-label="'Actions for item ' + (index + 1)" title="Item actions"
@@ -1477,6 +1497,16 @@ const printPlan = () => window.print()
                   </svg>
                 </MenuButton>
                 <MenuItems class="absolute right-0 top-full z-20 w-56 rounded-lg border border-slate-200 bg-white p-1 shadow-lg focus:outline-none">
+                  <MenuItem v-if="compactActions && !item.duringItemKey" as="template" v-slot="{ active }" :disabled="index === 0">
+                    <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium disabled:opacity-40"
+                      :disabled="index === 0" :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
+                      @click="move(index, -1)">Move up</button>
+                  </MenuItem>
+                  <MenuItem v-if="compactActions && !item.duringItemKey" as="template" v-slot="{ active }" :disabled="blockEnd(items, index) === items.length - 1">
+                    <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium disabled:opacity-40"
+                      :disabled="blockEnd(items, index) === items.length - 1" :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
+                      @click="move(index, 1)">Move down</button>
+                  </MenuItem>
                   <MenuItem v-if="!item.duringItemKey" as="template" v-slot="{ active, close }">
                     <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
                       :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
@@ -1665,7 +1695,7 @@ const printPlan = () => window.print()
       <SongBookletDownloads v-if="canDownloadBooklets && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
         :key="seriesId + ':' + date" :title="plan.occurrence.title + ' ' + plan.occurrence.date"
         collapsible default-open :load-request="loadBookletRequest" :disabled="saving || (status === 'final' && hasUnsavedPlan)" />
-      <div v-if="canEditPlan" class="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-md">
+      <div v-if="canEditPlan" class="sticky bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md">
         <p class="mr-auto text-sm font-medium text-slate-600">{{ namedTemplate ? 'Template library' : template ? 'Series template' : status === 'final' ? 'Final plan' : 'Draft plan' }}</p>
         <Button v-if="isTemplate" :show-loader="saving" @click="save()">Save template</Button>
         <template v-else>
@@ -1691,6 +1721,10 @@ const printPlan = () => window.print()
 </template>
 
 <style scoped>
+fieldset :focus {
+  scroll-margin-bottom: 7rem;
+}
+
 .plan-row-action {
   display: inline-flex;
   width: 2rem;
