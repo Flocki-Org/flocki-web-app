@@ -72,3 +72,14 @@ it('uses the effective team for song inheritance and responses but never overrid
   expect(currentAssignmentResponse({ ...song, assignmentResponse: response }, effective)).toEqual(response)
   expect(currentAssignmentResponse({ ...song, assignmentResponse: response }, serviceWorshipTeam(draft, evening.id)?.id)).toBeNull()
 })
+
+
+it('locks the worship team when the ministry has a roster, even for editors and a stale saved choice', () => {
+  const plan = { ...draft, rosterCoverage: [{ ministryId: 2, ministryKey: 'worship', name: 'Worship', state: 'rostered' as const,
+    requested: false, duties: [], canRequest: false, canOpenRoster: true }] }
+  const view = mount(ServiceWorshipTeam, { props: { plan, modelValue: evening.id, canEdit: true } })
+  expect(view.find('select').exists()).toBe(false)
+  expect(view.text()).toContain('Morning Worship')
+  expect(view.text()).not.toContain('Evening Worship')
+  expect(serviceWorshipTeam(plan, evening.id)?.id).toBe(morning.id)
+})

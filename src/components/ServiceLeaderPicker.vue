@@ -15,7 +15,7 @@ const pending = ref(false)
 const saving = ref(false)
 const message = ref('')
 const error = ref('')
-const canSchedule = computed(() => props.plan.canAssignLeader && props.plan.occurrence.status !== 'cancelled')
+const canSchedule = computed(() => !props.plan.leadingRoster && props.plan.canAssignLeader && props.plan.occurrence.status !== 'cancelled')
 const canOpen = computed(() => props.plan.leadingRoster && (hasPermission('departments.view') ||
   hasPermission('departments.edit') || accessIdentity.value?.rosterMinistryIds?.includes(props.plan.leadingMinistryId!)))
 const unavailable = computed(() => ['declined','unavailable'].includes(props.plan.leaderReply ?? ''))

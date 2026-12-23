@@ -196,7 +196,28 @@ export interface RosteredPreacher extends PreachingRosterVersion { personId: num
 
 export type WorshipTeamOption = { id: number; name: string }
 
+export interface CoverageDuty {
+  label: string
+  names: string[]
+  assigned: number
+  confirmed: number
+  optional: number
+  needed: number
+  needsCover: boolean
+}
+export interface CoverageView {
+  ministryId: number
+  ministryKey?: string | null
+  name: string
+  state: 'unassigned' | 'cover' | 'rostered' | 'not_required'
+  requested: boolean
+  duties: CoverageDuty[]
+  canRequest: boolean
+  canOpenRoster: boolean
+}
+
 export interface Plan {
+  rosterCoverage?: CoverageView[]
   rosteredPreacher?: RosteredPreacher | null
   rosterDuties?: PlanDuty[]
   canEdit: boolean
@@ -421,6 +442,8 @@ export const eventsApi = {
     axios
       .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(item => planItemPayload(item, effectiveWorshipTeamGroupId === undefined ? worshipTeamGroupId : effectiveWorshipTeamGroupId)), service_theme: serviceTheme, worship_team_group_id: worshipTeamGroupId, preaching_roster_version: preachingRosterVersion })
       .then((r) => r.data),
+  requestCoverage: (seriesId: number | string, date: string, ministryId: number) =>
+    axios.post<Plan>(`${occurrencePath(seriesId, date)}/plan/coverage/${ministryId}`).then(r => r.data),
   resetPlan: (seriesId: number | string, date: string) =>
     axios.delete<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
 

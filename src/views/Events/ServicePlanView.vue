@@ -17,6 +17,7 @@ import ServicePlanPrint from './ServicePlanPrint.vue'
 import RemoveServiceItemDialog from '@/components/events/RemoveServiceItemDialog.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
 import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
+import ServiceRosterCoverage from '@/components/events/ServiceRosterCoverage.vue'
 import { type RosterPerson } from '@/api/ministryRosters'
 import { rostersApi, type DutyOption } from '@/api/rosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -158,6 +159,10 @@ function updateLeader(latest: Plan) {
   plan.value = latest
   serviceLeader.value = latest.serviceLeader ?? null
 }
+const rosterManaged = (key: string) => !isTemplate.value && Boolean(plan.value?.rosterCoverage?.some(entry => entry.ministryKey === key))
+const rosterOwnedItem = (item: PlanItem) => (item.itemType === 'song' && rosterManaged('worship')) ||
+  (item.itemType === 'sermon' && rosterManaged('preaching')) ||
+  (item.itemType === 'corporate_reading' && rosterManaged('corporate-bible-reading'))
 const fullEditor = computed(() => isTemplate.value
   ? hasPermission(namedTemplateId.value || !props.namedTemplate ? 'service_templates.edit' : 'service_templates.create')
   : plan.value?.canEdit === true)
@@ -1014,7 +1019,7 @@ function changeReadingType(item: PlanItem, event: Event) {
 }
 
 function canChangeRosterReader(item: PlanItem) {
-  return !isTemplate.value && item.itemType === 'corporate_reading' && !!item.rosterAssignmentId &&
+  return !isTemplate.value && !rosterManaged('corporate-bible-reading') && item.itemType === 'corporate_reading' && !!item.rosterAssignmentId &&
     eligibleReaders.value.some(duty => duty.id === item.rosterAssignmentId) && plan.value?.occurrence.status !== 'cancelled'
 }
 
@@ -1256,10 +1261,12 @@ const printPlan = () => window.print()
       <ServiceLeaderPicker v-if="!loading && !loadFailed && plan?.leadingMinistryId && !isTemplate"
         :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :plan="plan"
         @updated="updateLeader" />
+      <ServiceRosterCoverage v-if="!isTemplate && plan && plan.rosterCoverage?.length" :plan="plan"
+        :series-id="seriesId" :date="date" @updated="updateLeader" />
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
       <ServiceWorshipTeam v-if="!isTemplate && plan && (fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam)"
-        v-model="worshipTeamGroupId" :plan="plan" :can-edit="fullEditor" />
+        v-model="worshipTeamGroupId" :plan="plan" :can-edit="fullEditor && !rosterManaged('worship')" />
       <section v-if="!isTemplate && plan" class="rounded-xl border border-indigo-200 border-l-4 border-l-indigo-500 bg-indigo-50/40 p-4 sm:p-5" aria-label="Sermon and service theme">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
@@ -1288,10 +1295,10 @@ const printPlan = () => window.print()
           <div class="min-w-0">
             <p class="font-semibold">Rostered preacher: {{ rosteredPreacher.name }}</p>
             <p v-if="preacherMismatch" class="mt-0.5">The plan lists {{ mainSermon.personDisplayName || mainSermon.personName || assignmentName(mainSermon) || 'a different preacher' }}.
-              <template v-if="fullEditor">Saving as final updates the roster for a member of the Preaching ministry. Guests stay on the plan only.</template>
+              <template v-if="fullEditor">The ministry roster determines the preacher for this service.</template>
             </p>
           </div>
-          <button v-if="fullEditor && mainSermon.personId !== rosteredPreacher.personId" type="button" class="app-link-btn" @click="useRosteredPreacher">Use rostered preacher</button>
+          <button v-if="fullEditor && !rosterManaged('preaching') && mainSermon.personId !== rosteredPreacher.personId" type="button" class="app-link-btn" @click="useRosteredPreacher">Use rostered preacher</button>
         </div>
       </section>
       <section class="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-6">
@@ -1538,7 +1545,7 @@ const printPlan = () => window.print()
         <RouterLink v-if="hasAnyScope('sermons.view') && !isTemplate && item.itemType === 'sermon' && item.sermonId" class="inline-block text-sm font-semibold text-indigo-700"
           :to="{ name: 'sermon-detail', params: { id: item.sermonId } }">View full sermon</RouterLink>
 
-        <div v-if="fullEditor" class="space-y-1">
+        <div v-if="fullEditor && !rosterOwnedItem(item)" class="space-y-1">
           <label :for="'plan-group-' + item.editorId" class="block text-sm font-medium text-slate-700">Assigned group <span class="font-normal text-slate-500">(optional)</span></label>
           <select :id="'plan-group-' + item.editorId" class="app-field" :value="assignmentSelection(item)"
             :disabled="groupState === 'loading' || groupState === 'error'" @change="setAssignmentGroup(item, $event)">
@@ -1551,7 +1558,18 @@ const printPlan = () => window.print()
           </select>
           <p v-if="groupState === 'error'" class="text-sm text-red-700">Couldn't load groups. <button type="button" class="underline" @click="loadAssignmentGroups">Retry</button></p>
         </div>
-        <div v-if="fullEditor" class="space-y-2">
+        <div v-if="rosterOwnedItem(item)" class="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700">
+          <span class="font-medium">{{ item.itemType === 'song' ? (worshipTeamName || 'Worship team not rostered') : (item.personDisplayName || 'Not rostered') }}</span>
+          <span class="ml-2 text-xs text-slate-500">Managed in the ministry roster</span>
+          <label v-if="fullEditor && item.itemType === 'corporate_reading' && !item.rosterAssignmentId && rosterChoices(item).length > 0" class="mt-2 block">
+            Link this reading to an existing roster assignment
+            <select class="app-field mt-1" value="" @change="pickRosterReader(item, $event)">
+              <option value="">Choose a rostered reader</option>
+              <option v-for="duty in rosterChoices(item)" :key="duty.id" :value="duty.id">{{ duty.personName }} · {{ duty.label }}</option>
+            </select>
+          </label>
+        </div>
+        <div v-else-if="fullEditor" class="space-y-2">
           <label v-if="!isTemplate && item.itemType === 'corporate_reading' && plan?.occurrence.status !== 'cancelled' && !item.personId && !item.personName && !item.assignedGroupId && rosterChoices(item).length" class="block text-sm text-slate-700">
             Use a rostered reader
             <select class="app-field mt-1" value="" @change="pickRosterReader(item, $event)">
