@@ -63,3 +63,76 @@ it('shows the service leader for display and defaults songs to the rostered wors
   view.unmount()
   vi.restoreAllMocks()
 })
+
+function leaderPlan(items: Plan['items']): Plan {
+  return { ...plan, items, rosteredWorshipTeam: null, rosterCoverage: [] }
+}
+
+function mountPlan() {
+  return mount(ServicePlanView, { global: {
+    provide: { axios: { get: vi.fn().mockResolvedValue({ data: { items: [] } }) } },
+    stubs: {
+      RouterLink: RouterLinkStub, WatchOccurrence: true, ServiceHandover: true,
+      ServicePlanReadiness: true, ServiceSundayView: true, ServicePlanPrint: true, PersonAvatar: true,
+    },
+  } })
+}
+
+it('defaults unassigned leader items to the service leader already on the plan', async () => {
+  vi.spyOn(eventsApi, 'plan').mockResolvedValue(leaderPlan([
+    { itemType: 'custom', title: 'Call to Worship', personId: null, personName: null, durationMinutes: 3, notes: null, scriptureReference: null },
+    { itemType: 'reading', title: 'Reading', personId: null, personName: null, durationMinutes: 3, notes: null, scriptureReference: 'John 1' },
+    { itemType: 'notices', title: 'Notices', personId: null, personName: null, durationMinutes: 5, notes: null, scriptureReference: null },
+    { itemType: 'communion', title: 'Communion', personId: null, personName: null, durationMinutes: 10, notes: null, scriptureReference: null },
+    { itemType: 'offering', title: 'Offering', personId: null, personName: null, durationMinutes: 5, notes: null, scriptureReference: null },
+    { itemType: 'prayer', title: 'Corporate prayer', personId: null, personName: null, durationMinutes: 5, notes: null, scriptureReference: null },
+    { itemType: 'prayer', title: 'Opening prayer', personId: null, personName: null, durationMinutes: 5, notes: null, scriptureReference: null },
+  ]))
+  vi.spyOn(eventsApi, 'savePlan').mockImplementation(async (_series, _date, _status, items) => leaderPlan(items))
+  const view = mountPlan()
+  await flushPromises()
+  const rows = view.findAll('button[id^="plan-toggle-"]')
+  expect(rows).toHaveLength(7)
+  for (const row of rows.slice(0, 6)) expect(row.text()).toContain('Alex')
+  expect(rows[6].text()).toContain('Opening prayer')
+  expect(rows[6].text()).not.toContain('Alex')
+  expect(view.get('[aria-label="Service leader"]').find('select').exists()).toBe(false)
+  view.unmount()
+  vi.restoreAllMocks()
+})
+
+it('defaults a leader item added after the service leader is set', async () => {
+  vi.spyOn(eventsApi, 'plan').mockResolvedValue(leaderPlan([
+    { itemType: 'song', title: 'Doxology', personId: null, personName: null, durationMinutes: 3, notes: null, scriptureReference: null, songId: 1, songKey: 'G' },
+  ]))
+  vi.spyOn(eventsApi, 'savePlan').mockImplementation(async (_series, _date, _status, items) => leaderPlan(items))
+  HTMLDialogElement.prototype.showModal = vi.fn()
+  HTMLDialogElement.prototype.close = vi.fn()
+  const view = mountPlan()
+  await flushPromises()
+  await view.findAll('button').find(button => button.text() === '+ Add item')!.trigger('click')
+  await view.findAll('button').find(button => button.text() === 'Notices')!.trigger('click')
+  await flushPromises()
+  const notices = view.findAll('button[id^="plan-toggle-"]').find(row => row.text().includes('Notices'))
+  expect(notices?.text()).toContain('Alex')
+  view.unmount()
+  vi.restoreAllMocks()
+})
+
+it('leaves a leader item assigned to someone else unchanged', async () => {
+  vi.spyOn(eventsApi, 'plan').mockResolvedValue(leaderPlan([
+    { itemType: 'reading', title: 'Reading', personId: 9, personDisplayName: 'Sam', personName: null, durationMinutes: 3, notes: null, scriptureReference: 'John 1' },
+    { itemType: 'prayer', title: 'Corporate prayer', personId: 9, personDisplayName: 'Sam', personName: null, durationMinutes: 5, notes: null, scriptureReference: null },
+    { itemType: 'offering', title: 'Offering', personId: null, personName: null, durationMinutes: 5, notes: null, scriptureReference: null },
+  ]))
+  vi.spyOn(eventsApi, 'savePlan').mockImplementation(async (_series, _date, _status, items) => leaderPlan(items))
+  const view = mountPlan()
+  await flushPromises()
+  const rows = view.findAll('button[id^="plan-toggle-"]')
+  expect(rows[0].text()).toContain('Sam')
+  expect(rows[0].text()).not.toContain('Alex')
+  expect(rows[1].text()).toContain('Sam')
+  expect(rows[2].text()).toContain('Alex')
+  view.unmount()
+  vi.restoreAllMocks()
+})

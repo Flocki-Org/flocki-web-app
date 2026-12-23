@@ -32,6 +32,7 @@ import { PLAN_ITEM_TYPES, formatTime, planItemLabel, timeRange } from '@/utils/e
 import { blockEnd, durationBefore, movePlanBlock, removePlanRow, scheduledMinutes, sectionRangeEnd, sectionStarts, timingLabel } from '@/utils/servicePlanLayout'
 
 import { missingSongNumbers, songNeedsTitle } from './planSongValidation'
+import { applyServiceLeaderDefaults } from '@/utils/serviceLeaderDefaults'
 
 const props = defineProps<{ template?: boolean; namedTemplate?: boolean }>()
 const route = useRoute()
@@ -466,6 +467,7 @@ const load = async () => {
     if (loadedPlan.canEdit) void loadAssignmentGroups()
     status.value = loadedPlan.status
     items.value = loadedPlan.items.map(blankItem)
+    applyServiceLeaderDefaults(items.value, serviceLeader.value)
     savedDraftSnapshot.value = draftSnapshot.value
   } catch {
     if (request !== loadSequence) return
@@ -585,6 +587,9 @@ watch([items, effectiveWorshipTeamId], () => {
   for (const item of items.value) {
     if (item.assignmentResponse && !currentAssignmentResponse(item, effectiveWorshipTeamId.value)) item.assignmentResponse = null
   }
+}, { deep: true })
+watch([items, serviceLeader], () => {
+  if (!isTemplate.value) applyServiceLeaderDefaults(items.value, serviceLeader.value)
 }, { deep: true })
 watch(draftSnapshot, scheduleAutosave)
 watch(() => route.fullPath, load, { immediate: true })
@@ -730,6 +735,7 @@ const addItem = (type: PlanItemType, context?: InsertContext, reveal = true) => 
     scriptureReference: '',
     notes: '',
   })
+  if (!isTemplate.value) applyServiceLeaderDefaults(items.value, serviceLeader.value)
   openId.value = editorId
   if (reveal) void revealPlanItem(editorId)
   return editorId
