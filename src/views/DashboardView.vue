@@ -4,7 +4,7 @@ import { sectionIcons } from '@/components/SectionIconData'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
-import { computed, inject, ref, onMounted } from 'vue'
+import { computed, inject, ref, watch } from 'vue'
 import { eventsApi, type Occurrence, type SongUsage } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
@@ -73,96 +73,215 @@ const recentPeople = ref<Record<string, any>[]>([])
 const topSongs = ref<SongUsage[]>([])
 
 const labelFor = (id: string) => catalogue.value.find((entry) => entry.id === id)?.label ?? id
-const visibleWidgets = computed(() => widgets.value.filter((widget) => editing.value || widget.visible))
+const pendingAttendance = ref<{key:string, title:string, date:string}[]>([])
+const canPlan = computed(() => hasAnyScope('services.view') &&
+  ['services.edit', 'services.finalise', 'services.music_edit'].some(hasAnyScope))
+const canCoordinate = computed(() => Boolean(accessIdentity.value?.ledMinistryIds?.length ||
+  accessIdentity.value?.rosterMinistryIds?.length || hasPermission('departments.edit')))
 
-const load = async () => {
-  loading.value = true
-  loadFailed.value = false
+const shortcuts = computed(() => {
+  const account = accessIdentity.value
+  if (!account) return []
+  const links = [{ route: 'my-tasks', title: 'My tasks', icon: sectionIcons.service }]
+  if (account.user.personId || account.person?.id)
+    links.push({ route: 'my-assignments', title: 'My assignments', icon: sectionIcons.event })
+  if (canCoordinate.value)
+    links.push({ route: 'ministry-rosters', title: 'Ministry rosters', icon: sectionIcons.group })
+  if (canPlan.value)
+    links.push({ route: 'services', title: 'Plan services', icon: sectionIcons.template })
+  if (account.canRecordAttendance)
+    links.push({ route: 'attendance', title: 'Attendance', icon: sectionIcons.person })
+  return links
+})
+
+// The summary endpoint returns both church-wide people and group totals in one response.
+const summaryIds = new Set(['people_overview', 'contact_gaps', 'not_in_group', 'groups_overview'])
+function permitted(id: string) {
+  if (!accessIdentity.value) return false
+  if (summaryIds.has(id)) return hasPermission('dashboard.view') &&
+    hasPermission('people.view') && hasPermission('groups.view')
+  switch (id) {
+    case 'this_week': return hasPermission('events.view') || hasAnyScope('services.view')
+    case 'services_to_plan': return canPlan.value
+    case 'birthdays':
+    case 'anniversaries':
+    case 'recent_people': return hasPermission('people.view')
+    case 'top_songs': return hasPermission('song_usage.view') && hasPermission('songs.view')
+    case 'attendance': return accessIdentity.value.canRecordAttendance === true
+    default: return false
+  }
+}
+const eligible = computed(() => widgets.value.filter(w => widgetIcons.has(w.id) && permitted(w.id)))
+const visibleWidgets = computed(() => eligible.value.filter(w => editing.value || w.visible))
+const sourceFor = (id: string) => summaryIds.has(id) ? 'summary' : id
+const states = ref<Record<string, 'loading' | 'ready' | 'failed'>>({})
+let revision = 0
+
+async function fetchCard(id: string) {
+  const key = sourceFor(id)
+  if (!permitted(id) || states.value[key] === 'loading') return
+  const request = revision
+  states.value[key] = 'loading'
+  const today = dayjs()
   try {
-    const layout = await axios.get('/dashboard/layout')
-    widgets.value = layout.data.widgets
-    catalogue.value = layout.data.catalogue
-    customised.value = layout.data.customised
-    const today = dayjs()
-    const [summaryResponse, week, upcoming, birthdayResponse, anniversaryResponse, recentResponse, songs] = await Promise.all([
-      hasPermission('dashboard.view') ? axios.get<Summary>('/dashboard/summary') : { data: null },
-      hasAnyScope('services.view') || hasPermission('events.view') ? eventsApi.occurrences({ start: isoDate(startOfWeek(today)), end: isoDate(startOfWeek(today).add(6, 'day')) }) : [],
-      hasAnyScope('services.view') ? eventsApi.upcomingServices(21) : [],
-      hasPermission('people.view') ? axios.get('/people/upcoming-birthdays', { params: { days: 30 } }) : { data: [] },
-      hasPermission('people.view') ? axios.get('/people/upcoming-anniversaries', { params: { days: 30 } }) : { data: [] },
-      hasPermission('people.view') ? axios.get('/people', { params: { sort: 'registered_date', direction: 'desc', page: 1, page_size: 5 } }) : { data: { items: [] } },
-      hasPermission('song_usage.view') ? eventsApi.songUsage(isoDate(today.subtract(90, 'day')), isoDate(today), 5) : [],
-    ])
-    summary.value = summaryResponse.data
-    weekEvents.value = week
-    services.value = upcoming.filter((service) => service.planState !== 'final' && service.status !== 'cancelled')
-    birthdays.value = birthdayResponse.data
-    anniversaries.value = anniversaryResponse.data
-    recentPeople.value = recentResponse.data.items ?? []
-    topSongs.value = songs
+    // Commit data only while the requesting account and grants are still active.
+    let apply: () => void
+    switch (key) {
+      case 'summary': {
+        const { data } = await axios.get<Summary>('/dashboard/summary')
+        apply = () => { summary.value = data }
+        break
+      }
+      case 'this_week': {
+        const start = startOfWeek(today)
+        const rows = await eventsApi.occurrences({
+          start: isoDate(start), end: isoDate(start.add(6, 'day')),
+          servicesOnly: !hasPermission('events.view'),
+        })
+        apply = () => { weekEvents.value = rows }
+        break
+      }
+      case 'services_to_plan': {
+        const rows = await eventsApi.upcomingServices(21)
+        apply = () => { services.value = rows.filter(row => row.planState !== 'final' && row.status !== 'cancelled') }
+        break
+      }
+      case 'birthdays':
+      case 'anniversaries': {
+        const { data } = await axios.get('/people/upcoming-' + key, { params: { days: 30 } })
+        const target = key === 'birthdays' ? birthdays : anniversaries
+        apply = () => { target.value = data }
+        break
+      }
+      case 'recent_people': {
+        const { data } = await axios.get('/people', { params: { sort: 'registered_date', direction: 'desc', page: 1, page_size: 5 } })
+        apply = () => { recentPeople.value = data.items ?? [] }
+        break
+      }
+      case 'top_songs': {
+        const rows = await eventsApi.songUsage(isoDate(today.subtract(90, 'day')), isoDate(today), 5)
+        apply = () => { topSongs.value = rows }
+        break
+      }
+      case 'attendance': {
+        const { data } = await axios.get('/attendance/outstanding')
+        apply = () => { pendingAttendance.value = data }
+        break
+      }
+      default: return
+    }
+    if (request !== revision || !permitted(id) || !states.value[key]) return
+    apply()
+    states.value[key] = 'ready'
   } catch {
-    loadFailed.value = true
-  } finally {
-    loading.value = false
+    if (request === revision) states.value[key] = 'failed'
   }
 }
 
-load()
+function loadVisibleCards() {
+  const active = new Set(visibleWidgets.value.map(widget => sourceFor(widget.id)))
+  for (const key of Object.keys(states.value)) {
+    if (key !== 'attendance' && !active.has(key)) delete states.value[key]
+  }
+  for (const widget of visibleWidgets.value) {
+    if (!states.value[sourceFor(widget.id)]) void fetchCard(widget.id)
+  }
+}
+
+async function load() {
+  const request = ++revision
+  widgets.value = []
+  catalogue.value = []
+  originalLayout = []
+  states.value = {}
+  pendingAttendance.value = []
+  summary.value = null
+  birthdays.value = []
+  anniversaries.value = []
+  recentPeople.value = []
+  topSongs.value = []
+  services.value = []
+  weekEvents.value = []
+  error.value = ''
+  editing.value = saving.value = customised.value = loadFailed.value = false
+  loading.value = true
+  if (!accessIdentity.value) return
+  if (permitted('attendance')) void fetchCard('attendance')
+  try {
+    const { data } = await axios.get('/dashboard/layout')
+    if (request !== revision) return
+    widgets.value = data.widgets
+    catalogue.value = data.catalogue
+    customised.value = data.customised
+    loadVisibleCards()
+  } catch {
+    if (request === revision) loadFailed.value = true
+  } finally {
+    if (request === revision) loading.value = false
+  }
+}
+
+watch(() => {
+  const account = accessIdentity.value
+  return JSON.stringify([account?.user.id, account?.user.personId, account?.superadmin,
+    account?.grants, account?.canRecordAttendance, account?.ledMinistryIds, account?.rosterMinistryIds])
+}, load, { immediate: true, flush: 'sync' })
 
 const move = (index: number, direction: number) => {
-  const target = index + direction
-  if (target < 0 || target >= widgets.value.length) return
+  if (saving.value) return
+  const neighbour = eligible.value[index + direction]
+  if (!neighbour) return
   const next = [...widgets.value]
-  const [row] = next.splice(index, 1)
-  next.splice(target, 0, row)
+  const from = next.indexOf(eligible.value[index])
+  const to = next.indexOf(neighbour)
+  next[from] = neighbour
+  next[to] = eligible.value[index]
   widgets.value = next
 }
 
 const saveLayout = async () => {
   if (saving.value) return
+  const request = revision
   saving.value = true
   error.value = ''
   try {
     const response = await axios.put('/dashboard/layout', { widgets: widgets.value })
+    if (request !== revision) return
     widgets.value = response.data.widgets
     customised.value = true
     editing.value = false
+    loadVisibleCards()
   } catch {
+    if (request !== revision) return
     error.value = "Couldn't save the layout."
   } finally {
-    saving.value = false
+    if (request === revision) saving.value = false
   }
 }
 
 const resetLayout = async () => {
   if (saving.value) return
+  const request = revision
   saving.value = true
   error.value = ''
   try {
     const response = await axios.delete('/dashboard/layout')
+    if (request !== revision) return
     widgets.value = response.data.widgets
     customised.value = false
     editing.value = false
+    loadVisibleCards()
   } catch {
+    if (request !== revision) return
     error.value = "Couldn't reset the layout."
   } finally {
-    saving.value = false
+    if (request === revision) saving.value = false
   }
 }
 
 const personName = (person: Record<string, any>) =>
   [person.preferredName || person.firstName, person.lastName].filter(Boolean).join(' ')
 
-const pendingAttendance = ref<{key:string, title:string, date:string}[]>([])
-onMounted(async () => {
-  if (!accessIdentity.value?.canRecordAttendance) return
-  try {
-    pendingAttendance.value = (await axios.get('/attendance/outstanding')).data
-  } catch {
-    // A failed shortcut should not block the rest of the dashboard.
-    pendingAttendance.value = []
-  }
-})
 const statusLabel = (status: string) => status.replaceAll('_', ' ')
 </script>
 
@@ -172,9 +291,9 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
     <div class="app-page-header">
       <div class="grow min-w-0">
         <h1>Dashboard</h1>
-        <p class="mt-1 text-sm text-gray-500">{{ customised ? 'Your layout' : 'Default layout' }}. Each staff member keeps their own.</p>
+        <p class="mt-1 text-sm text-gray-500">{{ dayjs().format('dddd, D MMMM YYYY') }} <span v-if="eligible.length">· {{ customised ? 'Your layout' : 'Default layout' }}</span></p>
       </div>
-      <Button v-if="!loading && !loadFailed && !editing" stealth @click="arrange">Arrange</Button>
+      <Button v-if="!loading && !loadFailed && eligible.length && !editing" stealth @click="arrange">Arrange</Button>
       <template v-else-if="editing">
         <Button stealth :disabled="saving" @click="resetLayout">Reset</Button>
         <Button stealth :disabled="saving" @click="cancelLayout">Cancel</Button>
@@ -182,14 +301,28 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
       </template>
     </div>
 
-    <section v-if="pendingAttendance.length" class="app-panel p-4 mb-4">
+    <nav v-if="shortcuts.length && !editing" aria-label="Quick actions" class="app-page-section mb-5 flex flex-wrap gap-2">
+      <RouterLink v-for="link in shortcuts" :key="link.route" class="app-link-btn min-h-11 gap-2" :to="{ name: link.route }">
+        <span class="grid size-6 place-items-center rounded-md" :class="link.icon.color">
+          <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path :d="link.icon.path" />
+          </svg>
+        </span>
+        {{ link.title }}
+      </RouterLink>
+    </nav>
+    <p v-if="editing" class="app-page-section mb-4 text-sm text-slate-600">Choose which cards to show and move your priorities to the top. Reset restores the default layout immediately.</p>
+    <p v-if="states.attendance === 'failed'" class="app-page-section mb-4 text-sm" role="alert">
+      Outstanding attendance unavailable. <button class="app-link-btn" @click="fetchCard('attendance')">Retry</button>
+    </p>
+    <section v-if="pendingAttendance.length && permitted('attendance') && !editing" class="app-panel mx-main-lr mb-4 border-l-4 border-l-sky-600 p-4">
       <header class="flex items-center justify-between">
         <h2>Attendance to complete · {{pendingAttendance.length}}</h2>
         <router-link to="/attendance">View all</router-link>
       </header>
       <router-link v-for="meeting in pendingAttendance.slice(0,3)" :key="meeting.key"
         :to="{path:'/attendance',query:{meeting:meeting.key}}"
-        class="flex items-center justify-between py-3 border-t border-gray-100 mt-2">
+        class="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 py-3 text-sm">
         <span>{{meeting.title}} · {{dayjs(meeting.date).format('D MMM')}}</span>
         <span>Take attendance →</span>
       </router-link>
@@ -198,8 +331,12 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
       Couldn't load the dashboard. <button type="button" class="app-link-btn" @click="load">Try again</button>
     </div>
-    <div v-else class="app-page-section grid gap-4 pb-10 lg:grid-cols-2">
-      <section v-for="(widget, index) in visibleWidgets" :key="widget.id" class="app-panel" :class="{ 'opacity-50': editing && !widget.visible }">
+    <div v-else-if="!visibleWidgets.length" class="app-panel mx-main-lr p-6 text-sm text-slate-600">
+      <p v-if="eligible.length">All cards are hidden. Select Arrange to show them again.</p>
+      <p v-else>Use the shortcuts above to open your work.</p>
+    </div>
+    <div v-else class="app-page-section grid items-start gap-4 pb-10" :class="{ 'lg:grid-cols-2': !editing && visibleWidgets.length > 1 }">
+      <section v-for="(widget, index) in visibleWidgets" :key="widget.id" class="app-panel min-w-0">
         <header class="flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-gray-100 px-4 py-3">
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg" :class="iconFor(widget.id).color" aria-hidden="true" data-widget-icon>
             <svg class="h-[18px] w-[18px]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
@@ -208,25 +345,29 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
           </span>
           <h2 class="min-w-0 grow text-base">{{ labelFor(widget.id) }}</h2>
           <template v-if="editing">
-            <button type="button" class="app-toolbar-btn" @click="move(index, -1)">↑</button>
-            <button type="button" class="app-toolbar-btn" @click="move(index, 1)">↓</button>
-            <button type="button" class="app-link-btn" @click="widget.visible = !widget.visible">{{ widget.visible ? 'Hide' : 'Show' }}</button>
+            <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="saving || index === 0" :aria-label="'Move ' + labelFor(widget.id) + ' up'" @click="move(index, -1)">↑</button>
+            <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="saving || index === eligible.length - 1" :aria-label="'Move ' + labelFor(widget.id) + ' down'" @click="move(index, 1)">↓</button>
+            <button type="button" class="app-link-btn" :disabled="saving" :aria-label="(widget.visible ? 'Hide ' : 'Show ') + labelFor(widget.id)" @click="widget.visible = !widget.visible">{{ widget.visible ? 'Hide' : 'Show' }}</button>
           </template>
         </header>
-        <div class="px-4 py-3 text-sm text-gray-700">
-          <template v-if="widget.id === 'this_week'">
+        <div v-if="!editing" class="px-4 py-3 text-sm text-gray-700">
+          <p v-if="states[sourceFor(widget.id)] === 'loading'" role="status">Loading…</p>
+          <p v-else-if="states[sourceFor(widget.id)] === 'failed'" role="alert">
+            Couldn't load {{ labelFor(widget.id) }}. <button class="app-link-btn" @click="fetchCard(widget.id)">Retry</button>
+          </p>
+          <template v-else-if="widget.id === 'this_week'">
             <p v-if="weekEvents.length === 0" class="text-gray-500">Nothing scheduled this week.</p>
-            <router-link v-for="event in weekEvents" :key="event.key" class="flex items-baseline justify-between gap-3 border-b border-gray-50 py-2 no-underline last:border-b-0" :to="occurrenceRoute(event)">
+            <router-link v-for="event in weekEvents" :key="event.key" class="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 break-words no-underline last:border-b-0 hover:text-sky-800" :to="occurrenceRoute(event)">
               <span :class="{ 'line-through': event.status === 'cancelled' }">{{ event.title }}</span>
-              <span class="shrink-0 text-xs text-gray-500">{{ dayjs(event.date).format('ddd') }} {{ timeRange(event) }}</span>
+              <span class="shrink-0 text-xs text-gray-500">{{ dayjs(event.date).isSame(dayjs(), 'day') ? 'Today' : dayjs(event.date).format('ddd D') }} {{ timeRange(event) }}</span>
             </router-link>
           </template>
 
           <template v-else-if="widget.id === 'services_to_plan'">
-            <p v-if="services.length === 0" class="text-gray-500">Every upcoming service has a final plan.</p>
-            <router-link v-for="service in services" :key="service.key" class="flex items-baseline justify-between gap-3 border-b border-gray-50 py-2 no-underline last:border-b-0" :to="planRoute(service)">
+            <p v-if="services.length === 0" class="text-gray-500">No unfinished plans in the next 21 days.</p>
+            <router-link v-for="service in services" :key="service.key" class="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 break-words no-underline last:border-b-0 hover:text-sky-800" :to="planRoute(service)">
               <span>{{ service.title }}</span>
-              <span class="shrink-0 text-xs text-gray-500">{{ dayjs(service.date).format('D MMM') }} · {{ service.planState === 'draft' ? 'Draft' : 'Not started' }}</span>
+              <span class="shrink-0 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">{{ dayjs(service.date).format('D MMM') }} · {{ service.planState === 'draft' ? 'Draft' : 'Not started' }}</span>
             </router-link>
           </template>
 
@@ -261,6 +402,7 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
           </template>
 
           <template v-else-if="widget.id === 'recent_people'">
+            <p v-if="!recentPeople.length" class="text-gray-500">No recent additions.</p>
             <UserProfilePopup v-for="person in recentPeople" :key="person.id" class="py-1" :person="person">
               <span class="inline-flex min-w-0 items-center gap-2">
                 <PersonAvatar :person="person" />
