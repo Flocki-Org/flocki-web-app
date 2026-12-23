@@ -1,16 +1,10 @@
 import type { PlanItem } from '@/api/events'
 
-const LEADER_ITEM_TYPES = new Set(['reading', 'prayer', 'notices', 'communion', 'offering'])
-const LEADER_ITEM_TITLES = new Set(['call to worship'])
+const LEADER_ITEM_TYPES = new Set(['reading', 'call_to_worship_reading', 'prayer', 'notices', 'communion', 'offering'])
 
-function normalisedTitle(title?: string | null) {
-  return (title ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
-}
-
-export function defaultsToServiceLeader(item: Pick<PlanItem, 'itemType' | 'title'>) {
+export function defaultsToServiceLeader(item: Pick<PlanItem, 'itemType'>) {
   if (item.itemType === 'corporate_reading') return false
-  if (LEADER_ITEM_TYPES.has(item.itemType)) return true
-  return LEADER_ITEM_TITLES.has(normalisedTitle(item.title))
+  return LEADER_ITEM_TYPES.has(item.itemType)
 }
 
 export function itemUnassigned(item: Pick<PlanItem, 'personId' | 'personName' | 'assignedGroupId'>) {

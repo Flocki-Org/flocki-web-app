@@ -9,6 +9,7 @@ export type PlanState = 'not_started' | 'draft' | 'final'
 export type PlanItemType =
   | 'song'
   | 'reading'
+  | 'call_to_worship_reading'
   | 'corporate_reading'
   | 'sermon'
   | 'prayer'

@@ -23,6 +23,7 @@ export const POSITIONS: { value: number; label: string }[] = [
 export const PLAN_ITEM_TYPES: { value: PlanItemType; label: string; defaultMinutes: number }[] = [
   { value: 'song', label: 'Song', defaultMinutes: 4 },
   { value: 'reading', label: 'Reading', defaultMinutes: 3 },
+  { value: 'call_to_worship_reading', label: 'Call To Worship Scripture Reading', defaultMinutes: 3 },
   { value: 'corporate_reading', label: 'Corporate Bible Reading', defaultMinutes: 3 },
   { value: 'sermon', label: 'Sermon', defaultMinutes: 30 },
   { value: 'prayer', label: 'Prayer', defaultMinutes: 5 },
