@@ -17,7 +17,8 @@ Use the Node version in [`.node-version`](../.node-version), run
 deployed API and add the web origin to the API's `FLOCKI_CORS_ORIGINS`.
 
 For first-party browser sessions, put the browser-auth rewrite above the SPA
-fallback. Set the destination hostname to your API:
+fallback. Set the destination hostname to your API. The `flocki-admin` rules
+are declared in [`render.yaml`](../render.yaml):
 
 | Action | Source | Destination |
 | --- | --- | --- |
@@ -27,7 +28,7 @@ fallback. Set the destination hostname to your API:
 On the web origin, check that `GET /browser-auth/status` returns
 `{"browser_session":"cookie"}`. Then verify sign-in persists across a reopen
 and sign-out clears the cookie. Without the rewrite, the tab-based sign-in
-still works but the trusted-device option is hidden.
+still works but the **Keep me signed in** option is hidden.
 
 ## Church website
 
