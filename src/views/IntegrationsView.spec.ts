@@ -1,20 +1,59 @@
 import slackMark from '@/assets/slack-mark.svg'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
+import { defineComponent, h } from 'vue'
+import { provideNavigationMenu } from '@/composables/useNavigationMenu'
 import IntegrationsView from './IntegrationsView.vue'
 import { defaultMenu, linkKey } from '@/utils/sidebarMenu'
 
-it('shows one Slack card with the logo and opens the existing settings URL', async () => {
+const { capability } = vi.hoisted(() => ({ capability: vi.fn() }))
+vi.mock('@/accessSession', () => ({
+  accessIdentity: { value: { user: { id: 1 } } },
+  canOpenRoute: () => true,
+}))
+vi.mock('@/axios', () => ({
+  axios: {
+    get: async (url: string) => ({
+      data: url === '/notification-rules' ? { canManage: capability() }
+        : url === '/navigation/menu-order' ? { sections: [] } : [],
+    }),
+  },
+}))
+
+const Host = defineComponent({
+  setup() {
+    provideNavigationMenu()
+    return () => h(IntegrationsView)
+  },
+})
+
+async function render(canManage: boolean) {
+  capability.mockReturnValue(canManage)
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
+      { path: '/settings/notifications', name: 'notification-rules', component: { template: '<div />' } },
       { path: '/settings/integrations', name: 'integrations', component: IntegrationsView },
       { path: '/settings/integrations/slack', name: 'slack-settings', component: { template: '<div />' } },
     ],
   })
   await router.push('/settings/integrations')
-  const view = mount(IntegrationsView, { global: { plugins: [router] } })
+  const view = mount(Host, { global: { plugins: [router] } })
+  expect(view.text()).not.toContain('Notification rules')
+  await flushPromises()
+  return { view, router }
+}
+
+it('links to notification rules only after navigation confirms access', async () => {
+  const { view } = await render(true)
+  expect(view.get('a[href="/settings/notifications"]').text()).toBe('Notification rules')
+  view.unmount()
+})
+
+it('shows one Slack card with the logo and opens the existing settings URL', async () => {
+  const { view, router } = await render(false)
+  expect(view.text()).not.toContain('Notification rules')
   const cards = view.get('[aria-label="Available integrations"]')
   expect(cards.findAll('li')).toHaveLength(1)
   expect(cards.get('img').attributes('src')).toBe(slackMark)
