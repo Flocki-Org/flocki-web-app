@@ -101,27 +101,32 @@ async function upload() {
     </div>
     <p v-if="message" role="status" class="mt-3 text-sm text-green-700">{{ message }}</p>
     <p v-if="!groups.length" class="mt-4 rounded-lg border border-dashed border-slate-200 p-4 text-sm text-slate-500">No song sheets have been uploaded yet.</p>
-    <div v-else class="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-      <article v-for="group in groups" :key="group.type" class="min-w-0 rounded-xl border border-slate-200 bg-white p-3">
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-semibold text-slate-900">{{ sheetTypeLabels[group.type] }}</h3>
-          <template v-if="showSheet(group)">
-            <span class="text-xs font-medium text-slate-600">{{ showSheet(group)?.sheetKey }}<template v-if="sameSheetKey(showSheet(group)?.sheetKey, songKey)"> · Default key</template></span>
-            <button type="button" class="app-link-btn" @click="startUpload(showSheet(group))">Replace PDF</button>
+    <div v-else class="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <article v-for="group in groups" :key="group.type" class="min-w-0 overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(16,24,40,0.04)]">
+        <div class="flex items-start justify-between gap-2 px-3.5 pt-3.5">
+          <div class="min-w-0">
+            <h3 class="text-sm font-semibold text-slate-900">{{ sheetTypeLabels[group.type] }}</h3>
+            <p v-if="showSheet(group)" class="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-500">
+              <span>{{ showSheet(group)?.sheetKey }}</span>
+              <span v-if="sameSheetKey(showSheet(group)?.sheetKey, songKey)" class="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-600">Default</span>
+            </p>
+          </div>
+          <button v-if="showSheet(group)" type="button" class="app-link-btn shrink-0" @click="startUpload(showSheet(group))">Replace PDF</button>
+        </div>
+        <div class="px-3.5 pb-3.5">
+          <label v-if="group.others.length" class="mt-2 block text-sm text-slate-600">
+            {{ sheetTypeLabels[group.type] }} key
+            <select class="app-field mt-1" :value="selected[group.type] ?? group.preferred?.id ?? ''" @change="selected[group.type] = Number(($event.target as HTMLSelectElement).value) || undefined">
+              <option v-if="!group.preferred" value="">Choose a key</option>
+              <option v-if="group.preferred" :value="group.preferred.id">{{ group.preferred.sheetKey }} (default)</option>
+              <option v-for="file in group.others" :key="file.id" :value="file.id">{{ file.sheetKey }}</option>
+            </select>
+          </label>
+          <template v-for="file in [showSheet(group)]" :key="(file?.id ?? '') + ':' + (file?.mediaItem?.id ?? '')">
+            <SongSheetPreview v-if="file" :song-id="songId" :sheet="file" />
+            <p v-else-if="songKey" class="mt-3 text-sm text-slate-500">No {{ sheetTypeLabels[group.type].toLowerCase() }} PDF in {{ songKey }}. Choose another key to preview it.</p>
           </template>
         </div>
-        <label v-if="group.others.length" class="mt-2 block text-sm text-slate-600">
-          {{ sheetTypeLabels[group.type] }} key
-          <select class="app-field mt-1" :value="selected[group.type] ?? group.preferred?.id ?? ''" @change="selected[group.type] = Number(($event.target as HTMLSelectElement).value) || undefined">
-            <option v-if="!group.preferred" value="">Choose a key</option>
-            <option v-if="group.preferred" :value="group.preferred.id">{{ group.preferred.sheetKey }} (default)</option>
-            <option v-for="file in group.others" :key="file.id" :value="file.id">{{ file.sheetKey }}</option>
-          </select>
-        </label>
-        <template v-for="file in [showSheet(group)]" :key="(file?.id ?? '') + ':' + (file?.mediaItem?.id ?? '')">
-          <SongSheetPreview v-if="file" :song-id="songId" :sheet="file" />
-          <p v-else-if="songKey" class="mt-3 text-sm text-slate-500">No {{ sheetTypeLabels[group.type].toLowerCase() }} PDF in {{ songKey }}. Choose another key to preview it.</p>
-        </template>
       </article>
     </div>
   </section>
