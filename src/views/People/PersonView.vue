@@ -85,15 +85,27 @@ watch(personImageSrc, () => {
   profileImageFailed.value = false
 })
 
+const unavailable = ref<string[]>([])
+let personRequest = 0
 const loadPerson = (id) => {
+  const request = ++personRequest
+  unavailable.value = []
+  function missing(name: string) {
+    if (request === personRequest) unavailable.value.push(name)
+    return { data: [] }
+  }
   isLoadingPerson.value = true
   Promise.all([
     axios.get('/people/' + id),
-    axios.get(`/people/${id}/groups`).catch(() => ({ data: [] })),
-    axios.get(`/people/${id}/relationships`).catch(() => ({ data: [] })),
-    axios.get(`/people/${id}/ministries`).catch(() => ({ data: { ministries: [] } })),
+    axios.get(`/people/${id}/groups`).catch(() => missing('groups')),
+    axios.get(`/people/${id}/relationships`).catch(() => missing('relationships')),
+    axios.get(`/people/${id}/ministries`).catch(() => {
+      missing('ministries')
+      return { data: { ministries: [] } }
+    }),
   ])
       .then(([personResponse, groupsResponse, relationshipsResponse, ministriesResponse]) => {
+        if (request !== personRequest) return
         ministryLinks.value = ministriesResponse.data?.ministries || []
 
         useRepo(Person).save({
@@ -105,6 +117,7 @@ const loadPerson = (id) => {
         isLoadingPerson.value = false
       })
       .catch((err) => {
+        if (request !== personRequest) return
         console.log(err)
         showLoadingError.value = true
         isLoadingPerson.value = false
@@ -308,6 +321,10 @@ const handleImageUploadFailed = () => {
 
   <LoadingIndicator v-if="isLoadingPerson" label="Loading person…" />
   <div v-else class="app-page" id="person">
+    <p v-if="unavailable.length" class="rounded-lg bg-amber-50 p-3 text-sm" role="alert">
+      Couldn't load {{ unavailable.join(', ') }}. This profile is incomplete.
+      <button type="button" class="app-link-btn" @click="loadPerson(route.params.id)">Retry</button>
+    </p>
     <div class="app-page-header">
       <router-link class="inline-flex shrink-0 no-underline text-gray-600 font-bold text-lg transition-all hover:text-sky-500" :to="{ name: 'people' }" aria-label="Back to people">
         <svg style="width:24px;height:24px" viewBox="0 0 24 24">
@@ -484,20 +501,22 @@ const handleImageUploadFailed = () => {
               <tr class="odd:bg-gray-50 even:bg-white">
                 <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 w-2/5 align-top">Ministry</td>
                 <td class="py-4 pr-4 break-words">
-                  <ul v-if="ministryLinks.length" class="space-y-1">
+                  <span v-if="unavailable.includes('ministries')">Unavailable</span>
+                  <ul v-else-if="ministryLinks.length" class="space-y-1">
                     <li v-for="ministry in ministryLinks" :key="ministry.departmentId">
                       <router-link :to="{ name: 'ministry', params: { id: ministry.departmentId } }">{{ ministry.name }}</router-link>
                       <span class="text-gray-400"> · {{ ministry.responsibilities.join(' · ') }}</span>
                     </li>
                   </ul>
                   <p v-if="person?.ministryInvolvement" :class="{ 'mt-1': ministryLinks.length }">{{ person.ministryInvolvement }}</p>
-                  <template v-if="!ministryLinks.length && !person?.ministryInvolvement">—</template>
+                  <template v-if="!unavailable.includes('ministries') && !ministryLinks.length && !person?.ministryInvolvement">—</template>
                 </td>
               </tr>
               <tr class="odd:bg-gray-50 even:bg-white">
                 <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 w-2/5 align-top">Groups</td>
                 <td class="py-4 pr-4">
-                  <ul v-if="person?.groups?.length" class="space-y-1">
+                  <span v-if="unavailable.includes('groups')">Unavailable</span>
+                  <ul v-else-if="person?.groups?.length" class="space-y-1">
                     <li v-for="group in person.groups" :key="group.groupId">
                       <router-link :to="{ name: 'group', params: { id: group.groupId } }">{{ group.groupName }}</router-link>
                       <span v-if="group.role" class="text-gray-400"> · {{ group.role }}</span>

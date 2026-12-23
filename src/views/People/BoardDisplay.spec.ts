@@ -61,6 +61,9 @@ it("remembers compact cards for this board and restores detailed actions", async
   await flushPromises();
   expect(restored.get(".card").text()).toBe("AMAlex Morgan");
   expect(restored.get(".card").attributes("draggable")).toBe("true");
+  const space = new KeyboardEvent("keydown", { key: " ", bubbles: true, cancelable: true });
+  restored.get(".identity").element.dispatchEvent(space);
+  expect(space.defaultPrevented).toBe(false);
   await restored.get(".modes button:last-child").trigger("click");
   expect(restored.get(".advance").text()).toBe("Complete task");
   restored.unmount();

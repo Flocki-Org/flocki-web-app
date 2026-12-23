@@ -220,7 +220,7 @@ onMounted(async()=>{
       </section>
       <section v-if="tab==='Delivery history'">
         <button @click="run('load')">Refresh</button>
-        <article v-for="j in state.jobs" :key="j.id">{{new Date(j.created*1000).toLocaleString()}} · {{j.kind==='step_notice' ? 'Step notification' : j.kind}} · {{j.status}}
+        <article v-for="j in state.jobs" :key="j.id">{{new Date(j.created * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })}} · {{j.kind==='step_notice' ? 'Step notification' : j.kind}} · {{j.status}}
           <button v-if="['blocked','pending','failed'].includes(j.status)" @click="run('retry',{id:j.id})">Retry</button>
         </article>
       </section>

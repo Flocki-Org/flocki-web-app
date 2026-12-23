@@ -53,6 +53,16 @@ const editing = ref(false)
 const saving = ref(false)
 const customised = ref(false)
 const widgets = ref<WidgetSetting[]>([])
+let originalLayout: WidgetSetting[] = []
+function arrange() {
+  originalLayout = widgets.value.map(widget => ({ ...widget }))
+  editing.value = true
+}
+function cancelLayout() {
+  widgets.value = originalLayout
+  editing.value = false
+  error.value = ''
+}
 const catalogue = ref<CatalogueEntry[]>([])
 const summary = ref<Summary | null>(null)
 const weekEvents = ref<Occurrence[]>([])
@@ -164,10 +174,10 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
         <h1>Dashboard</h1>
         <p class="mt-1 text-sm text-gray-500">{{ customised ? 'Your layout' : 'Default layout' }}. Each staff member keeps their own.</p>
       </div>
-      <Button v-if="!loading && !loadFailed && !editing" stealth @click="editing = true">Arrange</Button>
+      <Button v-if="!loading && !loadFailed && !editing" stealth @click="arrange">Arrange</Button>
       <template v-else-if="editing">
         <Button stealth :disabled="saving" @click="resetLayout">Reset</Button>
-        <Button stealth :disabled="saving" @click="editing = false">Done</Button>
+        <Button stealth :disabled="saving" @click="cancelLayout">Cancel</Button>
         <Button :show-loader="saving" :disabled="saving" @click="saveLayout">Save layout</Button>
       </template>
     </div>

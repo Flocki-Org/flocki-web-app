@@ -42,3 +42,17 @@ it('shows ministry links and the default link for the matching ministry type', a
   expect(boxes.some(box => (box.element as HTMLInputElement).checked)).toBe(true)
   view.unmount()
 })
+
+it('waits for ministry links and offers a retry instead of editing an empty list', async () => {
+  const { axios } = await import('@/axios')
+  vi.mocked(axios.get).mockRejectedValueOnce(Error('offline'))
+  const view = mount(EventTypesView, { global: { stubs: { Toaster: true, LoadingIndicator: true, RouterLink: true } } })
+  expect(view.find('form').exists()).toBe(false)
+  await flushPromises()
+  expect(view.find('form').exists()).toBe(false)
+  await view.get('[role=alert] button').trigger('click')
+  await flushPromises()
+  expect(view.find('form').exists()).toBe(true)
+  expect(view.text()).toContain('Bible Study')
+  view.unmount()
+})

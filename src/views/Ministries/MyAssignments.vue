@@ -39,7 +39,7 @@ async function availability(id?:number) {
     }
     await load()
     notice.value = message
-  } catch {error.value = 'Check your dates and try again.'}
+  } catch {error.value = id ? "Couldn't remove this absence. Try again." : "Couldn't save your availability. Check the dates and try again."}
   finally {updating.value = false}
 }
 let sequence = 0

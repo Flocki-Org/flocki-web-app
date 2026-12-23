@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import dayjs from 'dayjs'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { eventsApi, type SongUsage } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import DateRangeFields from '@/components/Forms/DateRangeFields.vue'
@@ -13,6 +13,9 @@ const loadError = ref('')
 const downloadError = ref('')
 const downloading = ref(false)
 const loading = ref(true)
+const loaded = ref<{ from: string; to: string }>()
+const current = computed(() => loaded.value?.from === start.value && loaded.value?.to === end.value)
+const canDownload = computed(() => current.value && !loading.value && !loadError.value && !downloading.value)
 let loadSequence = 0
 
 const load = async () => {
@@ -20,8 +23,13 @@ const load = async () => {
   loading.value = true
   loadError.value = ''
   try {
-    const result = await eventsApi.songUsage(start.value, end.value)
-    if (request === loadSequence) rows.value = result
+    const range = { from: start.value, to: end.value }
+    downloadError.value = ''
+    const result = await eventsApi.songUsage(range.from, range.to)
+    if (request === loadSequence) {
+      rows.value = result
+      loaded.value = range
+    }
   } catch {
     if (request === loadSequence) loadError.value = "Couldn't build the report."
   } finally {
@@ -32,7 +40,7 @@ const load = async () => {
 load()
 
 const download = async () => {
-  if (downloading.value) return
+  if (!canDownload.value) return
   const from = start.value
   const to = end.value
   downloading.value = true
@@ -60,7 +68,7 @@ const download = async () => {
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>
       </router-link>
       <h1 class="grow">CCLI report</h1>
-      <Button :disabled="downloading" @click="download">{{ downloading ? 'Downloading…' : 'Download CSV' }}</Button>
+      <Button :disabled="!canDownload" @click="download">{{ downloading ? 'Downloading…' : 'Download CSV' }}</Button>
     </div>
     <div class="app-page-section space-y-4">
       <p v-if="downloadError" class="text-sm text-rose-700" role="alert">{{ downloadError }}</p>
@@ -73,7 +81,9 @@ const download = async () => {
       <div v-else-if="loadError" class="app-empty-state" role="alert">
         {{ loadError }} <button type="button" class="app-link-btn" @click="load">Try again</button>
       </div>
+      <p v-else-if="!current" role="status">Select Update to see and download the report for these dates.</p>
       <div v-else class="app-panel">
+        <p class="p-4 text-sm">{{ rows.length }} distinct songs · {{ rows.reduce((total, row) => total + row.timesUsed, 0) }} uses · {{ rows.filter(row => !row.ccliNumber).length }} without a CCLI number</p>
         <table class="app-data-table">
           <thead>
             <tr>

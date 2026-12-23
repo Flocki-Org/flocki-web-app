@@ -96,7 +96,15 @@ watch([id, start], async () => {
 }, { immediate: true })
 
 const slots = computed(() => services.value?.slots.filter(s => s.state !== 'cancelled') ?? [])
-const drafts = computed(() => slots.value.filter(s => s.state === 'draft'))
+const pending = computed(() => slots.value.filter(s => s.state === 'draft'))
+const selectedDrafts = ref<number[]>([])
+watch(pending, rows => {
+  selectedDrafts.value = rows.length === 1 ? [rows[0].id] : []
+}, { immediate: true })
+const drafts = computed(() => pending.value.filter(row => selectedDrafts.value.includes(row.id)))
+function dutyDay(row: Duty) {
+  return row.dutyDate || scheduledDates.value.find(e => forService(e).some(s => s.id === row.id))?.date || row.serviceOriginalDate
+}
 const leading = computed(() => services.value?.ministryType === 'service-leading')
 const readingMinistry = computed(() => services.value?.ministryType === 'corporate-bible-reading')
 const positioned = computed(() => services.value?.ministryType === 'worship' && !!services.value.settings && !!(services.value.teams.length || services.value.lineups?.length))
@@ -172,7 +180,7 @@ async function reviewPublication() {
     warnings.value=checks.flatMap(check=>{
       const row=drafts.value.find(d=>d.id===check.id)
       if(!row) return []
-      const when=row.dutyDate || scheduledDates.value.find(e=>forService(e).some(s=>s.id===row.id))?.date
+      const when = dutyDay(row)
       const prefix=(when ? dateLabel(when)+' · ':'') + row.label+' · '
       return [
         ...(check.empty?[prefix+'This group has no active members.']:[]),
@@ -244,6 +252,19 @@ async function cancel(slot: Duty) {
         <button type="button" class="app-link-btn" aria-label="Next 13 weeks" @click="changeDate(shift(start, 91))"><span aria-hidden="true">›</span></button>
         <span v-if="start" class="text-sm text-slate-600">through {{ dateLabel(end) }}</span>
       </div>
+      <fieldset v-if="services?.canEdit && pending.length && !warnings.length && !draft" class="w-full space-y-2 text-sm" :disabled="saving || busy">
+        <legend class="font-semibold">Ready to publish · {{ drafts.length }} of {{ pending.length }} selected</legend>
+        <button v-if="pending.length > 1" type="button" class="text-sky-800 underline"
+          @click="selectedDrafts = drafts.length === pending.length ? [] : pending.map(row => row.id)">
+          {{ drafts.length === pending.length ? 'Clear selection' : 'Select all drafts in this window' }}
+        </button>
+        <div class="max-h-52 overflow-auto">
+          <label v-for="row in pending" :key="row.id" class="flex items-center gap-3 py-2">
+            <input v-model="selectedDrafts" type="checkbox" :value="row.id" />
+            {{ dutyDay(row) ? dateLabel(dutyDay(row)!) : 'Undated' }} · {{ row.label }} · {{ row.assigneeName }}
+          </label>
+        </div>
+      </fieldset>
       <button v-if="services?.canEdit && drafts.length && !warnings.length && !draft" type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
         :disabled="!drafts.length || saving || busy" @click="reviewPublication">Publish {{ drafts.length || '' }} {{ drafts.length === 1 ? 'assignment' : 'assignments' }}</button>
     </div>
@@ -251,6 +272,7 @@ async function cancel(slot: Duty) {
       <h2 class="font-semibold">Check before publishing</h2>
       <ul class="list-disc space-y-1 pl-5"><li v-for="(warning,i) in warnings" :key="i">{{warning}}</li></ul>
       <div class="flex flex-wrap gap-2">
+        <button class="app-link-btn" :disabled="saving" @click="warnings=[]; reviewPublication()">Check again and publish</button>
         <button class="app-link-btn" :disabled="saving" @click="warnings=[]">Go back</button>
         <button class="rounded-lg bg-sky-700 px-4 py-2 font-semibold text-white" :disabled="saving" @click="publish">Publish anyway</button>
       </div>
@@ -271,7 +293,7 @@ async function cancel(slot: Duty) {
 
     <form v-if="tab === 'schedule' && draft && !quick" ref="dutyEditor" class="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4" @submit.prevent="save">
       <h2 class="font-semibold text-slate-900">{{ editing ? 'Edit assignment' : draft.serviceSeriesId ? 'Add a service duty' : 'Add a standalone duty' }}</h2>
-      <p v-if="editing?.state === 'published'" class="text-sm text-amber-900">Saving changes returns this assignment to draft. Publish it again to put it back on the calendar.</p>
+      <p v-if="!leading && editing?.state === 'published'" class="text-sm text-amber-900">Saving changes returns this assignment to draft. Publish it again to put it back on the calendar.</p>
       <div class="grid gap-3 sm:grid-cols-2">
         <label v-if="duties.length > 1" class="text-sm">Duty<select class="app-field" v-model="draft.label"><option v-for="d in duties" :key="d">{{d}}</option></select></label>
         <label v-else-if="!duties.length || (editing && !duties.includes(editing.label))" class="text-sm">Duty name<input v-model="draft.label" class="app-field mt-1" required maxlength="120"></label>
@@ -290,7 +312,7 @@ async function cancel(slot: Duty) {
       </div>
       <div class="flex flex-wrap gap-2">
         <button type="submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="saving || (chosen.startsWith('team:') && !rosterableTeams.some(t => 'team:' + t.id === chosen))">Save draft</button>
-        <button type="button" class="app-link-btn" @click="draft = null">Close</button>
+        <button type="button" class="app-link-btn" @click="canLeave() && (draft = null)">Close</button>
         <button v-if="editing" type="button" class="ml-auto text-sm text-red-700" :disabled="saving" @click="cancel(editing)">Cancel assignment</button>
       </div>
     </form>

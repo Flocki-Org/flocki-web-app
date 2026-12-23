@@ -1,6 +1,13 @@
 <script setup lang="ts">
 import slackMark from '@/assets/slack-mark.svg'
 
+import { computed } from 'vue'
+import { useNavigationMenu } from '@/composables/useNavigationMenu'
+
+const { availableMenu } = useNavigationMenu()
+const canManageRules = computed(() => availableMenu.value.some(section =>
+  section.subMenu?.some(link => link.to.name === 'notification-rules')))
+
 const integrations = [
   {
     name: 'Slack',
@@ -38,5 +45,9 @@ const integrations = [
         </RouterLink>
       </li>
     </ul>
+    <p v-if="canManageRules" class="app-page-section mt-5 text-sm text-slate-700">
+      Set recipients, email templates and delivery channels in
+      <RouterLink class="font-semibold text-sky-800 underline" :to="{ name: 'notification-rules' }">Notification rules</RouterLink>.
+    </p>
   </main>
 </template>

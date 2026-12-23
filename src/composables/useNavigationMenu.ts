@@ -63,7 +63,13 @@ export function provideNavigationMenu() {
     }
   }
 
+  let retryRules = false
+  function retryOnFocus() {
+    if (retryRules) void probeNotificationRules()
+  }
+
   async function probeNotificationRules() {
+    retryRules = false
     if (!hasAccount()) return
     const revision = accountRevision
     try {
@@ -72,7 +78,10 @@ export function provideNavigationMenu() {
       })
       if (revision === accountRevision) showNotificationRules.value = data?.canManage === true
     } catch {
-      if (revision === accountRevision) showNotificationRules.value = false
+      if (revision === accountRevision) {
+        showNotificationRules.value = false
+        retryRules = true
+      }
     }
   }
 
@@ -125,7 +134,9 @@ export function provideNavigationMenu() {
     void probeNotificationRules()
   }, { immediate: true, flush: 'sync' })
   onMounted(() => window.addEventListener('flocki-pinned-ministries-changed', refreshPins))
+  onMounted(() => window.addEventListener('focus', retryOnFocus))
   onUnmounted(() => {
+    window.removeEventListener('focus', retryOnFocus)
     ++accountRevision
     ++pinRevision
     window.removeEventListener('flocki-pinned-ministries-changed', refreshPins)
