@@ -8,15 +8,14 @@ import PlannerSongReasons from '@/components/worship/PlannerSongReasons.vue'
 import ServiceSuggestionReasons, { type ServiceSongMatch } from '@/components/worship/ServiceSuggestionReasons.vue'
 import ServiceHandover from '@/components/events/ServiceHandover.vue'
 import ServicePlanReadiness from '@/components/events/ServicePlanReadiness.vue'
-import ServiceWorshipTeam from '@/components/events/ServiceWorshipTeam.vue'
-import { serviceWorshipTeam } from '@/utils/serviceWorshipTeam'
+import { resolveServiceWorshipTeam, serviceWorshipTeam, worshipRosterMinistry } from '@/utils/serviceWorshipTeam'
 import ServiceSundayView from '@/components/events/ServiceSundayView.vue'
 import ServiceItemIcon from '@/components/events/ServiceItemIcon.vue'
 import ServicePlanPrint from './ServicePlanPrint.vue'
 import RemoveServiceItemDialog from '@/components/events/RemoveServiceItemDialog.vue'
 import SongBookletDownloads from '@/components/worship/SongBookletDownloads.vue'
-import ServiceLeaderPicker from '@/components/ServiceLeaderPicker.vue'
 import ServiceMinistryRosters from '@/components/events/ServiceMinistryRosters.vue'
+import ReplyBadge from '@/views/Ministries/ReplyBadge.vue'
 import { type RosterPerson } from '@/api/ministryRosters'
 import { rostersApi, type DutyOption } from '@/api/rosters'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -24,7 +23,7 @@ import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
 import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
-import { eventsApi, planItemPayload, namedTemplatesApi, currentAssignmentResponse, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType } from '@/api/events'
+import { eventsApi, planItemPayload, namedTemplatesApi, currentAssignmentResponse, type NamedTemplate, type NamedTemplateSummary, type Plan, type PlanItem, type PlanItemType, type WorshipTeamOption } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
@@ -43,8 +42,8 @@ const templateName = ref('')
 const serviceLeader = ref<RosterPerson | null>(null)
 const groupOptions = ref<{ id: number; name: string }[]>([])
 const groupState = ref<'idle' | 'loading' | 'ready' | 'error'>('idle')
-const worshipTeamGroupId = ref<number | null>(null)
-const effectiveWorshipTeam = computed(() => serviceWorshipTeam(plan.value, worshipTeamGroupId.value))
+const rosteredWorshipTeam = ref<WorshipTeamOption | null>(null)
+const effectiveWorshipTeam = computed(() => serviceWorshipTeam(plan.value, rosteredWorshipTeam.value))
 const effectiveWorshipTeamId = computed(() => effectiveWorshipTeam.value?.id ?? null)
 const worshipTeamName = computed(() => effectiveWorshipTeam.value?.name ?? '')
 function effectiveGroupName(item: PlanItem) {
@@ -152,13 +151,16 @@ async function saveCopyAsTemplate() {
 }
 const axios = inject<AxiosInstance>('axios')!
 const plan = ref<Plan | null>(null)
-function updateLeader(latest: Plan) {
+async function updateLeader(latest: Plan) {
   // Keep unsaved edits to the order of service in place.
   if (plan.value?.occurrence.key !== latest.occurrence.key) return
   plan.value = latest
   serviceLeader.value = latest.serviceLeader ?? null
+  rosteredWorshipTeam.value = await resolveServiceWorshipTeam(latest)
 }
-const rosterManaged = (key: string) => !isTemplate.value && Boolean(plan.value?.rosterCoverage?.some(entry => entry.ministryKey === key))
+const rosterManaged = (key: string) => !isTemplate.value && Boolean(
+  plan.value?.rosterCoverage?.some(entry => entry.ministryKey === key)
+  || (key === 'worship' && worshipRosterMinistry(plan.value)))
 const rosterOwnedItem = (item: PlanItem) => (item.itemType === 'song' && rosterManaged('worship')) ||
   (item.itemType === 'sermon' && rosterManaged('preaching')) ||
   (item.itemType === 'corporate_reading' && rosterManaged('corporate-bible-reading'))
@@ -428,7 +430,7 @@ const load = async () => {
   serviceTheme.value = ''
   groupState.value = 'idle'
   groupOptions.value = []
-  worshipTeamGroupId.value = null
+  rosteredWorshipTeam.value = null
   editingTheme.value = false
   insertDialog.value?.close()
   picker.value?.close()
@@ -459,7 +461,8 @@ const load = async () => {
     plan.value = loadedPlan
     serviceLeader.value = loadedPlan.serviceLeader ?? null
     serviceTheme.value = loadedPlan.serviceTheme ?? ''
-    worshipTeamGroupId.value = loadedPlan.worshipTeamGroupId ?? null
+    rosteredWorshipTeam.value = await resolveServiceWorshipTeam(loadedPlan)
+    if (request !== loadSequence) return
     if (loadedPlan.canEdit) void loadAssignmentGroups()
     status.value = loadedPlan.status
     items.value = loadedPlan.items.map(blankItem)
@@ -476,7 +479,7 @@ const load = async () => {
 function planSnapshot(theme: string | null, rows: PlanItem[], worshipTeamId: number | null, effectiveTeamId: number | null) {
   return JSON.stringify({ theme: theme?.trim() || '', worshipTeamId, items: rows.map(item => planItemPayload(item, effectiveTeamId)) })
 }
-const draftSnapshot = computed(() => planSnapshot(serviceTheme.value, items.value, worshipTeamGroupId.value, effectiveWorshipTeamId.value))
+const draftSnapshot = computed(() => planSnapshot(serviceTheme.value, items.value, null, effectiveWorshipTeamId.value))
 const savedDraftSnapshot = ref('')
 const hasUnsavedPlan = computed(() => !isTemplate.value && !!plan.value && draftSnapshot.value !== savedDraftSnapshot.value)
 const autosaveError = ref('')
@@ -504,7 +507,7 @@ function saveDraftInBackground(): Promise<boolean> {
   const snapshot = draftSnapshot.value
   const editedItems = items.value.map(item => ({ ...item }))
   const theme = serviceTheme.value.trim() || null
-  const teamId = worshipTeamGroupId.value
+  const teamId = null
   const series = seriesId.value
   const originalDate = date.value
   autosaving.value = true
@@ -537,7 +540,8 @@ function saveDraftInBackground(): Promise<boolean> {
           Object.assign(sent, fields, preacher)
           if (current) Object.assign(current, fields, unchanged ? preacher : {})
         })
-        savedDraftSnapshot.value = planSnapshot(theme, editedItems, teamId, serviceWorshipTeam(saved, teamId)?.id ?? null)
+        rosteredWorshipTeam.value = await resolveServiceWorshipTeam(saved)
+        savedDraftSnapshot.value = planSnapshot(theme, editedItems, teamId, serviceWorshipTeam(saved, rosteredWorshipTeam.value)?.id ?? null)
         autosaveConfirmed.value = true
       }
       savedSuccessfully = true
@@ -860,13 +864,13 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
     } else {
       const reviewed = nextStatus === 'final' ? rosteredPreacher.value : null
       if (draftWrite) await draftWrite
-      const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value, serviceTheme.value.trim() || null, worshipTeamGroupId.value,
+      const saved = await eventsApi.savePlan(seriesId.value, date.value, nextStatus, items.value, serviceTheme.value.trim() || null, null,
         reviewed ? { assignmentId: reviewed.assignmentId, revision: reviewed.revision } : undefined, effectiveWorshipTeamId.value)
       if (request !== loadSequence) return
       plan.value = saved
       appliedNamedTemplate.value = ''
       serviceTheme.value = saved.serviceTheme ?? ''
-      worshipTeamGroupId.value = saved.worshipTeamGroupId ?? null
+      rosteredWorshipTeam.value = await resolveServiceWorshipTeam(saved)
       status.value = saved.status
       items.value = saved.items.map(blankItem)
       savedDraftSnapshot.value = draftSnapshot.value
@@ -970,8 +974,6 @@ const searchPeople = async (index: number) => {
   }
 }
 
-const leaderNeedsReview = computed(() => Boolean(plan.value?.leaderReview ||
-  (plan.value?.leadingMinistryId && (!serviceLeader.value || ['declined', 'unavailable'].includes(plan.value.leaderReply ?? '')))))
 const eligibleReaders = computed(() => (plan.value?.rosterDuties ?? []).filter(duty =>
   duty.planItemKind === 'reading' && duty.personId !== null && duty.response !== 'declined' && duty.response !== 'withdrawn'))
 const rosterChoices = (item: PlanItem) => eligibleReaders.value.filter(duty =>
@@ -1076,8 +1078,9 @@ async function replaceRosterReader(item: EditorItem) {
     Object.assign(item, { personId: updated.personId, personName: updated.personName ?? '',
       personDisplayName: updated.personDisplayName, rosterAssignmentId: updated.rosterAssignmentId,
       assignmentResponse: updated.assignmentResponse })
-    savedDraftSnapshot.value = planSnapshot(saved.serviceTheme ?? '', saved.items, saved.worshipTeamGroupId ?? null,
-      serviceWorshipTeam(saved, saved.worshipTeamGroupId ?? null)?.id ?? null)
+    rosteredWorshipTeam.value = await resolveServiceWorshipTeam(saved)
+    savedDraftSnapshot.value = planSnapshot(saved.serviceTheme ?? '', saved.items, null,
+      serviceWorshipTeam(saved, rosteredWorshipTeam.value)?.id ?? null)
     notice.value = 'Reader updated on the plan and ministry roster.'
     closeReaderPicker()
   } catch (err) {
@@ -1264,23 +1267,19 @@ const printPlan = () => window.print()
       <p v-else-if="loadFailed" class="app-empty-state"><button type="button" class="app-link-btn" @click="load">Try loading again</button></p>
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
       <legend class="sr-only">Order of service editor</legend>
-      <details v-if="!isTemplate && plan && (plan.leadingMinistryId || fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam)"
-        :key="plan.occurrence.key" class="rounded-xl border border-slate-200 bg-white"
-        :open="leaderNeedsReview">
-        <summary class="cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-50">
-          People &amp; rosters
-          <span v-if="leaderNeedsReview" class="ml-2 text-amber-900">Check service leader</span>
-          <span v-else-if="serviceLeader" class="ml-2 font-normal text-slate-600">Leader · {{ serviceLeader.name }}</span>
-          <span v-if="worshipTeamName" class="ml-2 font-normal text-slate-600">Worship · {{ worshipTeamName }}</span>
-        </summary>
-        <div class="space-y-3 px-3 pb-3">
-          <ServiceLeaderPicker v-if="!loading && !loadFailed && plan?.leadingMinistryId && !isTemplate"
-            :key="seriesId + ':' + date" :series-id="seriesId" :date="date" :plan="plan"
-            @updated="updateLeader" />
-          <ServiceWorshipTeam v-if="!isTemplate && plan && (fullEditor || effectiveWorshipTeam || plan.rosteredWorshipTeam)"
-            v-model="worshipTeamGroupId" :plan="plan" :can-edit="fullEditor && !rosterManaged('worship')" />
-        </div>
-      </details>
+      <section v-if="!isTemplate && plan" class="rounded-xl border border-slate-200 bg-white p-4" aria-label="Service leader">
+        <h2 class="font-semibold text-slate-900">Service leader</h2>
+        <p v-if="['declined', 'unavailable'].includes(plan.leaderReply ?? '')" class="mt-1 text-sm text-amber-800">
+          {{ plan.leaderReply === 'declined' ? 'Declined' : 'No longer eligible' }} · Needs replacement
+        </p>
+        <p v-else class="mt-1 text-sm text-slate-700">
+          {{ serviceLeader?.name || 'Unassigned' }}
+          <ReplyBadge v-if="plan.leaderSlotId" class="ml-2" :response="plan.leaderReply" :expected="plan.leaderResponseExpected" />
+        </p>
+        <p v-if="plan.leaderReview" class="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
+          The final plan still shows {{ plan.finalLeaderName || 'no leader' }}. Confirm the change on the Service Leading roster.
+        </p>
+      </section>
       <ServiceMinistryRosters v-if="!isTemplate && plan && plan.occurrence.status !== 'cancelled' && (plan.rosterCoverage?.length || plan.rosterDuties?.length || readerConflicts.length)"
         :plan="plan" :series-id="seriesId" :date="date" :items="items" :reader-conflicts="readerConflicts"
         :can-edit="fullEditor" :saving="saving" @updated="updateLeader"
@@ -1682,7 +1681,7 @@ const printPlan = () => window.print()
     :title="heading" :date-label="dayjs(plan.occurrence.date).format('dddd D MMMM YYYY')"
     :items="items.map(item => ({ ...item, assignedGroupName: effectiveGroupName(item) }))" :starts="items.map((_, index) => plannedStart(index))" />
   <ServicePlanPrint v-if="!loading && !loadFailed && (plan || isTemplate)"
-    :title="namedTemplate ? templateName.trim() || heading : heading" :occurrence="plan?.occurrence" :is-template="isTemplate" :service-leader="plan?.leaderReview ? plan.finalLeaderName ?? undefined : serviceLeader?.name"
+    :title="namedTemplate ? templateName.trim() || heading : heading" :occurrence="plan?.occurrence" :is-template="isTemplate" :service-leader="serviceLeader?.name"
     :service-theme="serviceTheme" :status="status" :unsaved="hasUnsavedPlan" :items="items.map(item => ({ ...item, assignedGroupName: effectiveGroupName(item) }))"
     :starts="items.map((_, index) => plannedStart(index))" />
 </template>

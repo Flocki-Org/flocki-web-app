@@ -438,6 +438,8 @@ export const eventsApi = {
 
   plan: (seriesId: number | string, date: string) =>
     axios.get<Plan>(`${occurrencePath(seriesId, date)}/plan`).then((r) => r.data),
+  confirmServiceLeader: (seriesId: number | string, date: string, personId: number, slotId?: number | null) =>
+    axios.post(`${occurrencePath(seriesId, date)}/service-leader/confirm`, { personId, slotId }).then((r) => r.data),
   savePlan: (seriesId: number | string, date: string, status: 'draft' | 'final', items: PlanItem[], serviceTheme?: string | null, worshipTeamGroupId?: number | null, preachingRosterVersion?: PreachingRosterVersion, effectiveWorshipTeamGroupId?: number | null) =>
     axios
       .put<Plan>(`${occurrencePath(seriesId, date)}/plan`, { status, items: items.map(item => planItemPayload(item, effectiveWorshipTeamGroupId === undefined ? worshipTeamGroupId : effectiveWorshipTeamGroupId)), service_theme: serviceTheme, worship_team_group_id: worshipTeamGroupId, preaching_roster_version: preachingRosterVersion })

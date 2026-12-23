@@ -3,8 +3,11 @@ import { expect, it, vi } from 'vitest'
 import { type Duty, type Roster } from '@/api/rosters'
 import MinistryScheduleView from './MinistryScheduleView.vue'
 
-const { load, edit, review, publish, participate } = vi.hoisted(() => ({ load: vi.fn(), edit: vi.fn(), review: vi.fn(), publish: vi.fn(), participate: vi.fn() }))
+const { load, edit, review, publish, participate, plan, confirmServiceLeader } = vi.hoisted(() => ({
+  load: vi.fn(), edit: vi.fn(), review: vi.fn(), publish: vi.fn(), participate: vi.fn(), plan: vi.fn(), confirmServiceLeader: vi.fn(),
+}))
 vi.mock('@/api/rosters', () => ({ rostersApi: { load, edit, review, publish, participate } }))
+vi.mock('@/api/events', () => ({ eventsApi: { plan, confirmServiceLeader } }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ params: { id: '4' } }) }))
 
 const slot: Duty = {
@@ -172,5 +175,31 @@ it('reviews and publishes only selected drafts, including after an availability 
   await view.findAll('button').find(b => b.text() === 'Check again and publish')!.trigger('click')
   await flushPromises()
   expect(publish).toHaveBeenLastCalledWith('4', [rows[0]])
+  view.unmount()
+})
+
+it('lets a finaliser confirm a leader change on the Service Leading roster', async () => {
+  load.mockResolvedValue({
+    ministryName: 'Service Leading', ministryType: 'service-leading', canEdit: true, people: [{ id: 8, name: 'Blair' }],
+    teams: [], services: [{ seriesId: 8, date: '2026-12-20', originalDate: '2026-12-20', time: null, title: 'Sunday service', status: 'scheduled' }],
+    slots: [{ ...slot, personId: 8, groupId: null, assigneeName: 'Blair', label: 'Lead service' }],
+  })
+  plan.mockResolvedValue({
+    leaderReview: true, finalLeaderName: 'Alex', canFinalise: true, leaderReply: null,
+    serviceLeader: { id: 8, name: 'Blair' }, leaderSlotId: 19,
+  })
+  confirmServiceLeader.mockResolvedValue({ confirmed: true })
+  plan.mockResolvedValueOnce({
+    leaderReview: true, finalLeaderName: 'Alex', canFinalise: true, leaderReply: null,
+    serviceLeader: { id: 8, name: 'Blair' }, leaderSlotId: 19,
+  }).mockResolvedValueOnce({ leaderReview: false, serviceLeader: { id: 8, name: 'Blair' } })
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  expect(view.text()).toContain('The final plan still shows Alex. Review the change.')
+  await view.findAll('button').find(b => b.text() === 'Confirm change')!.trigger('click')
+  await flushPromises()
+  expect(confirmServiceLeader).toHaveBeenCalledWith(8, '2026-12-20', 8, 19)
+  expect(view.text()).toContain('Leader change confirmed.')
+  expect(view.text()).not.toContain('Confirm change')
   view.unmount()
 })
