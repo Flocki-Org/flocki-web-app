@@ -290,3 +290,11 @@ export function ministriesCoveredSummary(groups: MinistryRosterGroup[]) {
   ).length
   return `${covered} of ${scheduled.length} ${scheduled.length === 1 ? 'ministry' : 'ministries'} covered`
 }
+
+export function ministriesNeedAttention(groups: MinistryRosterGroup[]) {
+  return groups.some(group => group.needsAttention)
+}
+
+export function ministriesAttentionSummary(groups: MinistryRosterGroup[]) {
+  return groups.filter(group => group.needsAttention).map(group => group.name).join(' · ')
+}
