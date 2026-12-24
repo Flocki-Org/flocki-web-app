@@ -41,11 +41,11 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
             d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
           )
 
-    .px-5.py-6.text-sm.text-slate-500(v-if="!menuReady" role="status") Loading navigation…
-    .px-5.pt-4.text-xs.text-slate-600(v-if="pinsError" role="status")
-      span Pinned ministries could not load.
-      button.ml-1.font-semibold.text-sky-700(type="button" @click="refreshPins()") Retry
-    ul.flex.flex-col.mt-4.pb-8(v-if="menuReady" aria-label="Main navigation")
+    .px-5.pt-4.text-xs.text-slate-500(v-if="accessIdentity && !menuReady && !navigationError" role="status") Loading additional navigation…
+    .px-5.pt-4.text-xs.text-slate-600(v-if="navigationError || countsError" role="status")
+      span Some navigation information could not load.
+      button.ml-1.font-semibold.text-sky-700(type="button" @click="retryNavigation()") Retry
+    ul.flex.flex-col.mt-4.pb-8(v-if="accessIdentity" aria-label="Main navigation")
       li(v-for="item in visibleMenu" :key="menuKey(item)")
         component(
           :is="item.subMenu || !item.to ? 'button' : 'router-link'"
@@ -91,7 +91,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
 </template>
 
 <script setup>
-import { ref, watch, watchEffect, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
 import { sectionKey as menuKey } from '@/utils/sidebarMenu'
 import { useNavigationMenu } from '@/composables/useNavigationMenu'
@@ -100,61 +100,95 @@ import { useRoute } from 'vue-router'
 import { churchLogo } from '@/churchLogo'
 import { taskCount } from '@/views/taskSummary'
 import { axios } from '@/axios'
+import { navigationRead, navigationDenied } from '@/utils/navigationRead'
 import { useSidebar } from '@/composables/useSidebar'
 import flockiLogo from '@/assets/flocki_logo.jpg'
 
 const route = useRoute()
-watch([() => accessIdentity.value?.user.id, () => route.name], async ([id, name], old, onCleanup) => {
-  if (old[0] !== id) taskCount.value = undefined
-  if (!id || name === 'my-tasks') return
-  let current = true
-  onCleanup(() => { current = false })
-  try {
-    const { data } = await axios.get('/my-tasks', { params: { count_only: true } })
-    if (current) taskCount.value = data.count
-  } catch {
-    if (current) taskCount.value = undefined
-  }
-}, { immediate: true })
-// Counts are scoped to the signed-in account and fetched on navigation at
-// most once every five minutes. No background timer keeps the API awake.
+// Count requests are independent of menu loading. Retry temporary failures,
+// and only cache a successful count. No recurring background polling.
 const badgeCounts = ref({ 'my-assignments': undefined, attendance: undefined })
-const endpoints = { 'my-assignments': '/ministry-rosters/mine', attendance: '/attendance/outstanding' }
-const revisions = { 'my-assignments': 0, attendance: 0 }
-const checkedAt = { 'my-assignments': 0, attendance: 0 }
+const endpoints = { 'my-tasks': '/my-tasks', 'my-assignments': '/ministry-rosters/mine', attendance: '/attendance/outstanding' }
 const badgeNames = Object.keys(endpoints)
+const revisions = Object.fromEntries(badgeNames.map(name => [name, 0]))
+const checkedAt = Object.fromEntries(badgeNames.map(name => [name, 0]))
+const inFlight = Object.fromEntries(badgeNames.map(name => [name, false]))
+const countErrors = ref(Object.fromEntries(badgeNames.map(name => [name, false])))
+const countsError = computed(() => Object.values(countErrors.value).some(Boolean))
+function setBadge(name, count) {
+  if (name === 'my-tasks') taskCount.value = count
+  else badgeCounts.value[name] = count
+}
 function clearBadge(name) {
   ++revisions[name]
   checkedAt[name] = 0
-  badgeCounts.value[name] = undefined
+  inFlight[name] = false
+  countErrors.value[name] = false
+  setBadge(name, undefined)
 }
 async function refreshBadge(name, force = false) {
   if (!accessIdentity.value?.user.id || !canOpenRoute(name)) {
     clearBadge(name)
     return
   }
-  if (!force && checkedAt[name] && Date.now() - checkedAt[name] < 300_000) return
-  checkedAt[name] = Date.now()
+  if (name === 'my-tasks' && route.name === 'my-tasks') return // page owns its count
+  if (!force && (inFlight[name] || (checkedAt[name] && Date.now() - checkedAt[name] < 300_000))) return
+  inFlight[name] = true
+  countErrors.value[name] = false
   const request = ++revisions[name]
   try {
-    const { data } = await axios.get(endpoints[name], { params: { count_only: true }, timeout: 15000 })
-    if (request === revisions[name]) badgeCounts.value[name] =
-      Number.isInteger(data?.count) && data.count >= 0 ? data.count : undefined
-  } catch {
-    if (request === revisions[name]) badgeCounts.value[name] = undefined
+    const config = { params: { count_only: true }, timeout: 30000 }
+    const { data } = await navigationRead(() => axios.get(endpoints[name], config), () => request === revisions[name])
+    if (!Number.isInteger(data?.count) || data.count < 0) throw new Error('Unexpected count response')
+    if (request === revisions[name]) {
+      setBadge(name, data.count)
+      checkedAt[name] = Date.now()
+    }
+  } catch (error) {
+    if (request === revisions[name]) {
+      if (navigationDenied(error)) {
+        setBadge(name, undefined)
+        checkedAt[name] = Date.now()
+        countErrors.value[name] = false
+      } else {
+        checkedAt[name] = 0
+        countErrors.value[name] = true
+      }
+    }
+  } finally {
+    if (request === revisions[name]) inFlight[name] = false
   }
 }
 watch([() => accessIdentity.value?.user.id, () => route.name, () => canOpenRoute('attendance')], (next, old) => {
   if (next[0] !== old[0]) badgeNames.forEach(clearBadge)
   if (next[2] !== old[2]) clearBadge('attendance')
+  if (next[1] === 'my-tasks') {
+    // Do not let a count-only response overwrite a newer full-page count.
+    ++revisions['my-tasks']
+    inFlight['my-tasks'] = false
+    checkedAt['my-tasks'] = 0
+    countErrors.value['my-tasks'] = false
+  }
+  if (next[1] !== old[1] && old[1] === 'my-tasks') checkedAt['my-tasks'] = 0
   badgeNames.forEach(name => void refreshBadge(name))
 }, { immediate: true, flush: 'sync' })
 function onBadgeChanged(event) {
   if (badgeNames.includes(event.detail)) void refreshBadge(event.detail, true)
 }
-onMounted(() => window.addEventListener('flocki-navigation-count-changed', onBadgeChanged))
+function retryCounts() {
+  badgeNames.filter(name => countErrors.value[name]).forEach(name => void refreshBadge(name, true))
+}
+function retryNavigation() {
+  retryFailedNavigation()
+  retryCounts()
+}
+onMounted(() => {
+  window.addEventListener('flocki-navigation-count-changed', onBadgeChanged)
+  window.addEventListener('focus', retryCounts)
+})
 onUnmounted(() => {
   window.removeEventListener('flocki-navigation-count-changed', onBadgeChanged)
+  window.removeEventListener('focus', retryCounts)
   badgeNames.forEach(clearBadge)
 })
 function badgeCount(name) {
@@ -175,7 +209,7 @@ const useFallbackLogo = () => {
 
 const menuItemClass = "flex items-center gap-0 px-5 sm:px-6 py-2.5 w-full text-sm font-medium text-gray-700 no-underline transition-colors hover:bg-gray-50 hover:text-gray-900"
 
-const { visibleMenu, menuReady, pinsError, refreshPins, pins } = useNavigationMenu()
+const { visibleMenu, menuReady, navigationError, retryFailedNavigation, pins } = useNavigationMenu()
 
 watch(() => accessIdentity.value?.user.id, () => openSubmenus.value.clear(), { flush: 'sync' })
 const isSubmenuOpen = (item) => openSubmenus.value.get(menuKey(item)) === true

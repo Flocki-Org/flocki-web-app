@@ -205,16 +205,25 @@ it('discards a drop and disables dragging while saving', async () => {
   view.unmount()
 })
 
-it('retries a failed rules check on focus and stops once confirmed', async () => {
-  const probe = vi.fn().mockRejectedValueOnce(Error('timeout')).mockResolvedValue({ data: { canManage: true } })
+it('recovers a failed rules check on focus after bounded automatic retries and stops once confirmed', async () => {
+  vi.useFakeTimers()
+  const probe = vi.fn().mockRejectedValueOnce(Error('timeout')).mockRejectedValueOnce(Error('timeout'))
+    .mockRejectedValueOnce(Error('timeout')).mockResolvedValue({ data: { canManage: true } })
   get.mockImplementation((url: string) => url === '/notification-rules' ? probe() : Promise.resolve({ data: url === PATH ? { sections } : pins }))
   const view = render()
-  await flushPromises()
-  expect(namesInSection(view, 'settings')).not.toContain('Notification rules')
-  window.dispatchEvent(new Event('focus'))
-  await flushPromises()
-  expect(namesInSection(view, 'settings')).toContain('Notification rules')
-  window.dispatchEvent(new Event('focus'))
-  expect(probe).toHaveBeenCalledTimes(2)
-  view.unmount()
+  try {
+    await flushPromises()
+    expect(namesInSection(view, 'settings')).not.toContain('Notification rules')
+    await vi.advanceTimersByTimeAsync(4000)
+    await flushPromises()
+    expect(probe).toHaveBeenCalledTimes(3)
+    window.dispatchEvent(new Event('focus'))
+    await flushPromises()
+    expect(namesInSection(view, 'settings')).toContain('Notification rules')
+    window.dispatchEvent(new Event('focus'))
+    expect(probe).toHaveBeenCalledTimes(4)
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
 })

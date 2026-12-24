@@ -94,8 +94,8 @@ it('shows only outstanding counts, refreshes on successful changes and hides zer
   expect(view.get('[aria-label="3 tasks outstanding"]').text()).toBe('3')
   expect(view.get('[aria-label="2 assignments awaiting reply"]').text()).toBe('2')
   expect(view.get('[aria-label="1 attendance registers outstanding"]').text()).toBe('1')
-  expect(get).toHaveBeenCalledWith('/ministry-rosters/mine', { params: { count_only: true }, timeout: 15000 })
-  expect(get).toHaveBeenCalledWith('/attendance/outstanding', { params: { count_only: true }, timeout: 15000 })
+  expect(get).toHaveBeenCalledWith('/ministry-rosters/mine', { params: { count_only: true }, timeout: 30000 })
+  expect(get).toHaveBeenCalledWith('/attendance/outstanding', { params: { count_only: true }, timeout: 30000 })
   get.mockImplementation(async () => ({ data: { count: 0 } }))
   window.dispatchEvent(new CustomEvent('flocki-navigation-count-changed', { detail: 'my-assignments' }))
   window.dispatchEvent(new CustomEvent('flocki-navigation-count-changed', { detail: 'attendance' }))
@@ -126,4 +126,72 @@ it('ignores a stale count when the signed-in user changes', async () => {
   expect(view.find('[aria-label="9 assignments awaiting reply"]').exists()).toBe(false)
   view.unmount()
   accessIdentity.value = previous
+})
+
+it('renders permitted basic links immediately and retries the startup 503s without a reload', async () => {
+  vi.useFakeTimers()
+  const requests = new Map<string, number>()
+  get.mockImplementation(async (path: string) => {
+    requests.set(path, (requests.get(path) ?? 0) + 1)
+    if (requests.get(path) === 1) throw { response: { status: 503 } }
+    if (path === '/navigation/pinned-ministries') return { data: [{ id: 44, name: 'Youth ministry', groups: [], overview: true }] }
+    if (path === '/navigation/menu-order') return { data: { sections: [{ key: 'ministry-44', links: [] }] } }
+    if (path === '/notification-rules') return { data: { canManage: true } }
+    return { data: { count: 2 } }
+  })
+  const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
+  const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
+  try {
+    await flushPromises()
+    expect(view.get('[aria-label="Main navigation"]').text()).toContain('Dashboard')
+    expect(view.text()).not.toContain('Youth ministry')
+    expect(view.text()).toContain('Loading additional navigation')
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    expect(view.get('[aria-label="Main navigation"] > li:first-child').text()).toBe('Youth ministry')
+    expect(view.get('[aria-label="2 assignments awaiting reply"]').text()).toBe('2')
+    expect(view.get('[aria-label="2 attendance registers outstanding"]').text()).toBe('2')
+    expect(view.get('[aria-label="2 tasks outstanding"]').text()).toBe('2')
+    expect(view.text()).not.toContain('Some navigation information could not load')
+    expect([...requests.values()]).toEqual([2, 2, 2, 2, 2, 2])
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
+})
+
+it('offers a recovery action after bounded retries and never retries an access denial automatically', async () => {
+  vi.useFakeTimers()
+  const requests = new Map<string, number>()
+  let recovered = false
+  get.mockImplementation(async (path: string) => {
+    requests.set(path, (requests.get(path) ?? 0) + 1)
+    if (path === '/navigation/pinned-ministries') {
+      if (!recovered) throw { response: { status: 503 } }
+      return { data: [{ id: 45, name: 'Back online', groups: [], overview: true }] }
+    }
+    if (path === '/navigation/menu-order') return { data: { sections: [] } }
+    if (path === '/notification-rules') return { data: { canManage: false } }
+    if (path === '/attendance/outstanding') throw { response: { status: 403 } }
+    return { data: { count: 1 } }
+  })
+  const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
+  const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
+  try {
+    await flushPromises()
+    await vi.advanceTimersByTimeAsync(4000)
+    await flushPromises()
+    expect(requests.get('/navigation/pinned-ministries')).toBe(3)
+    expect(requests.get('/attendance/outstanding')).toBe(1)
+    expect(view.text()).toContain('Some navigation information could not load')
+    expect(view.get('[aria-label="Main navigation"]').text()).toContain('Dashboard')
+    expect(view.find('[aria-label$="attendance registers outstanding"]').exists()).toBe(false)
+    recovered = true
+    await view.findAll('button').find(b => b.text() === 'Retry')!.trigger('click')
+    await flushPromises()
+    expect(view.text()).toContain('Back online')
+  } finally {
+    view.unmount()
+    vi.useRealTimers()
+  }
 })

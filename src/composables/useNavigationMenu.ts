@@ -1,6 +1,7 @@
 import { computed, inject, onMounted, onUnmounted, provide, ref, watch, type InjectionKey } from 'vue'
 import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { axios } from '@/axios'
+import { navigationRead, navigationDenied } from '@/utils/navigationRead'
 import { defaultMinistryPath, effectiveMinistryIcon } from '@/utils/ministryIcons'
 import { arrangeMenu, defaultMenu, type MenuSection, type SectionOrder } from '@/utils/sidebarMenu'
 
@@ -46,51 +47,70 @@ export function provideNavigationMenu() {
   const showNotificationRules = ref(false)
   let accountRevision = 0
   let pinRevision = 0
+  let pinLoading = false
+  let orderLoading = false
+  let rulesLoading = false
+  const rulesError = ref(false)
   const hasAccount = () => Boolean(accessIdentity.value?.user.id)
 
-  async function refreshPins() {
-    if (!hasAccount()) return
+  async function refreshPins(force = false) {
+    if (!hasAccount() || (pinLoading && !force)) return
+    pinLoading = true
     const request = ++pinRevision
     pinsError.value = false
     try {
-      const { data } = await axios.get<Pin[]>('/navigation/pinned-ministries', { timeout: 15000 })
+      const { data } = await navigationRead(() => axios.get<Pin[]>('/navigation/pinned-ministries', { timeout: 30000 }),
+        () => request === pinRevision)
       if (!Array.isArray(data)) throw new Error('Unexpected pinned ministries response')
       if (request === pinRevision) pins.value = data
-    } catch {
-      if (request === pinRevision) pinsError.value = true
+    } catch (error) {
+      if (request === pinRevision) {
+        if (navigationDenied(error)) pins.value = []
+        pinsError.value = true
+      }
     } finally {
-      if (request === pinRevision) pinsReady.value = true
-    }
-  }
-
-  let retryRules = false
-  function retryOnFocus() {
-    if (retryRules) void probeNotificationRules()
-  }
-
-  async function probeNotificationRules() {
-    retryRules = false
-    if (!hasAccount()) return
-    const revision = accountRevision
-    try {
-      const { data } = await axios.get<{ canManage?: boolean }>('/notification-rules', {
-        params: { capability_only: true }, timeout: 5000,
-      })
-      if (revision === accountRevision) showNotificationRules.value = data?.canManage === true
-    } catch {
-      if (revision === accountRevision) {
-        showNotificationRules.value = false
-        retryRules = true
+      if (request === pinRevision) {
+        pinsReady.value = true
+        pinLoading = false
       }
     }
   }
 
+  function retryFailedNavigation() {
+    if (pinsError.value) void refreshPins()
+    if (orderState.value === 'error') void loadOrder()
+    if (rulesError.value) void probeNotificationRules()
+  }
+  function pinsChanged() { void refreshPins(true) }
+
+  async function probeNotificationRules() {
+    if (!hasAccount() || rulesLoading) return
+    rulesLoading = true
+    rulesError.value = false
+    const revision = accountRevision
+    try {
+      const { data } = await navigationRead(() => axios.get<{ canManage?: boolean }>('/notification-rules', {
+        params: { capability_only: true }, timeout: 30000,
+      }), () => revision === accountRevision)
+      if (revision === accountRevision) showNotificationRules.value = data?.canManage === true
+    } catch (error) {
+      if (revision === accountRevision) {
+        if (navigationDenied(error)) showNotificationRules.value = false
+        else rulesError.value = true
+      }
+    } finally {
+      if (revision === accountRevision) rulesLoading = false
+    }
+  }
+
   async function loadOrder() {
-    if (!hasAccount() || saving.value) return
+    if (!hasAccount() || saving.value || orderLoading) return
+    orderLoading = true
     const revision = accountRevision
     orderState.value = 'loading'
     try {
-      const { data } = await axios.get<{ sections: SectionOrder[] }>(PATH, { timeout: 5000 })
+      const { data } = await navigationRead(() => axios.get<{ sections: SectionOrder[] }>(PATH, { timeout: 30000 }),
+        () => revision === accountRevision)
       if (!Array.isArray(data?.sections)) throw new Error('Unexpected menu order response')
       if (revision === accountRevision) {
         order.value = data.sections
@@ -98,6 +118,8 @@ export function provideNavigationMenu() {
       }
     } catch {
       if (revision === accountRevision) orderState.value = 'error'
+    } finally {
+      if (revision === accountRevision) orderLoading = false
     }
   }
 
@@ -122,6 +144,8 @@ export function provideNavigationMenu() {
   watch(() => accessIdentity.value?.user.id, () => {
     ++accountRevision
     ++pinRevision
+    pinLoading = orderLoading = rulesLoading = false
+    rulesError.value = false
     pins.value = []
     pinsReady.value = false
     pinsError.value = false
@@ -133,13 +157,13 @@ export function provideNavigationMenu() {
     void loadOrder()
     void probeNotificationRules()
   }, { immediate: true, flush: 'sync' })
-  onMounted(() => window.addEventListener('flocki-pinned-ministries-changed', refreshPins))
-  onMounted(() => window.addEventListener('focus', retryOnFocus))
+  onMounted(() => window.addEventListener('flocki-pinned-ministries-changed', pinsChanged))
+  onMounted(() => window.addEventListener('focus', retryFailedNavigation))
   onUnmounted(() => {
-    window.removeEventListener('focus', retryOnFocus)
+    window.removeEventListener('focus', retryFailedNavigation)
     ++accountRevision
     ++pinRevision
-    window.removeEventListener('flocki-pinned-ministries-changed', refreshPins)
+    window.removeEventListener('flocki-pinned-ministries-changed', pinsChanged)
   })
 
   const availableMenu = computed(() => defaultMenu.flatMap(original => {
@@ -165,7 +189,9 @@ export function provideNavigationMenu() {
   }))
   const visibleMenu = computed(() => arrangeMenu(availableMenu.value, order.value))
   const menuReady = computed(() => pinsReady.value && orderState.value !== 'loading')
-  const context = { pins, pinsError, pinsReady, refreshPins, order, orderState, loadOrder, saveOrder, saving, availableMenu, visibleMenu, menuReady }
+  const navigationError = computed(() => pinsError.value || orderState.value === 'error' || rulesError.value)
+  const context = { pins, pinsError, pinsReady, refreshPins, order, orderState, loadOrder, saveOrder, saving,
+    availableMenu, visibleMenu, menuReady, navigationError, retryFailedNavigation }
   provide(NAVIGATION_MENU, context)
   return context
 }
