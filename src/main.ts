@@ -15,6 +15,7 @@ import { filters } from '@/utils/dates'
 import { apiPath } from '@/apiOrigin'
 import { installBrowserRenewal } from '@/browserSession'
 import { clearProfileAvatarCache } from '@/profileAvatarCache'
+import { showStartupLoading, showStartupError } from './startupLoading'
 
 import '@/assets/base.css'
 import 'vue-skeletor/dist/vue-skeletor.css'
@@ -69,22 +70,12 @@ axios.interceptors.response.use(undefined, error => {
 })
 async function startApp() {
   const root = document.getElementById('app')!
-  const status = document.createElement('div')
-  status.className = 'mx-auto mt-16 max-w-sm px-4 text-center text-sm text-slate-600'
-  status.setAttribute('role', 'status')
-  status.textContent = 'Reconnecting to Flocki…'
-  root.replaceChildren(status)
+  showStartupLoading(root)
   try {
     await restoreBrowserSession()
     if (!auth.token()) clearProfileAvatarCache()
   } catch {
-    status.textContent = 'Couldn’t reconnect. Check your connection and try again.'
-    const retry = document.createElement('button')
-    retry.type = 'button'
-    retry.className = 'mx-auto mt-3 block rounded-md border px-3 py-1.5 text-sky-700'
-    retry.textContent = 'Try again'
-    retry.addEventListener('click', () => { void startApp() }, { once: true })
-    status.append(retry)
+    showStartupError(root, 'Couldn’t reconnect. Check your connection and try again.', () => { void startApp() })
     return
   }
   app.use(router)
