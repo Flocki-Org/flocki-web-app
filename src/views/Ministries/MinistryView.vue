@@ -47,7 +47,7 @@ const addingLeader = ref(false)
 const pickedLeader = ref<PersonHit | null>(null)
 const editing = ref(false)
 const saving = ref(false)
-const draft = ref({ active: true, name: '', description: '', icon: null as string | null, showInMainMenu: false, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: false, tasksEnabled: false, ministryType: '', customTypeLabel: '', eventTypeIds: [] as number[] })
+const draft = ref({ active: true, name: '', description: '', icon: null as string | null, addressMapEnabled: false, rosterEnabled: false, eventsEnabled: false, tasksEnabled: false, ministryType: '', customTypeLabel: '', eventTypeIds: [] as number[] })
 const addingGroup = ref(false)
 const groupMode = ref<'new' | 'existing'>('new')
 const groupDraft = ref({ name: '', description: '', rosterable: true })
@@ -156,7 +156,6 @@ const openEdit = () => {
     name: ministry.value.name || '',
     description: ministry.value.description || '',
     icon: ministry.value.icon ?? null,
-    showInMainMenu: !!ministry.value.showInMainMenu,
     addressMapEnabled: !!ministry.value.addressMapEnabled,
     rosterEnabled: !!ministry.value.rosterEnabled,
     eventsEnabled: ministry.value.eventsEnabled !== false,
@@ -182,7 +181,7 @@ const saveMinistry = async () => {
       name: draft.value.name.trim(),
       description: draft.value.description.trim() || null,
       icon: draft.value.icon,
-      ...(accessIdentity.value?.superadmin ? { showInMainMenu: draft.value.showInMainMenu, active: draft.value.active } : {}),
+      ...(accessIdentity.value?.superadmin ? { active: draft.value.active } : {}),
       addressMapEnabled: draft.value.addressMapEnabled,
       rosterEnabled: draft.value.rosterEnabled,
       eventsEnabled: draft.value.eventsEnabled,
@@ -432,8 +431,8 @@ const unassignGroup = async (groupId: number, name: string) => {
       </label>
       <MinistryIconPicker v-if="editing" v-model="draft.icon" :ministry-type="draft.ministryType || ministry?.ministryType" />
       <MinistrySettingsFields v-if="editing" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
-        v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
-        v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled" :can-pin="accessIdentity?.superadmin"
+        v-model:address-map-enabled="draft.addressMapEnabled"
+        v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled"
         :current-label="ministry?.ministryTypeLabel || 'Unclassified'" />
       <p v-if="typeStatus === 'loading'" role="status">Loading event types…</p>
       <p v-else-if="typeStatus === 'failed'" role="alert">Event types unavailable. Existing links will be kept.
