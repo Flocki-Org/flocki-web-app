@@ -54,3 +54,12 @@ it('accepts a bootstrap matching the current church hostname', async () => {
     name: 'City Church',
   })
 })
+
+
+it('propagates the trusted bootstrap demo flag', async () => {
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    slug: 'midrandchapel', status: 'active', name: 'Midrand Chapel', is_demo: true,
+  }))))
+  await expect(loadTenantBootstrap()).resolves.toMatchObject({is_demo:true})
+  expect(currentTenant()?.is_demo).toBe(true)
+})

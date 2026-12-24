@@ -2,11 +2,18 @@ import { createApp } from 'vue'
 import { apiUrl } from '@/apiOrigin'
 import { showStartupLoading, showStartupError } from '@/startupLoading'
 import ChurchSite from './ChurchSite.vue'
+import { currentTenant } from '@/tenantBootstrap'
 import { readPublicData, singlePage, visiblePages } from './site'
 
 async function openWebsite() {
   document.body.style.margin = '0'
   const root = document.getElementById('app')!
+  if (currentTenant()?.is_demo && !document.querySelector('meta[name=robots]')) {
+    const robots = document.createElement('meta')
+    robots.name = 'robots'
+    robots.content = 'noindex,nofollow'
+    document.head.append(robots)
+  }
   showStartupLoading(root)
   const base = apiUrl('/website-api/website')
   const image = (id: number) => base + '/images/' + id

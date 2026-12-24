@@ -7,6 +7,9 @@ import MainTopbar from '@/views/Layout/MainTopbar.vue'
 import { provideSidebar } from '@/composables/useSidebar'
 import { provideNavigationMenu } from '@/composables/useNavigationMenu'
 
+import { currentTenant } from '@/tenantBootstrap'
+
+const isDemo = currentTenant()?.is_demo === true
 const route = useRoute()
 const sidebar = provideSidebar()
 const navigation = provideNavigationMenu()
@@ -43,6 +46,7 @@ onUnmounted(() => {
     <div class="print-hidden">
       <MainSidebar />
       <MainTopbar />
+      <div v-if="isDemo" role="status" class="border-y border-amber-200 bg-amber-50 px-4 py-2 text-center text-xs font-medium text-amber-900 lg:ml-menu"><strong>Demo workspace</strong> · Fictional sample data. Do not enter real church records.</div>
     </div>
     <RouterView :key="['group', 'ministry'].includes(String(route.name)) ? route.path : undefined" v-if="accessIdentity && canOpenRoute(route.name)" />
     <section v-else-if="accessIdentity" class="app-page p-6">
