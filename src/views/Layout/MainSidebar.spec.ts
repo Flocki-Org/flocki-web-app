@@ -2,6 +2,7 @@ import { flushPromises, mount } from '@vue/test-utils'
 import { expect, it, vi } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import { provideNavigationMenu } from '@/composables/useNavigationMenu'
+import { accessIdentity } from '@/accessSession'
 import { RouterLinkStub } from '@vue/test-utils'
 import MainSidebar from './MainSidebar.vue'
 
@@ -79,4 +80,50 @@ it('renders a pinned ministry by stable type, with custom icon overrides intact'
   expect(row('Sunday welcome').get('ministry-icon-stub').attributes('icon')).toBe('coffee')
   expect(row('Facilities').get('ministry-icon-stub').attributes('icon')).toBe('heart')
   view.unmount()
+})
+
+it('shows only outstanding counts, refreshes on successful changes and hides zero badges', async () => {
+  get.mockImplementation(async (path: string) => ({ data:
+    path.endsWith('menu-order') ? { sections: [] } :
+      path === '/my-tasks' ? { count: 3 } :
+      path === '/ministry-rosters/mine' ? { count: 2 } :
+      path === '/attendance/outstanding' ? { count: 1 } : [] }))
+  const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
+  const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
+  await flushPromises()
+  expect(view.get('[aria-label="3 tasks outstanding"]').text()).toBe('3')
+  expect(view.get('[aria-label="2 assignments awaiting reply"]').text()).toBe('2')
+  expect(view.get('[aria-label="1 attendance registers outstanding"]').text()).toBe('1')
+  expect(get).toHaveBeenCalledWith('/ministry-rosters/mine', { params: { count_only: true }, timeout: 15000 })
+  expect(get).toHaveBeenCalledWith('/attendance/outstanding', { params: { count_only: true }, timeout: 15000 })
+  get.mockImplementation(async () => ({ data: { count: 0 } }))
+  window.dispatchEvent(new CustomEvent('flocki-navigation-count-changed', { detail: 'my-assignments' }))
+  window.dispatchEvent(new CustomEvent('flocki-navigation-count-changed', { detail: 'attendance' }))
+  await flushPromises()
+  expect(view.find('[aria-label$="assignments awaiting reply"]').exists()).toBe(false)
+  expect(view.find('[aria-label$="attendance registers outstanding"]').exists()).toBe(false)
+  expect(view.find('[aria-label="3 tasks outstanding"]').exists()).toBe(true)
+  view.unmount()
+})
+
+it('ignores a stale count when the signed-in user changes', async () => {
+  let resolveOld!: (value: unknown) => void
+  const old = new Promise(resolve => { resolveOld = resolve })
+  get.mockImplementation(async (path: string) => {
+    if (path === '/ministry-rosters/mine') return accessIdentity.value?.user.id === 1 ? old : { data: { count: 1 } }
+    return { data: path.endsWith('menu-order') ? { sections: [] } :
+      path === '/attendance/outstanding' ? { count: 0 } : [] }
+  })
+  const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
+  const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
+  await flushPromises()
+  const previous = accessIdentity.value!
+  accessIdentity.value = { ...previous, user: { ...previous.user, id: 2 } }
+  await flushPromises()
+  expect(view.get('[aria-label="1 assignments awaiting reply"]').text()).toBe('1')
+  resolveOld({ data: { count: 9 } })
+  await flushPromises()
+  expect(view.find('[aria-label="9 assignments awaiting reply"]').exists()).toBe(false)
+  view.unmount()
+  accessIdentity.value = previous
 })
