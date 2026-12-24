@@ -22,6 +22,18 @@ async function start() {
   const root = document.getElementById('app')!
   showStartupLoading(root)
 
+  // The published website API validates the host tenant itself. Avoid an
+  // extra registry/bootstrap round trip before loading the public site.
+  if (/^\/web(?:\/|$)/.test(window.location.pathname)) {
+    try {
+      const { mountPublicWebsite } = await import('./website/public')
+      mountPublicWebsite()
+    } catch {
+      showStartupError(root, 'Website unavailable. Please try again later.', () => window.location.reload())
+    }
+    return
+  }
+
   try {
     const tenant = await loadTenantBootstrap()
     if (tenant.status === 'pending_setup') {
@@ -50,9 +62,7 @@ async function start() {
   }
 
   try {
-    if (/^\/web(?:\/|$)/.test(window.location.pathname)) {
-      await import('./website/public')
-    } else if (window.location.pathname === '/roster-reply') {
+    if (window.location.pathname === '/roster-reply') {
       await import('./views/Ministries/publicReply')
     } else {
       await import('./main')

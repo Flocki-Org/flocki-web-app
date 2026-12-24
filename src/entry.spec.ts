@@ -10,7 +10,7 @@ vi.mock('./apexLanding', () => ({ mountApexLanding: landing }))
 vi.mock('./pendingSetup', () => ({ mountPendingSetup: pending }))
 vi.mock('./tenantBootstrap', () => ({ loadTenantBootstrap: loadBootstrap, leaveUnknownTenant: leaveUnknown }))
 vi.mock('./main', () => { app(); return {} })
-vi.mock('./website/public', () => { website(); return {} })
+vi.mock('./website/public', () => ({ mountPublicWebsite: website }))
 vi.mock('./views/Ministries/publicReply', () => { roster(); return {} })
 
 beforeEach(() => {
@@ -57,12 +57,19 @@ it('loads pending tenant setup instead of the authenticated app', async () => {
   expect(app).not.toHaveBeenCalled()
 })
 
-it('loads the public website after active tenant bootstrap, never the authenticated app', async () => {
-  loadBootstrap.mockResolvedValue({ slug: 'citychurch', status: 'active', name: 'CityChurch' })
-  await startAt('https://citychurch.flocki.cloud/web')
-  expect(loadBootstrap).toHaveBeenCalledOnce()
+it.each(['/web', '/web/', '/web/sermons'])('loads the public website at %s without tenant bootstrap or the authenticated app', async (path) => {
+  await startAt('https://citychurch.flocki.cloud' + path)
+  expect(loadBootstrap).not.toHaveBeenCalled()
   expect(website).toHaveBeenCalledOnce()
   expect(app).not.toHaveBeenCalled()
+})
+
+it('keeps admin and lookalike routes behind tenant bootstrap', async () => {
+  loadBootstrap.mockResolvedValue({ slug: 'citychurch', status: 'pending_setup' })
+  await startAt('https://citychurch.flocki.cloud/website')
+  expect(loadBootstrap).toHaveBeenCalledOnce()
+  expect(website).not.toHaveBeenCalled()
+  expect(pending).toHaveBeenCalledOnce()
 })
 
 it('loads the public roster response after active tenant bootstrap', async () => {
