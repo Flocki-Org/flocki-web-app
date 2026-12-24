@@ -7,6 +7,7 @@ export type TenantBootstrap = {
   slug: string
   status: TenantStatus
   name: string
+  is_demo?: boolean
 }
 
 let current: TenantBootstrap | null = null
@@ -20,7 +21,7 @@ function readBootstrap(payload: unknown): TenantBootstrap | null {
   const status = typeof data.status === 'string' ? data.status : ''
   const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : slug
   if (!slug || !statuses.has(status as TenantStatus)) return null
-  return { slug, status: status as TenantStatus, name }
+  return { slug, status: status as TenantStatus, name, ...(typeof data.is_demo === 'boolean' ? { is_demo: data.is_demo } : {}) }
 }
 
 export function currentTenant() {

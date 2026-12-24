@@ -30,6 +30,7 @@ const builtinMinistries = [
   { key: 'maintenance', label: 'Maintenance' },
 ] as const
 
+const isDemo = computed(() => props.tenant?.is_demo === true)
 const steps = [
   { key: 'token', label: 'Invitation', title: 'Verify your invitation', description: 'Use the email and setup token sent to you by Flocki.' },
   { key: 'admin', label: 'Administrator', title: 'Create your administrator account', description: 'This is the account you’ll use to manage your church in Flocki.' },
@@ -40,7 +41,7 @@ const steps = [
 type Step = typeof steps[number]['key']
 const step = ref<Step>('token')
 const activeIndex = computed(() => steps.findIndex((item) => item.key === step.value))
-const activeStep = computed(() => steps[activeIndex.value]!)
+const activeStep = computed(() => isDemo.value && step.value === 'ministries' ? { ...steps[activeIndex.value]!, title: 'All ministries included', description: 'A complete set of ministries and sample records will be created when you activate this demo workspace.' } : steps[activeIndex.value]!)
 const heading = ref<HTMLElement | null>(null)
 const errorBox = ref<HTMLElement | null>(null)
 const showToken = ref(false)
@@ -54,7 +55,7 @@ const intendedEmail = ref('')
 const logo = ref<File>()
 const logoInput = ref<HTMLInputElement | null>(null)
 const logoPreview = ref('')
-const selected = ref<string[]>(['bible-study'])
+const selected = ref<string[]>(isDemo.value ? builtinMinistries.map(item => item.key) : ['bible-study'])
 const customLabel = ref('')
 const customName = ref('')
 const address = reactive<AddressDraft>({ ...emptyAddress(), type: 'church' })
@@ -316,6 +317,7 @@ async function finish() {
         <div class="setup-tenant">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
           <span>{{ churchAddress }}</span>
+          <span v-if="isDemo" class="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Demo</span>
         </div>
       </div>
     </header>
@@ -356,6 +358,9 @@ async function finish() {
 
             <form @submit.prevent="advance">
               <div class="setup-panel-content">
+                <div v-if="isDemo" class="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900">
+                  <strong>Demo workspace.</strong> Flocki will enable all ministries and populate comprehensive fictional sample data at activation. Do not enter real church records here; demo data and edits can be permanently wiped.
+                </div>
                 <p v-if="error" ref="errorBox" tabindex="-1" class="mb-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm leading-relaxed text-red-800 outline-none" role="alert">{{ error }}</p>
 
                 <fieldset v-if="step === 'token'" :disabled="busy" class="min-w-0 space-y-5">
@@ -472,11 +477,11 @@ async function finish() {
                   </div>
                   <div class="grid gap-2.5 sm:grid-cols-2">
                     <label v-for="ministry in builtinMinistries" :key="ministry.key" class="setup-choice" :class="{ 'setup-choice-selected': selected.includes(ministry.key) }">
-                      <input v-model="selected" type="checkbox" :value="ministry.key" class="size-4 shrink-0 accent-sky-700">
+                      <input v-model="selected" :disabled="isDemo" type="checkbox" :value="ministry.key" class="size-4 shrink-0 accent-sky-700">
                       <span>{{ ministry.label }}</span>
                     </label>
                   </div>
-                  <label class="setup-choice" :class="{ 'setup-choice-selected': selected.includes('custom') }">
+                  <label v-if="!isDemo" class="setup-choice" :class="{ 'setup-choice-selected': selected.includes('custom') }">
                     <input v-model="selected" type="checkbox" value="custom" class="size-4 shrink-0 accent-sky-700">
                     <span>Other / custom ministry</span>
                   </label>

@@ -182,3 +182,22 @@ it('keeps the review and entered details when activation fails and allows an int
   expect(assign).toHaveBeenCalledWith('/login')
   view.unmount()
 })
+
+
+it('preselects and locks all ministries for a demo tenant', async () => {
+  const view = mount(SetupChurchWizard, { props: { tenant: { ...tenant, is_demo: true } } })
+  expect(view.text()).toContain('Demo workspace.')
+  await invite(view)
+  await adminDetails(view)
+  await next(view)
+  await view.get('#church-name').setValue('Midrand Chapel')
+  await next(view)
+  expect(view.get('h1').text()).toBe('All ministries included')
+  const choices = view.findAll('input[type="checkbox"]')
+  expect(choices.length).toBeGreaterThan(10)
+  expect(choices.every(c => (c.element as HTMLInputElement).checked && (c.element as HTMLInputElement).disabled)).toBe(true)
+  expect(view.find('input[value="custom"]').exists()).toBe(false)
+  await next(view)
+  expect(view.text()).toContain('Review')
+  view.unmount()
+})
