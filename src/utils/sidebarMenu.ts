@@ -5,12 +5,16 @@ export type MenuLink = {
   key?: string
   to: { name: string; params?: Record<string, number> }
   openForPath?: string
+  subMenu?: MenuLink[]
+  ministryIcon?: string
+  ministryId?: number
 }
 export type MenuSection = Omit<MenuLink, 'to'> & {
   to?: MenuLink['to']
   svgIcon: string
   ministryIcon?: string
   subMenu?: MenuLink[]
+  shortcut?: boolean
 }
 
 export const defaultMenu: MenuSection[] = [
@@ -162,7 +166,7 @@ export const defaultMenu: MenuSection[] = [
 
 export const sectionKey = (section: MenuSection) => section.key ?? section.to!.name
 export const linkKey = (link: MenuLink) => link.key ?? link.to.name
-export type SectionOrder = { key: string; links: string[] }
+export type SectionOrder = { key: string; links: string[]; pinned?: boolean }
 
 export function orderByKeys<T>(items: T[], keys: string[], keyOf: (item: T) => string): T[] {
   const remaining = new Map(items.map(item => [keyOf(item), item]))
@@ -181,9 +185,11 @@ export function arrangeMenu(menu: MenuSection[], order: SectionOrder[]) {
   const bySection = new Map(order.map(({ key, links }) => [key, links]))
   const keys = [...bySection.keys()]
   if (keys.includes('dashboard') && !keys.includes('my-tasks')) keys.splice(keys.indexOf('dashboard') + 1, 0, 'my-tasks')
+  const nested = (links: MenuLink[], key: string): MenuLink[] => orderByKeys(links, bySection.get(key) ?? [], linkKey).map(link => ({
+    ...link, subMenu: link.subMenu && nested(link.subMenu, linkKey(link)),
+  }))
   return orderByKeys(menu, keys, sectionKey).map(section => ({
-    ...section,
-    subMenu: section.subMenu && orderByKeys(section.subMenu, bySection.get(sectionKey(section)) ?? [], linkKey),
+    ...section, subMenu: section.subMenu && nested(section.subMenu, sectionKey(section)),
   }))
 }
 
@@ -205,9 +211,18 @@ function retainHidden(saved: string[], visible: string[]) {
 
 export function mergeMenuOrder(saved: SectionOrder[], visible: MenuSection[]): SectionOrder[] {
   const old = new Map(saved.map(section => [section.key, section]))
-  const current = new Map(visible.map(section => [sectionKey(section), section]))
-  return retainHidden([...old.keys()], [...current.keys()]).map(key => ({
+  const current = new Map<string, string[]>()
+  function visit(key: string, links: MenuLink[] = []) {
+    current.set(key, links.map(linkKey))
+    links.filter(link => link.subMenu).forEach(link => visit(linkKey(link), link.subMenu))
+  }
+  // A pinned shortcut shares its canonical ministry's link order.
+  visible.filter(section => !section.shortcut).forEach(section => visit(sectionKey(section), section.subMenu))
+  const top = retainHidden([...old.keys()], visible.map(sectionKey))
+  for (const key of current.keys()) if (!top.includes(key)) top.push(key)
+  return top.map(key => ({
     key,
-    links: retainHidden(old.get(key)?.links ?? [], (current.get(key)?.subMenu ?? []).map(linkKey)),
+    links: retainHidden(old.get(key)?.links ?? [], current.get(key) ?? []),
+    ...(old.get(key)?.pinned !== undefined ? { pinned: old.get(key)!.pinned } : {}),
   }))
 }
