@@ -167,7 +167,7 @@ const open = (service?: RosterService, slot?: Duty) => {
   editing.value = slot || null
   chosen.value = slot ? (slot.personId ? 'person:' + slot.personId : 'team:' + slot.groupId) : ''
   draft.value = slot ? { ...slot } : {
-    label: duties.value[0] || '',
+    label: duties.value[0] || '', note: null,
     dutyDate: service ? null : start.value, serviceSeriesId: service?.seriesId ?? null,
     serviceOriginalDate: service?.originalDate ?? null, startTime: null, personId: null, groupId: null,
     planItemKind: service && readingMinistry.value ? 'reading' : null,
@@ -176,6 +176,13 @@ const open = (service?: RosterService, slot?: Duty) => {
   original=JSON.stringify([chosen.value,draft.value])
   void nextTick(() => dutyEditor.value?.querySelector('input')?.focus())
 }
+const noteOnly = computed(() => {
+  const row = editing.value, value = draft.value
+  if (!row || row.state !== 'published' || !value || (value.note?.trim() || null) === (row.note || null)) return false
+  const assignee = row.personId ? 'person:' + row.personId : 'team:' + row.groupId
+  const keys = ['label', 'serviceSeriesId', 'serviceOriginalDate', 'dutyDate', 'startTime', 'planItemKind'] as const
+  return chosen.value === assignee && keys.every(key => (value[key] ?? null) === (row[key] ?? null))
+})
 const detail = (e: unknown, fallback: string) => {
   const value = (e as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
   return typeof value === 'string' ? value : fallback
@@ -191,9 +198,10 @@ async function save() {
   saving.value = true
   error.value = ''
   try {
-    update(editing.value ? await rostersApi.edit(id.value, editing.value, payload) : await rostersApi.create(id.value, payload))
+    const saved = editing.value ? await rostersApi.edit(id.value, editing.value, payload) : await rostersApi.create(id.value, payload)
+    update(saved)
     draft.value = null
-    notice.value = 'Draft assignment saved.'
+    notice.value = saved.state === 'published' ? 'Assignment note saved.' : 'Draft assignment saved.'
   } catch (e) { error.value = detail(e, 'Could not save the assignment.') }
   finally { saving.value = false }
 }
@@ -337,7 +345,7 @@ async function cancel(slot: Duty) {
 
     <form v-if="tab === 'schedule' && draft && !quick" ref="dutyEditor" class="space-y-3 rounded-xl border border-sky-200 bg-sky-50 p-4" @submit.prevent="save">
       <h2 class="font-semibold text-slate-900">{{ editing ? 'Edit assignment' : draft.serviceSeriesId ? 'Add a service duty' : 'Add a standalone duty' }}</h2>
-      <p v-if="!leading && editing?.state === 'published'" class="text-sm text-amber-900">Saving changes returns this assignment to draft. Publish it again to put it back on the calendar.</p>
+      <p v-if="editing?.state === 'published'" class="text-sm text-slate-700">Changing only the note keeps existing replies. Changing the duty or assignee may create a draft. Publish it again to apply those changes.</p>
       <div class="grid gap-3 sm:grid-cols-2">
         <label v-if="duties.length > 1" class="text-sm">Duty<select class="app-field" v-model="draft.label"><option v-for="d in duties" :key="d">{{d}}</option></select></label>
         <label v-else-if="!duties.length || (editing && !duties.includes(editing.label))" class="text-sm">Duty name<input v-model="draft.label" class="app-field mt-1" required maxlength="120"></label>
@@ -354,8 +362,14 @@ async function cancel(slot: Duty) {
           Link to a Scripture reading in the service plan
         </label>
       </div>
+      <label class="block text-sm font-medium text-slate-700">
+        {{ readingMinistry ? 'Scripture reading / notes (optional)' : 'Assignment note (optional)' }}
+        <textarea v-model="draft.note" rows="2" maxlength="500" class="app-field mt-1 w-full"
+          :placeholder="readingMinistry ? 'e.g. Romans 8:1–11' : 'e.g. Arrive 15 minutes early'" />
+        <span class="mt-1 block text-xs font-normal text-slate-600">Visible to assigned volunteers and in roster invitations. Keep personal or sensitive information out.</span>
+      </label>
       <div class="flex flex-wrap gap-2">
-        <button type="submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="saving || (chosen.startsWith('team:') && !rosterableTeams.some(t => 'team:' + t.id === chosen))">Save draft</button>
+        <button type="submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="saving || (chosen.startsWith('team:') && !rosterableTeams.some(t => 'team:' + t.id === chosen))">{{ noteOnly ? 'Save note' : 'Save draft' }}</button>
         <button type="button" class="app-link-btn" @click="canLeave() && (draft = null)">Close</button>
         <button v-if="editing" type="button" class="ml-auto text-sm text-red-700" :disabled="saving" @click="cancel(editing)">Cancel assignment</button>
       </div>
@@ -374,6 +388,7 @@ async function cancel(slot: Duty) {
                   :class="slot.state === 'draft' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'">
                   <span class="min-w-0 break-words py-1.5 pr-2 font-medium">{{ slot.assigneeName }} · {{ slot.label }} · {{ slot.state === 'draft' ? 'Draft' : 'Published' }}</span>
                   <RosterStatus :slot="slot" />
+                  <span v-if="slot.note" class="basis-full whitespace-pre-line break-words pb-1.5 pr-2 text-xs">{{ slot.note }}</span>
                   <button v-if="services.canEdit" type="button"
                     class="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-r-md px-2 font-semibold text-slate-700 underline underline-offset-2 hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-sky-600"
                     :aria-label="'Edit ' + slot.label + ' for ' + slot.assigneeName + ', ' + dateLabel(service.date)"
@@ -404,6 +419,7 @@ async function cancel(slot: Duty) {
           <span class="font-medium">{{ dateLabel(slot.dutyDate!) }} {{ slot.startTime?.slice(0, 5) }}</span>
           <span>{{ slot.label }} · {{ slot.assigneeName }} · {{ slot.state }}</span>
           <RosterStatus :slot="slot" />
+          <span v-if="slot.note" class="basis-full whitespace-pre-line break-words text-slate-600">{{ slot.note }}</span>
           <button v-if="services.canEdit" class="app-link-btn ml-auto" type="button" :aria-label="'Edit ' + slot.label + ' for ' + slot.assigneeName + ', ' + dateLabel(slot.dutyDate!)" @click="open(undefined, slot)">Edit</button>
         </li></ul>
       </section>

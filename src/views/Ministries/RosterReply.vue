@@ -65,6 +65,7 @@ onMounted(preview)
           <p class="text-sm font-semibold text-sky-800">{{ displayDate(details.date, true) }} {{ details.time?.slice(0, 5) }}</p>
           <h2 class="text-lg font-semibold">{{ details.label }}</h2>
           <p class="text-sm text-slate-600">{{ [details.ministry, details.team, details.service].filter(Boolean).join(' · ') }}</p>
+          <p v-if="details.note" class="whitespace-pre-line break-words pt-2 text-sm text-slate-800"><strong class="block text-xs text-slate-600">Assignment note</strong>{{ details.note }}</p>
         </div>
         <template v-if="state === 'done'">
           <p class="rounded-lg px-3 py-2 font-semibold" :class="answerTone(choice)">{{ answerLabel(choice) }}</p>

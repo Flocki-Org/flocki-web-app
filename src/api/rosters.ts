@@ -4,6 +4,7 @@ import type { Plan } from '@/api/events'
 export type RosterAnswer = 'accepted' | 'tentative' | 'declined'
 export interface Invitation {
   label: string
+  note?: string | null
   ministry: string
   team: string | null
   service: string | null
@@ -33,6 +34,7 @@ export interface AssignmentWindow {
 
 export interface DutyInput {
   label: string
+  note?: string | null
   serviceSeriesId: number | null
   serviceOriginalDate: string | null
   dutyDate: string | null
@@ -75,6 +77,7 @@ export interface Roster {
   slots: Duty[]
 }
 export interface PlanDuty {
+  note?: string | null
   responseExpected?: boolean | null
   id: number
   label: string

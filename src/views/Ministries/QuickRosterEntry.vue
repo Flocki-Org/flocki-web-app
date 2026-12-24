@@ -27,6 +27,7 @@ const label = ref(props.duties?.[0] ?? (leading.value ? 'Lead service' : corpora
 const time = ref('')
 const weekday = ref(new Date(props.start + 'T12:00:00').getDay())
 const choices = ref<Record<string, string>>({})
+const notes = ref<Record<string, string>>({})
 const pasteText = ref('')
 const pasteReport = ref('')
 
@@ -68,6 +69,7 @@ const selected = computed<DutyInput[]>(() => (mode.value === 'weekly' ? weeklyRo
   if (!option || rostered.value.has(row.key)) return []
   return [{
     label: readersOnly.value ? 'Corporate Scripture reading' : label.value.trim(),
+    ...(notes.value[row.key]?.trim() ? { note: notes.value[row.key]?.trim() } : {}),
     serviceSeriesId: row.service?.seriesId ?? null, serviceOriginalDate: row.service?.originalDate ?? null,
     dutyDate: row.service ? null : row.date, startTime: row.service ? null : time.value || null,
     personId: option.key.startsWith('person:') ? option.id : null,
@@ -81,6 +83,7 @@ function setMode(next: typeof mode.value) {
   if (next === mode.value) return
   if (selected.value.length && !confirm('Discard unsaved selections and switch schedules?')) return
   choices.value = {}
+  notes.value = {}
   mode.value = next
 }
 function setWeekday(event: Event) {
@@ -90,6 +93,7 @@ function setWeekday(event: Event) {
     return
   }
   choices.value = {}
+  notes.value = {}
   weekday.value = Number(input.value)
 }
 function pasteNames() {
@@ -185,9 +189,11 @@ function close() {
           <span v-for="slot in rostered.get(row.key)" :key="slot.id" class="rounded-md px-2 py-1 text-xs font-medium"
             :class="slot.state === 'draft' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'">
             {{ slot.assigneeName }} · {{ slot.state === 'draft' ? 'Draft' : 'Published' }}
+            <span v-if="slot.note" class="block whitespace-pre-line break-words font-normal">{{ slot.note }}</span>
           </span>
         </div>
-        <select v-else :value="choices[row.key] || ''" class="app-field" :class="{ 'sm:col-span-2': !row.title }"
+        <div v-else class="min-w-0 space-y-2" :class="{ 'sm:col-span-2': !row.title }">
+        <select :value="choices[row.key] || ''" class="app-field"
           :aria-label="'Assignment for ' + pretty(row.date) + (row.title ? ' ' + row.title : '')" :disabled="saving || !options.length"
           @change="choices[row.key] = ($event.target as HTMLSelectElement).value">
           <option value="">{{ leading ? 'Choose a leader' : readersOnly ? 'Choose a reader' : 'Choose a person or team' }}</option>
@@ -198,6 +204,13 @@ function close() {
             <option v-for="team in teams" :key="team.id" :value="'team:' + team.id">{{ team.name }}</option>
           </optgroup>
         </select>
+        <label v-if="choices[row.key]" class="block text-xs font-medium text-slate-600">
+          {{ readersOnly ? 'Scripture reading / notes (optional)' : 'Assignment note (optional)' }}
+          <input v-model="notes[row.key]" maxlength="500" class="app-field mt-1 w-full"
+            :aria-label="'Assignment note for ' + pretty(row.date) + (row.title ? ' ' + row.title : '')"
+            :placeholder="readersOnly ? 'e.g. Romans 8:1–11' : 'e.g. Arrive early'" :disabled="saving" />
+        </label>
+        </div>
       </li>
     </ul>
     <footer class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white p-4 sm:px-5">

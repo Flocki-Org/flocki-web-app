@@ -5,7 +5,7 @@ import RosterReply from './RosterReply.vue'
 const post = vi.hoisted(() => vi.fn())
 vi.mock('@/axios', () => ({ axios: { post } }))
 const token = 'a'.repeat(43)
-const duty = { label: 'Sound desk', ministry: 'Worship', team: 'Blue', service: 'Sunday service', date: '2030-01-06', time: '09:00:00' }
+const duty = { label: 'Sound desk', note: 'Arrive 15 minutes early', ministry: 'Worship', team: 'Blue', service: 'Sunday service', date: '2030-01-06', time: '09:00:00' }
 beforeEach(() => {
   post.mockReset()
   window.history.replaceState(null, '', '/roster-reply#tentative.' + token)
@@ -18,6 +18,7 @@ it('previews without replying and submits only on explicit confirmation', async 
   expect(post).toHaveBeenCalledTimes(1)
   expect(post).toHaveBeenCalledWith('/ministry-rosters/invitation/preview', { token })
   expect(view.text()).toContain('Sound desk')
+  expect(view.text()).toContain('Arrive 15 minutes early')
   expect(view.get<HTMLInputElement>('input[value="tentative"]').element.checked).toBe(true)
   await view.get('input[value="declined"]').setValue()
   await view.get('form').trigger('submit')

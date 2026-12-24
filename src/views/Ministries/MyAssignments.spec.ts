@@ -5,7 +5,7 @@ import MyAssignments from './MyAssignments.vue'
 const { get, post, push } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), push: vi.fn() }))
 vi.mock('@/axios', () => ({ axios: { get, post } }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push }) }))
-const duty = { id: 14, revision: 2, label: 'Welcome', ministry: 'Hospitality', team: 'Blue', date: '2030-01-03', time: null, response: null }
+const duty = { id: 14, revision: 2, label: 'Welcome', note: 'Arrive 15 minutes early', ministry: 'Hospitality', team: 'Blue', date: '2030-01-03', time: null, response: null }
 const data = { start: '2030-01-01', end: '2030-01-30', linked: true, assignments: [duty] }
 beforeEach(() => {
   vi.resetAllMocks()
@@ -23,6 +23,7 @@ it('shows a month of duties and allows changing a personal reply on the same pag
   expect(get).toHaveBeenCalledWith('/ministry-rosters/mine', { params: { offset: 0 } })
   expect(view.text()).toContain('1 awaiting reply')
   expect(view.text()).toContain('Hospitality · Blue')
+  expect(view.text()).toContain('Arrive 15 minutes early')
   const changed = vi.fn()
   window.addEventListener('flocki-navigation-count-changed', changed)
   await click('Accept')

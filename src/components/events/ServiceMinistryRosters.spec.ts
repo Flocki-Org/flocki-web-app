@@ -35,7 +35,7 @@ const coveredPlan = {
     : entry),
   rosterDuties: [
     ...plan.rosterDuties!.map(duty => ({ ...duty, response: 'accepted' })),
-    { id: 5, personId: 15, personName: 'Pat Reader', label: 'Reader', ministry: 'Bible Reading', response: 'accepted', responseExpected: true },
+    { id: 5, personId: 15, personName: 'Pat Reader', label: 'Reader', note: 'Romans 8:1–11', ministry: 'Bible Reading', response: 'accepted', responseExpected: true },
   ],
 } as unknown as Plan
 
@@ -78,6 +78,7 @@ describe('Ministry Rosters', () => {
     expect(section.get('summary').text()).toContain('3 of 3 ministries covered')
     expect(section.get('summary').text()).not.toContain('Worship Team')
     expect(section.get('summary').text()).not.toContain('Bible Reading')
+    expect(view.text()).toContain('Romans 8:1–11')
   })
 
   it('requests cover for the unassigned ministry and keeps reader conflict actions', async () => {
