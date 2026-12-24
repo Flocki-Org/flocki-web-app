@@ -64,6 +64,9 @@ it('requires a verified invitation before collecting administrator and church de
   expect(view.get('h1').text()).toBe('Create your administrator account')
   expect(view.find('#church-name').exists()).toBe(false)
   expect(view.get('[aria-current="step"]').text()).toContain('Administrator')
+  expect(view.findAll('.setup-step')).toHaveLength(5)
+  expect(view.findAll('.setup-step-current')).toHaveLength(1)
+  expect(view.findAll('.setup-step-done')).toHaveLength(1)
   view.unmount()
 })
 
@@ -99,7 +102,7 @@ it('preserves entered details on back, validates custom ministry and shows a pas
   expect(view.get('[role="alert"]').text()).toContain('custom ministry type')
   await view.get('#custom-type-label').setValue('Media')
   await view.get('#custom-ministry-name').setValue('Media team')
-  await view.findAll('button').find(b => b.text() === '← Back')!.trigger('click')
+  await view.findAll('button').find(b => b.text() === 'Back')!.trigger('click')
   expect(view.get('#church-name').element).toHaveProperty('value', 'Midrand Chapel')
   expect(view.get('#church-email').element).toHaveProperty('value', 'info@midrandchapel.example')
   await next(view)

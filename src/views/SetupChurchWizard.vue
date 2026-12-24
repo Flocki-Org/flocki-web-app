@@ -87,7 +87,6 @@ const selectedMinistries = computed(() => [
 const validationHint = computed(() => admin.password && passwordProblem(admin.password)
   ? 'Use at least 12 characters and no more than 72 bytes.' : '')
 const stepNumber = computed(() => activeIndex.value + 1)
-const progress = computed(() => (stepNumber.value / steps.length) * 100)
 
 function goTo(next: Step) {
   error.value = ''
@@ -304,92 +303,73 @@ async function finish() {
 </script>
 
 <template>
-  <main class="setup-shell min-h-screen bg-[#f3f6fa] text-slate-900">
-    <div class="mx-auto flex min-h-screen max-w-[1440px] flex-col lg:flex-row">
-      <aside class="setup-sidebar relative overflow-hidden bg-[#122c49] px-5 py-5 text-white sm:px-8 lg:w-[340px] lg:shrink-0 lg:rounded-none lg:px-9 lg:py-10">
-        <div class="relative z-10">
-          <div class="flex items-center gap-3">
-            <img :src="flockiLogo" class="size-10 rounded-xl bg-white object-cover ring-1 ring-white/20 sm:size-11" alt="">
-            <div>
-              <div class="text-xl font-bold tracking-tight">Flocki</div>
-              <div class="text-xs font-medium text-sky-200">Church onboarding</div>
-            </div>
-          </div>
-          <div class="mt-10 hidden lg:block">
-            <div class="mb-3 text-[11px] font-semibold uppercase tracking-[.18em] text-sky-200">Welcome to Flocki</div>
-            <p class="max-w-[240px] text-2xl font-semibold leading-tight tracking-tight">A home for your church.</p>
-            <p class="mt-3 text-sm leading-relaxed text-slate-300">Let's get your workspace ready for the people and ministries you serve.</p>
-          </div>
-          <div class="mt-5 lg:mt-10">
-            <div class="flex items-center justify-between lg:hidden">
-              <span class="text-sm font-medium">{{ activeStep.label }}</span>
-              <span class="text-xs font-semibold text-sky-200">Step {{ stepNumber }} of {{ steps.length }}</span>
-            </div>
-            <div class="mt-2 h-1.5 overflow-hidden rounded-full bg-white/15 lg:hidden" role="progressbar" :aria-valuenow="stepNumber" :aria-valuemax="steps.length" aria-valuemin="0" aria-label="Setup progress">
-              <div class="h-full rounded-full bg-sky-300 transition-[width] motion-reduce:transition-none" :style="{ width: progress + '%' }" />
-            </div>
-            <ol aria-label="Setup steps" class="hidden space-y-2 lg:block">
-              <li v-for="(item, index) in steps" :key="item.key" :aria-current="index === activeIndex ? 'step' : undefined"
-                class="flex items-center gap-3 rounded-xl px-3 py-3"
-                :class="index === activeIndex ? 'bg-white/12 text-white ring-1 ring-white/15' : index < activeIndex ? 'text-sky-200' : 'text-slate-300'">
-                <span class="grid size-8 shrink-0 place-items-center rounded-full border text-sm font-semibold"
-                  :class="index === activeIndex ? 'border-sky-200 bg-sky-200 text-[#122c49]' : index < activeIndex ? 'border-sky-300/50 bg-sky-300/15' : 'border-white/25'">
-                  <span v-if="index < activeIndex" aria-hidden="true">✓</span>
-                  <span v-else>{{ index + 1 }}</span>
-                </span>
-                <span class="text-sm font-semibold">{{ item.label }}</span>
-                <span v-if="index < activeIndex" class="sr-only">Completed</span>
-              </li>
-            </ol>
-          </div>
-          <div class="mt-12 hidden rounded-xl border border-white/15 bg-white/5 p-4 lg:block">
-            <div class="flex items-center gap-2 text-xs font-medium uppercase tracking-widest text-sky-200">
-              <svg class="size-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 22s8-4 8-11V5l-8-3-8 3v6c0 7 8 11 8 11Z"/><path d="m9 12 2 2 4-4"/></svg>
-              Secure setup
-            </div>
-            <p class="mt-2 break-all text-sm font-semibold text-white">{{ churchAddress }}</p>
-            <p class="mt-2 text-xs leading-relaxed text-slate-300">Your church's data stays in its own workspace.</p>
+  <main class="setup-shell">
+    <header class="setup-topbar">
+      <div class="setup-topbar-inner">
+        <div class="setup-brand">
+          <img :src="flockiLogo" width="40" height="40" alt="" class="setup-brand-logo">
+          <div>
+            <p class="setup-brand-name">Flocki</p>
+            <p class="setup-brand-subtitle">Church setup</p>
           </div>
         </div>
-      </aside>
-
-      <div class="min-w-0 flex-1 px-4 py-6 sm:px-8 sm:py-10 lg:px-14 lg:py-12">
-        <div class="mx-auto max-w-[780px]">
-          <div class="mb-4 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm">
-            <span class="inline-flex max-w-full items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 font-medium text-slate-600 lg:hidden">
-              <span class="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
-              <span class="break-all">{{ churchAddress }}</span>
+        <div class="setup-tenant">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
+          <span>{{ churchAddress }}</span>
+        </div>
+      </div>
+    </header>
+    <div class="setup-page">
+      <div class="setup-intro">
+        <div>
+          <p class="setup-eyebrow">First-time setup</p>
+          <p class="setup-intro-title">Welcome to your workspace</p>
+        </div>
+        <span class="setup-step-count">Step <strong>{{ stepNumber }}</strong> of {{ steps.length }}</span>
+      </div>
+      <nav aria-label="Setup progress" class="setup-stepper">
+        <ol class="setup-step-list">
+          <li v-for="(item, index) in steps" :key="item.key" :aria-current="index === activeIndex ? 'step' : undefined"
+              class="setup-step" :class="{ 'setup-step-current': index === activeIndex, 'setup-step-done': index < activeIndex }">
+            <span class="setup-step-dot" aria-hidden="true">
+              <svg v-if="index < activeIndex" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+              <span v-else>{{ index + 1 }}</span>
             </span>
-            <span class="hidden font-semibold uppercase tracking-widest text-sky-700 lg:inline">Step {{ stepNumber }} of {{ steps.length }}</span>
-            <span class="text-slate-500">First-time setup</span>
-          </div>
-          <section class="rounded-2xl border border-slate-200 bg-white shadow-sm sm:rounded-[24px]">
-            <header class="border-b border-slate-100 px-5 pb-5 pt-6 sm:px-9 sm:pb-6 sm:pt-9">
-              <div class="mb-3 grid size-11 place-items-center rounded-2xl bg-sky-50 text-sky-700" aria-hidden="true">
+            <span class="setup-step-label">{{ item.label }}</span>
+            <span v-if="index < activeIndex" class="sr-only">Completed</span>
+          </li>
+        </ol>
+        <p class="setup-current-label">{{ activeStep.label }}</p>
+      </nav>
+      <section class="setup-panel">
+            <header class="setup-panel-header">
+              <div class="setup-stage-icon" aria-hidden="true">
                 <svg v-if="step === 'token'" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="6" width="16" height="12" rx="2"/><path d="m5 8 7 5 7-5"/></svg>
                 <svg v-else-if="step === 'admin'" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>
                 <svg v-else-if="step === 'church'" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21V11l9-7 9 7v10H3ZM12 4V1M10 2h4M10 21v-5h4v5"/></svg>
                 <svg v-else-if="step === 'ministries'" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="7" r="3"/><circle cx="4" cy="10" r="2"/><circle cx="20" cy="10" r="2"/><path d="M6 21v-3a6 6 0 0 1 12 0v3M1 20v-3a3 3 0 0 1 3-3M23 20v-3a3 3 0 0 0-3-3"/></svg>
                 <svg v-else width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
               </div>
-              <h1 ref="heading" tabindex="-1" class="text-2xl font-bold leading-tight tracking-tight text-slate-900 outline-none sm:text-[29px]">{{ activeStep.title }}</h1>
-              <p class="mt-2 max-w-[610px] text-sm leading-6 text-slate-600 sm:text-[15px]">{{ activeStep.description }}</p>
+              <h1 ref="heading" tabindex="-1" class="setup-heading">{{ activeStep.title }}</h1>
+              <p class="setup-description">{{ activeStep.description }}</p>
             </header>
 
             <form @submit.prevent="advance">
-              <div class="px-5 py-6 sm:px-9 sm:py-8">
+              <div class="setup-panel-content">
                 <p v-if="error" ref="errorBox" tabindex="-1" class="mb-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm leading-relaxed text-red-800 outline-none" role="alert">{{ error }}</p>
 
                 <fieldset v-if="step === 'token'" :disabled="busy" class="min-w-0 space-y-5">
                   <label class="setup-label" for="setup-email">Administrator email <span class="text-sky-700">*</span>
                     <input id="setup-email" v-model="intendedEmail" type="email" required autocomplete="username" placeholder="you@church.org" class="setup-field">
                   </label>
-                  <label class="setup-label" for="setup-token">Setup token <span class="text-sky-700">*</span></label>
-                  <div class="setup-input-action -mt-3">
-                    <input id="setup-token" v-model="token" :type="showToken ? 'text' : 'password'" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste your setup token" class="setup-field" aria-describedby="token-help">
-                    <button type="button" class="setup-reveal" :aria-label="showToken ? 'Hide setup token' : 'Show setup token'" @click="showToken = !showToken">{{ showToken ? 'Hide' : 'Show' }}</button>
+                  <div>
+                    <label class="setup-label" for="setup-token">Setup token <span class="text-sky-700">*</span></label>
+                    <div class="setup-input-action">
+                      <input id="setup-token" v-model="token" :type="showToken ? 'text' : 'password'" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste your setup token" class="setup-field" aria-describedby="token-help">
+                      <button type="button" class="setup-reveal" :aria-label="showToken ? 'Hide setup token' : 'Show setup token'" @click="showToken = !showToken">{{ showToken ? 'Hide' : 'Show' }}</button>
+                    </div>
+                    <p id="token-help" class="mt-2 text-xs leading-relaxed text-slate-500">Your token is single-use and valid for 24 hours. Use the email address it was issued to.</p>
                   </div>
-                  <p id="token-help" class="-mt-2 text-xs leading-relaxed text-slate-500">Your token is single-use and valid for 24 hours. Use the email address it was issued to.</p>
                   <div class="rounded-xl border border-sky-100 bg-sky-50/70 p-4 text-sm leading-relaxed text-sky-900">
                     <strong class="block font-semibold">Can't find your invitation?</strong>
                     Ask your Flocki operator to resend your setup details. No church data is created until you finish the wizard.
@@ -546,63 +526,135 @@ async function finish() {
                 </fieldset>
               </div>
 
-              <footer class="flex flex-col-reverse gap-3 border-t border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between sm:px-9 sm:py-6">
-                <button v-if="activeIndex > 1" type="button" :disabled="busy" class="setup-secondary" @click="back">← Back</button>
-                <button v-else-if="step === 'admin'" type="button" :disabled="busy" class="setup-secondary" @click="restartInvitation()">Use a different invitation</button>
-                <span v-else class="text-center text-xs text-slate-500 sm:text-left">Your details are kept private.</span>
+              <footer class="setup-panel-footer">
+                <button v-if="activeIndex > 1" type="button" :disabled="busy" class="setup-secondary" @click="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg> Back</button>
+                <button v-else-if="step === 'admin'" type="button" :disabled="busy" class="setup-secondary setup-secondary-quiet" @click="restartInvitation()">Use a different invitation</button>
+                <span v-else class="setup-footer-note">Your details are kept private.</span>
                 <button type="submit" :disabled="busy" class="setup-primary">
                   <span v-if="busy" class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none" aria-hidden="true" />
                   {{ busy ? (step === 'token' ? 'Verifying…' : 'Activating…') : step === 'review' ? 'Activate church workspace' : step === 'token' ? 'Verify invitation' : 'Continue' }}
-                  <span v-if="!busy" aria-hidden="true">→</span>
+                  <svg v-if="!busy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
                 </button>
               </footer>
             </form>
-          </section>
-          <p class="mt-5 text-center text-xs leading-relaxed text-slate-500">Flocki · Built for your church</p>
-        </div>
-      </div>
+      </section>
+      <p class="setup-bottom-note">Flocki · Built for your church</p>
     </div>
   </main>
 </template>
 
-<style scoped>
-.setup-sidebar::after {
-  position: absolute;
-  inset: auto -160px -200px auto;
-  width: 440px;
-  height: 440px;
-  border-radius: 50%;
-  border: 1px solid rgb(125 211 252 / .15);
-  box-shadow: 0 0 0 45px rgb(125 211 252 / .035), 0 0 0 90px rgb(125 211 252 / .025);
-  pointer-events: none;
-  content: '';
+<style>
+.setup-shell {
+  --setup-ink: #172b45;
+  --setup-muted: #68788c;
+  --setup-line: #e1e7ee;
+  --setup-accent: #1469a1;
+  --setup-soft: #edf6fb;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #f4f7fa;
+  background: radial-gradient(ellipse at 50% 0%, #edf5fb 0, #f4f7fa 52%);
+  color: var(--setup-ink);
 }
-.setup-label { display: block; color: #334155; font-size: .875rem; font-weight: 600; }
-.setup-field {
-  display: block; width: 100%; min-width: 0; min-height: 46px; margin-top: .5rem;
-  border: 1px solid #cbd5e1; border-radius: 10px; background: white; padding: .7rem .85rem;
-  font: inherit; font-weight: 400; font-size: 1rem; color: #0f172a;
+.setup-shell *, .setup-shell *::before, .setup-shell *::after { box-sizing: border-box; }
+.setup-shell .setup-topbar { background: #fff; border-bottom: 1px solid var(--setup-line); }
+.setup-shell .setup-topbar-inner { width: min(100%, 1120px); display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 16px 28px; margin: 0 auto; }
+.setup-shell .setup-brand { display: flex; align-items: center; gap: 11px; flex-shrink: 0; }
+.setup-shell .setup-brand-logo { width: 40px; height: 40px; border: 1px solid #e5ecf2; border-radius: 11px; object-fit: cover; }
+.setup-shell .setup-brand-name { font-size: 19px; font-weight: 700; letter-spacing: -.035em; line-height: 1.14; margin: 0; }
+.setup-shell .setup-brand-subtitle { margin: 4px 0 0; color: var(--setup-muted); font-size: 11px; line-height: 1.15; font-weight: 500; }
+.setup-shell .setup-tenant { display: flex; align-items: center; gap: 7px; min-width: 0; overflow-wrap: anywhere; background: #f5f8fb; border: 1px solid #e3e9ef; border-radius: 999px; padding: 8px 12px; font-size: 12px; font-weight: 600; color: #43556b; }
+.setup-shell .setup-tenant svg { width: 16px; height: 16px; color: #27815f; flex-shrink: 0; }
+.setup-shell .setup-page { width: min(100% - 48px, 780px); margin: 0 auto; padding: 32px 0 28px; }
+.setup-shell .setup-intro { display: flex; justify-content: space-between; gap: 12px; align-items: end; margin-bottom: 22px; }
+.setup-shell .setup-eyebrow { margin: 0 0 5px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .13em; color: var(--setup-accent); }
+.setup-shell .setup-intro-title { margin: 0; font-size: clamp(18px, 2.5vw, 24px); font-weight: 700; letter-spacing: -.03em; line-height: 1.25; }
+.setup-shell .setup-step-count { flex-shrink: 0; color: var(--setup-muted); font-size: 12px; font-weight: 500; padding-bottom: 2px; }
+.setup-shell .setup-step-count strong { color: var(--setup-ink); }
+.setup-shell .setup-stepper { margin: 0 0 20px; padding: 19px 20px 17px; border: 1px solid var(--setup-line); border-radius: 16px; background: #fff; }
+.setup-shell .setup-step-list { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); list-style: none; margin: 0; padding: 0; }
+.setup-shell .setup-step { position: relative; display: flex; flex-direction: column; justify-content: flex-start; align-items: center; gap: 9px; color: #8291a2; text-align: center; }
+.setup-shell .setup-step:not(:first-child)::before { content: ''; position: absolute; top: 17px; left: -50%; width: 100%; height: 2px; background: #e2e8f0; }
+.setup-shell .setup-step-done::before, .setup-shell .setup-step-current::before { background: #a4c9e3 !important; }
+.setup-shell .setup-step-dot { width: 36px; height: 36px; display: grid; place-items: center; position: relative; z-index: 1; border: 1.5px solid #d8e1eb; background: #fff; border-radius: 50%; color: #71839a; font-size: 13px; font-weight: 650; }
+.setup-shell .setup-step-current .setup-step-dot { color: #fff; background: var(--setup-accent); border-color: var(--setup-accent); box-shadow: 0 0 0 4px #e0eef9; }
+.setup-shell .setup-step-done .setup-step-dot { color: var(--setup-accent); background: #eaf4fb; border-color: #b4d4e9; }
+.setup-shell .setup-step-dot svg { width: 17px; height: 17px; }
+.setup-shell .setup-step-label { font-size: 12px; font-weight: 600; line-height: 1.2; }
+.setup-shell .setup-step-current .setup-step-label { color: var(--setup-ink); font-weight: 700; }
+.setup-shell .setup-step-done .setup-step-label { color: #37698e; }
+.setup-shell .setup-current-label { display: none; }
+.setup-shell .setup-panel { background: #fff; border: 1px solid var(--setup-line); border-radius: 19px; box-shadow: 0 8px 26px #243b5308; overflow: hidden; }
+.setup-shell .setup-panel-header { padding: 28px 34px 22px; border-bottom: 1px solid #ecf0f4; }
+.setup-shell .setup-stage-icon { width: 43px; height: 43px; display: grid; place-items: center; border-radius: 12px; background: var(--setup-soft); color: var(--setup-accent); margin-bottom: 14px; }
+.setup-shell .setup-heading { margin: 0; color: var(--setup-ink); font-size: clamp(23px, 3.1vw, 29px); font-weight: 700; letter-spacing: -.035em; line-height: 1.22; outline: none; }
+.setup-shell .setup-description { color: var(--setup-muted); margin: 8px 0 0; max-width: 620px; font-size: 14px; line-height: 1.6; }
+.setup-shell .setup-panel-content { padding: 26px 34px; }
+.setup-shell .setup-panel-content fieldset { border: 0; padding: 0; margin: 0; width: 100%; min-width: 0; }
+.setup-shell .setup-label { display: block; color: #33465c; font-size: 13.5px; font-weight: 600; line-height: 1.4; }
+.setup-shell .setup-field {
+  display: block; width: 100%; min-width: 0; min-height: 46px; margin-top: 8px;
+  border: 1px solid #cfd9e3; border-radius: 10px; background: #fff; padding: 12px 13px;
+  font: inherit; font-weight: 400; font-size: 14px; color: #172b45;
   transition: border-color .15s, box-shadow .15s;
 }
-.setup-field:focus { outline: none; border-color: #0284c7; box-shadow: 0 0 0 3px #e0f2fe; }
-.setup-field::placeholder { color: #94a3b8; }
-.setup-field:disabled { background-color: #f8fafc; }
-.setup-input-action { position: relative; }
-.setup-input-action .setup-field { padding-right: 4.7rem; }
-.setup-reveal { position: absolute; right: .6rem; top: 50%; transform: translateY(-50%); color: #0369a1; font-size: .75rem; font-weight: 600; padding: .4rem .5rem; border-radius: 6px; }
-.setup-reveal:hover { background: #f0f9ff; }
-.setup-primary, .setup-secondary { min-height: 46px; padding: .7rem 1.2rem; border-radius: 10px; font-size: .875rem; font-weight: 600; display: inline-flex; justify-content: center; align-items: center; gap: .65rem; }
-.setup-primary { background: #0369a1; color: white; }
-.setup-primary:hover { background: #075985; }
-.setup-secondary { background: white; color: #475569; border: 1px solid #e2e8f0; }
-.setup-secondary:hover { background: #f8fafc; }
-.setup-primary:disabled, .setup-secondary:disabled { opacity: .55; cursor: wait; }
-.setup-primary:focus-visible, .setup-secondary:focus-visible, .setup-reveal:focus-visible, .setup-edit:focus-visible { outline: 3px solid #7dd3fc; outline-offset: 2px; }
-.setup-choice { display: flex; align-items: center; gap: .7rem; min-height: 49px; padding: .65rem .85rem; border: 1px solid #e2e8f0; border-radius: 10px; color: #334155; font-size: .875rem; font-weight: 500; cursor: pointer; }
-.setup-choice:hover { border-color: #94a3b8; }
-.setup-choice-selected { border-color: #7dd3fc; background: #f0f9ff; color: #075985; font-weight: 600; }
-.setup-review-card { border: 1px solid #e2e8f0; border-radius: 12px; padding: 1rem; }
-.setup-edit { color: #0369a1; font-size: .875rem; font-weight: 600; }
-@media (min-width: 640px) { .setup-field { font-size: .875rem; } .setup-primary { min-width: 190px; } }
-@media (prefers-reduced-motion: reduce) { .setup-field { transition: none; } }
+.setup-shell .setup-field:focus { outline: none; border-color: #3a8ec1; box-shadow: 0 0 0 3px #e3f0fa; }
+.setup-shell .setup-field::placeholder { color: #919fb0; }
+.setup-shell .setup-field:disabled { background: #f8fafc; }
+.setup-shell .setup-field[readonly] { background: #f1f5f9; color: #52647b; }
+.setup-shell .setup-input-action { position: relative; }
+.setup-shell .setup-input-action .setup-field { padding-right: 74px; }
+.setup-shell .setup-reveal { position: absolute; right: 7px; top: 50%; transform: translateY(-50%); background: #f1f5f9; color: #42627d; border: 0; border-radius: 7px; padding: 8px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.setup-shell .setup-reveal:hover { background: #e6eff6; }
+.setup-shell .setup-panel-footer { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 20px 34px; border-top: 1px solid #ecf0f4; background: #fcfdfe; }
+.setup-shell .setup-primary, .setup-shell .setup-secondary { min-height: 46px; padding: 12px 19px; border: 1px solid transparent; border-radius: 10px; font-family: inherit; font-size: 14px; font-weight: 650; line-height: 1.4; display: inline-flex; justify-content: center; align-items: center; gap: 9px; cursor: pointer; transition: background-color .15s, border-color .15s, box-shadow .15s; }
+.setup-shell .setup-primary { background: var(--setup-accent); color: white; border-color: var(--setup-accent); box-shadow: 0 2px 5px #1469a124; min-width: 190px; }
+.setup-shell .setup-primary:hover { background: #0e5688; border-color: #0e5688; box-shadow: 0 3px 8px #1469a138; }
+.setup-shell .setup-primary svg, .setup-shell .setup-secondary svg { width: 17px; height: 17px; flex: 0 0 17px; }
+.setup-shell .setup-secondary { background: #fff; color: #43556b; border-color: #d4dee8; padding-left: 13px; min-width: 100px; }
+.setup-shell .setup-secondary:hover { background: #f1f5f9; border-color: #bdcad8; }
+.setup-shell .setup-secondary-quiet { min-width: 0; background: transparent; color: #51677e; border: 0; padding: 8px 4px; font-size: 12px; }
+.setup-shell .setup-secondary-quiet:hover { color: var(--setup-accent); background: transparent; text-decoration: underline; }
+.setup-shell .setup-primary:disabled, .setup-shell .setup-secondary:disabled { opacity: .55; cursor: wait; }
+.setup-shell .setup-primary:focus-visible, .setup-shell .setup-secondary:focus-visible, .setup-shell .setup-reveal:focus-visible, .setup-shell .setup-edit:focus-visible { outline: 3px solid #7dd3fc; outline-offset: 3px; }
+.setup-shell .setup-footer-note { color: var(--setup-muted); font-size: 12px; }
+.setup-shell .setup-choice { display: flex; align-items: center; gap: 11px; min-height: 49px; padding: 12px 14px; border: 1px solid #dce4ec; border-radius: 10px; color: #33465c; font-size: 14px; font-weight: 500; cursor: pointer; background: #fff; }
+.setup-shell .setup-choice:hover { border-color: #92b1cc; }
+.setup-shell .setup-choice-selected { border-color: #81b7d9; background: #f0f7fc; color: #175d8c; font-weight: 600; }
+.setup-shell .setup-review-card { border: 1px solid #dce4ec; border-radius: 12px; padding: 17px; }
+.setup-shell .setup-edit { color: var(--setup-accent); font-size: 12px; font-weight: 650; padding: 6px 11px; border: 1px solid #dce4ec; border-radius: 8px; cursor: pointer; }
+.setup-shell .setup-edit:hover { background: #edf5fb; }
+.setup-shell .setup-bottom-note { margin: 20px 0 0; text-align: center; color: #8290a0; font-size: 12px; }
+@media (max-width: 600px) {
+  .setup-shell .setup-topbar-inner { padding: 13px 16px; gap: 10px; }
+  .setup-shell .setup-brand-logo { width: 34px; height: 34px; border-radius: 9px; }
+  .setup-shell .setup-brand-name { font-size: 17px; }
+  .setup-shell .setup-brand-subtitle { font-size: 10px; }
+  .setup-shell .setup-tenant { max-width: 57%; padding: 7px 9px; font-size: 10.5px; }
+  .setup-shell .setup-tenant svg { width: 13px; height: 13px; }
+  .setup-shell .setup-page { width: calc(100% - 28px); padding: 22px 0; }
+  .setup-shell .setup-intro { align-items: start; margin-bottom: 14px; }
+  .setup-shell .setup-intro-title { max-width: 210px; }
+  .setup-shell .setup-eyebrow { font-size: 10px; }
+  .setup-shell .setup-step-count { padding-top: 1px; font-size: 11px; }
+  .setup-shell .setup-stepper { padding: 13px 12px 11px; border-radius: 13px; margin-bottom: 12px; }
+  .setup-shell .setup-step { gap: 0; }
+  .setup-shell .setup-step:not(:first-child)::before { top: 14px; }
+  .setup-shell .setup-step-dot { width: 30px; height: 30px; font-size: 12px; }
+  .setup-shell .setup-step-current .setup-step-dot { box-shadow: 0 0 0 3px #e0eef9; }
+  .setup-shell .setup-step-label { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; }
+  .setup-shell .setup-current-label { display: block; text-align: center; font-size: 12px; color: var(--setup-ink); font-weight: 650; margin: 9px 0 0; }
+  .setup-shell .setup-panel { border-radius: 15px; }
+  .setup-shell .setup-panel-header { padding: 20px 18px 17px; }
+  .setup-shell .setup-stage-icon { width: 39px; height: 39px; border-radius: 10px; margin-bottom: 11px; }
+  .setup-shell .setup-panel-content { padding: 20px 18px; }
+  .setup-shell .setup-field { min-height: 47px; font-size: 16px; padding: 12px; }
+  .setup-shell .setup-panel-footer { flex-direction: column-reverse; gap: 9px; padding: 16px 18px; }
+  .setup-shell .setup-panel-footer .setup-primary, .setup-shell .setup-panel-footer .setup-secondary { min-width: 0; width: 100%; }
+  .setup-shell .setup-panel-footer .setup-secondary-quiet { min-height: 38px; }
+  .setup-shell .setup-review-card { padding: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .setup-shell .setup-field, .setup-shell .setup-primary, .setup-shell .setup-secondary { transition: none; }
+}
 </style>
