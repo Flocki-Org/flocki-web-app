@@ -1,10 +1,11 @@
 import { flushPromises } from '@vue/test-utils'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 
-const { landing, pending, loadBootstrap, leaveUnknown, app, website, roster } = vi.hoisted(() => ({
+const { landing, pending, loadBootstrap, leaveUnknown, app, website, roster, platform } = vi.hoisted(() => ({
   landing: vi.fn(), pending: vi.fn(), loadBootstrap: vi.fn(), leaveUnknown: vi.fn(),
-  app: vi.fn(), website: vi.fn(), roster: vi.fn(),
+  app: vi.fn(), website: vi.fn(), roster: vi.fn(), platform: vi.fn(),
 }))
+vi.mock('./platformProvisioning', () => ({ mountPlatformProvisioning: platform }))
 vi.mock('./apexLanding', () => ({ mountApexLanding: landing }))
 vi.mock('./pendingSetup', () => ({ mountPendingSetup: pending }))
 vi.mock('./tenantBootstrap', () => ({ loadTenantBootstrap: loadBootstrap, leaveUnknownTenant: leaveUnknown }))
@@ -99,4 +100,19 @@ it('offers a retry after a network problem and resumes bootstrap', async () => {
   await flushPromises()
   expect(loadBootstrap).toHaveBeenCalledTimes(2)
   await vi.waitFor(() => expect(pending).toHaveBeenCalledOnce())
+})
+
+it('opens platform provisioning only on the apex without a tenant bootstrap', async () => {
+  await startAt('https://flocki.cloud/platform/tenants')
+  expect(platform).toHaveBeenCalledOnce()
+  expect(loadBootstrap).not.toHaveBeenCalled()
+  expect(landing).not.toHaveBeenCalled()
+  expect(app).not.toHaveBeenCalled()
+})
+
+it('does not expose the platform UI on a church host', async () => {
+  loadBootstrap.mockResolvedValue({ slug: 'citychurch', status: 'active', name: 'CityChurch' })
+  await startAt('https://citychurch.flocki.cloud/platform/tenants')
+  expect(platform).not.toHaveBeenCalled()
+  expect(loadBootstrap).toHaveBeenCalledOnce()
 })
