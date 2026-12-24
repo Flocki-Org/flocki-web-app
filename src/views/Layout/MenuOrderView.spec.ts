@@ -45,7 +45,7 @@ function firstInSidebar(view: ReturnType<typeof render>) {
   return view.get('[aria-label="Main navigation"] > li:first-child').text()
 }
 function namesInSection(view: ReturnType<typeof render>, key: string) {
-  return view.findAll(`#menu-links-${key} > li > span`).map(li => li.text())
+  return view.findAll(`#menu-links-${key} > li > div > span, #menu-links-${key} > li > span`).map(li => li.text())
 }
 
 it('reorders sections and their own links on save, preserving invisible saved keys without exposing them', async () => {
@@ -110,11 +110,12 @@ it('ignores stale saved order from a previous account after switching', async ()
 it('keeps a pinned ministry’s order when its name changes and does not move its links to another parent', async () => {
   const renamed = { ...pins[0]!, name: 'Renamed Reading Team' }
   get.mockImplementation(async (url: string) => ({ data: url === PATH
-    ? { sections: [{ key: 'ministry-4', links: ['ministry-4-roster'] }] }
+    ? { sections: [{ key: 'ministry-4', links: ['ministry-4-roster'], pinned: true }] }
     : [renamed] }))
   const view = render()
   await flushPromises()
   expect(firstInSidebar(view)).toBe('Renamed Reading Team')
+  await clickText(view, 'Ministries4 links')
   expect(namesInSection(view, 'ministry-4')).toEqual(['Roster', 'Groups'])
   expect(namesInSection(view, 'services')).not.toContain('Roster')
   await button(view, 'Move Renamed Reading Team up').trigger('click')
@@ -226,4 +227,18 @@ it('recovers a failed rules check on focus after bounded automatic retries and s
     view.unmount()
     vi.useRealTimers()
   }
+})
+
+it('reorders ministry children and third-level features and saves their separate positions', async () => {
+  const view = render()
+  await flushPromises()
+  await clickText(view, 'Ministries4 links')
+  await button(view, 'Move Scripture Team in Ministries up').trigger('click')
+  await button(view, 'Move Roster in Scripture Team up').trigger('click')
+  await clickText(view, 'Save order')
+  await flushPromises()
+  const saved = put.mock.calls[0]![1].sections
+  expect(saved.find((s: any) => s.key === 'ministries').links).toEqual(['ministry-rosters', 'ministries', 'ministry-4', 'groups'])
+  expect(saved.find((s: any) => s.key === 'ministry-4').links).toEqual(['ministry-4-roster', 'ministry-4-groups'])
+  view.unmount()
 })
