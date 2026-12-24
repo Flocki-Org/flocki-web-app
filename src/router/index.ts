@@ -1,11 +1,6 @@
 import { clearLibrarySnapshot, takeLibraryScroll } from '@/views/Worship/songLibraryCache'
 import { axios } from '@/axios'
-import {
-  createRouter,
-  createWebHistory,
-  type NavigationGuardNext,
-  type RouteLocationNormalized,
-} from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -28,7 +23,7 @@ const router = createRouter({
     {
       path: '/setup',
       name: 'setup',
-      component: () => import('@/views/SetupChurchWizard.vue'),
+      redirect: { name: 'login' },
     },
     {
       path: '/',
@@ -84,7 +79,6 @@ const router = createRouter({
           path: '',
           name: 'dashboard',
           component: () => import('@/views/DashboardView.vue'),
-          beforeEnter: checkIfChurchExists,
         },
         {
           path: 'people/settings',
@@ -343,22 +337,6 @@ const router = createRouter({
 })
 
 export default router
-
-function checkIfChurchExists(
-  to: RouteLocationNormalized,
-  from: RouteLocationNormalized,
-  next: NavigationGuardNext,
-) {
-  axios
-    .get('/church/identity')
-    .then(() => {
-      next()
-    })
-    .catch((err) => {
-      if (err.response?.status === 404) next({ name: 'setup' })
-      else next()
-    })
-}
 
 const isSongLibraryRoute = (name: unknown) => name === 'songs' || name === 'song' || name === 'song-label-results'
 

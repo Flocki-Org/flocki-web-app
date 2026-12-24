@@ -1,18 +1,17 @@
+export const API_PREFIX = '/api'
+
 export function resolveApiBaseUrl() {
-  const runtime = window._env_
+  return API_PREFIX
+}
 
-  if (runtime?.APP_API_URL && runtime.APP_API_PROTOCOL) {
-    const port = runtime.APP_API_PORT?.trim()
-    return `${runtime.APP_API_PROTOCOL}://${runtime.APP_API_URL}${port ? `:${port}` : ''}`
-  }
+export function apiPath(url?: string) {
+  if (!url) return ''
+  const path = new URL(url, window.location.origin).pathname
+  if (path === API_PREFIX) return '/'
+  return path.startsWith(`${API_PREFIX}/`) ? path.slice(API_PREFIX.length) : path
+}
 
-  if (import.meta.env.VITE_API_BASE_URL) {
-    return import.meta.env.VITE_API_BASE_URL
-  }
-
-  if (import.meta.env.DEV) {
-    return 'http://localhost:8001'
-  }
-
-  return 'https://flocki-api.onrender.com'
+export function apiUrl(path: string) {
+  const suffix = path.startsWith('/') ? path : `/${path}`
+  return `${API_PREFIX}${suffix}`
 }

@@ -4,6 +4,9 @@ import tailwindcss from '@tailwindcss/vite'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig } from 'vitest/config'
 
+const apiTarget = process.env.FLOCKI_API_PROXY_TARGET || 'http://localhost:8001'
+const devTenant = process.env.FLOCKI_DEV_TENANT || 'citychurch'
+
 export default defineConfig({
   plugins: [vue(), tailwindcss()],
   resolve: {
@@ -13,9 +16,18 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      '^/browser-auth/(status|login|refresh|logout)$': {
-        target: process.env.VITE_API_BASE_URL || 'http://localhost:8001',
+      '^/api(?:/|$)': {
+        target: apiTarget,
         changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/api/, '') || '/',
+        configure(proxy) {
+          proxy.on('proxyReq', (proxyReq) => {
+            proxyReq.removeHeader('x-flocki-tenant')
+            proxyReq.removeHeader('x-flocki-gateway-secret')
+            proxyReq.removeHeader('x-gateway-secret')
+            proxyReq.setHeader('X-Flocki-Tenant', devTenant)
+          })
+        },
       },
     },
   },

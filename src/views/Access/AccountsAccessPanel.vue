@@ -2,6 +2,8 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { hasPermission } from '@/accessSession'
 import { accessApi, accessError, accountName, accountStatus, buildAccessLink, superadmin, type Account, type LinkResult, type Role } from '@/api/access'
+import { currentTenant } from '@/tenantBootstrap'
+import { tenantBrowserOrigin } from '@/tenantHost'
 import AccessPersonPicker, { type PersonChoice } from './AccessPersonPicker.vue'
 
 const emit = defineEmits<{ person: [person: PersonChoice] }>()
@@ -102,9 +104,9 @@ function choose(person: PersonChoice) {
   email.value = person.email ?? ''
 }
 function showLink(result: LinkResult, reset = false) {
-  const base = new URL(import.meta.env.BASE_URL, window.location.origin)
+  const base = new URL(import.meta.env.BASE_URL, tenantBrowserOrigin(currentTenant()?.slug))
   linkVisible.value = false
-  link.value = buildAccessLink(result.token, base.toString(), reset)
+  link.value = result.url || buildAccessLink(result.token, base.toString(), reset)
   linkLabel.value = reset ? 'Password reset link' : 'Invitation link'
   expiresAt.value = formatDate(result.expiresAt)
   shown.value = false

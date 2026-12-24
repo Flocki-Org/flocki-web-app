@@ -1,5 +1,5 @@
 import { createApp } from 'vue'
-import { resolveApiBaseUrl } from '@/apiOrigin'
+import { apiUrl } from '@/apiOrigin'
 import ChurchSite from './ChurchSite.vue'
 import { readPublicData, singlePage, visiblePages } from './site'
 
@@ -7,9 +7,7 @@ async function openWebsite() {
   document.body.style.margin = '0'
   const root = document.getElementById('app')!
   root.textContent = 'Loading website…'
-  const base =
-    (import.meta.env.VITE_WEBSITE_API_BASE_URL || resolveApiBaseUrl() || '').replace(/\/$/, '') +
-    '/website-api/website'
+  const base = apiUrl('/website-api/website')
   const image = (id: number) => base + '/images/' + id
   try {
     const response = await fetch(base, { credentials: 'omit' })

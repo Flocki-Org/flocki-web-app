@@ -1,4 +1,4 @@
-import { resolveApiBaseUrl } from './apiOrigin'
+import { apiPath, resolveApiBaseUrl } from './apiOrigin'
 import axios from 'axios'
 import { profileAvatarScope } from '@/profileAvatarCache'
 import { camelCase, isArray, isObject, isPlainObject, snakeCase } from 'lodash-es'
@@ -35,7 +35,7 @@ axios.interceptors.request.use((config) => {
 
 axios.interceptors.response.use((response) => {
   if (response.data) {
-    const path = response.config.url ? new URL(response.config.url, window.location.origin).pathname : ''
+    const path = apiPath(response.config.url)
     // Slack directory keys are opaque IDs and role/group keys include a colon.
     if (!path.startsWith("/integrations/slack")) response.data = transformData(response.data, camelCase)
     // Derive the scope only from the bearer that the API accepted for this

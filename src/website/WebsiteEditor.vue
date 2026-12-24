@@ -3,6 +3,8 @@ import { computed, onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { axios } from '@/axios'
 import { hasPermission } from '@/accessSession'
+import { currentTenant } from '@/tenantBootstrap'
+import { tenantBrowserOrigin } from '@/tenantHost'
 import ChurchSite from './ChurchSite.vue'
 import { menuState, preview, singlePage, type Draft, type Editor } from './site'
 
@@ -60,7 +62,7 @@ const example = computed(() => {
 })
 const live = computed(() =>
   state.value.mode === 'hosted'
-    ? location.origin + '/web'
+    ? tenantBrowserOrigin(currentTenant()?.slug) + '/web'
     : state.value.mode === 'external'
       ? state.value.external
       : null,
