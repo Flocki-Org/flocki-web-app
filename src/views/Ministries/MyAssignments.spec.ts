@@ -23,7 +23,11 @@ it('shows a month of duties and allows changing a personal reply on the same pag
   expect(get).toHaveBeenCalledWith('/ministry-rosters/mine', { params: { offset: 0 } })
   expect(view.text()).toContain('1 awaiting reply')
   expect(view.text()).toContain('Hospitality · Blue')
+  const changed = vi.fn()
+  window.addEventListener('flocki-navigation-count-changed', changed)
   await click('Accept')
+  expect(changed).toHaveBeenCalledWith(expect.objectContaining({ detail: 'my-assignments' }))
+  window.removeEventListener('flocki-navigation-count-changed', changed)
   expect(post).toHaveBeenCalledWith('/ministry-rosters/mine/14', {
     revision: 2, response: 'accepted', date: duty.date, time: null,
   })

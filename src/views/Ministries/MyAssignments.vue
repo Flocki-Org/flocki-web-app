@@ -71,6 +71,7 @@ async function answer(item: MyAssignment, choice: RosterAnswer) {
   error.value = notice.value = ''
   try {
     const result = await rostersApi.answer(item, choice)
+    window.dispatchEvent(new CustomEvent("flocki-navigation-count-changed", { detail: "my-assignments" }))
     if (request !== sequence) return
     item.response = result.response
     changing.value = undefined

@@ -67,7 +67,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
               :d="item.svgIcon"
             )
           span.ml-2.flex-1.text-left {{ item.name }}
-          span.rounded-full.bg-sky-100.px-2.py-1.text-xs.font-semibold.text-sky-800(v-if="item.to?.name === 'my-tasks' && taskCount") {{ taskCount }}
+          span.rounded-full.bg-sky-100.px-2.py-1.text-xs.font-semibold.text-sky-800(v-if="badgeCount(item.to?.name)" :aria-label="badgeLabel(item.to?.name)") {{ badgeCount(item.to?.name) }}
           svg.h-6.w-6(
             v-if="item.subMenu"
             aria-hidden="true"
@@ -91,11 +91,11 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
 </template>
 
 <script setup>
-import { ref, watch, watchEffect } from 'vue'
+import { ref, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
 import { sectionKey as menuKey } from '@/utils/sidebarMenu'
 import { useNavigationMenu } from '@/composables/useNavigationMenu'
-import { accessIdentity } from '@/accessSession'
+import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { useRoute } from 'vue-router'
 import { churchLogo } from '@/churchLogo'
 import { taskCount } from '@/views/taskSummary'
@@ -116,6 +116,55 @@ watch([() => accessIdentity.value?.user.id, () => route.name], async ([id, name]
     if (current) taskCount.value = undefined
   }
 }, { immediate: true })
+// Counts are scoped to the signed-in account and fetched on navigation at
+// most once every five minutes. No background timer keeps the API awake.
+const badgeCounts = ref({ 'my-assignments': undefined, attendance: undefined })
+const endpoints = { 'my-assignments': '/ministry-rosters/mine', attendance: '/attendance/outstanding' }
+const revisions = { 'my-assignments': 0, attendance: 0 }
+const checkedAt = { 'my-assignments': 0, attendance: 0 }
+const badgeNames = Object.keys(endpoints)
+function clearBadge(name) {
+  ++revisions[name]
+  checkedAt[name] = 0
+  badgeCounts.value[name] = undefined
+}
+async function refreshBadge(name, force = false) {
+  if (!accessIdentity.value?.user.id || !canOpenRoute(name)) {
+    clearBadge(name)
+    return
+  }
+  if (!force && checkedAt[name] && Date.now() - checkedAt[name] < 300_000) return
+  checkedAt[name] = Date.now()
+  const request = ++revisions[name]
+  try {
+    const { data } = await axios.get(endpoints[name], { params: { count_only: true }, timeout: 15000 })
+    if (request === revisions[name]) badgeCounts.value[name] =
+      Number.isInteger(data?.count) && data.count >= 0 ? data.count : undefined
+  } catch {
+    if (request === revisions[name]) badgeCounts.value[name] = undefined
+  }
+}
+watch([() => accessIdentity.value?.user.id, () => route.name, () => canOpenRoute('attendance')], (next, old) => {
+  if (next[0] !== old[0]) badgeNames.forEach(clearBadge)
+  if (next[2] !== old[2]) clearBadge('attendance')
+  badgeNames.forEach(name => void refreshBadge(name))
+}, { immediate: true, flush: 'sync' })
+function onBadgeChanged(event) {
+  if (badgeNames.includes(event.detail)) void refreshBadge(event.detail, true)
+}
+onMounted(() => window.addEventListener('flocki-navigation-count-changed', onBadgeChanged))
+onUnmounted(() => {
+  window.removeEventListener('flocki-navigation-count-changed', onBadgeChanged)
+  badgeNames.forEach(clearBadge)
+})
+function badgeCount(name) {
+  return name === 'my-tasks' ? taskCount.value : badgeCounts.value[name]
+}
+function badgeLabel(name) {
+  const label = name === 'my-assignments' ? 'assignments awaiting reply' :
+    name === 'attendance' ? 'attendance registers outstanding' : 'tasks outstanding'
+  return `${badgeCount(name)} ${label}`
+}
 const { isOpen, close } = useSidebar()
 const openSubmenus = ref(new Map())
 const logoSrc = ref(churchLogo.value)

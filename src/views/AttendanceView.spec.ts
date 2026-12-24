@@ -85,7 +85,11 @@ it("completes a register with exceptions, retains the note and opens individual 
   await click("Mark remaining");
   await view.get("textarea").setValue("Venue changed");
   await click("Review");
+  const changed = vi.fn();
+  window.addEventListener("flocki-navigation-count-changed", changed);
   await click("Complete attendance");
+  expect(changed).toHaveBeenCalledWith(expect.objectContaining({ detail: "attendance" }));
+  window.removeEventListener("flocki-navigation-count-changed", changed);
   expect(api.put).toHaveBeenCalledWith(
     "/attendance/12/2026-12-02",
     expect.objectContaining({
@@ -244,5 +248,14 @@ it("keeps guest counts inside a headcount-only total and hides named entry", asy
     room: 50,
     extra: [],
   });
+  view.unmount();
+});
+
+it("shows a known attendance subtotal rather than null for a legacy combined register", async () => {
+  const { view } = await setup({
+    mode: "both", published: { ...draft, marks: [1, 2, 1], anonymous: 3, room: null },
+  });
+  expect(view.text()).toContain("5 recorded · headcount unavailable");
+  expect(view.text()).not.toContain("null attended");
   view.unmount();
 });

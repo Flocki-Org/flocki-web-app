@@ -8,6 +8,8 @@ import {
   streak,
   totals,
   attendanceRate,
+  attendanceTotalLabel,
+  attendanceOutstanding,
   type Meeting,
   type Member,
 } from "./attendance";
@@ -49,7 +51,7 @@ const managed = computed(
 const scoped = computed(() =>
   props.rows.filter((m) => !group.value || m.groupId === group.value),
 );
-const due = (m: Meeting) => m.mode !== "off" && (!m.published || !!m.draft);
+const due = attendanceOutstanding;
 const outstanding = computed(() => scoped.value.filter(due));
 const next = computed(() => outstanding.value[0]);
 const marked = computed(
@@ -124,7 +126,7 @@ const matches = computed(() =>
 function state(m: Meeting) {
   if (m.mode === "off") return "Tracking off";
   if (m.draft) return m.published ? "Correcting" : "Draft";
-  if (m.published) return totals(m.published, m.mode).total + " attended";
+  if (m.published) return attendanceTotalLabel(m.published, m.mode);
   return "To do";
 }
 const people = computed(() => {
@@ -399,7 +401,7 @@ const individual = computed(() =>
           <span class="grow"
             ><b>{{ date(m) }} · {{ time(m) }}</b
             ><small
-              >{{ totals(m.published!, m.mode).total }} attended ·
+              >{{ attendanceTotalLabel(m.published!, m.mode) }} ·
               {{ totals(m.published!, m.mode).first }}
               {{
                 totals(m.published!, m.mode).first === 1

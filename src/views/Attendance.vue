@@ -6,6 +6,8 @@ import AvatarBadge from "@/components/AvatarBadge.vue";
 import dayjs from "dayjs";
 import {
   totals,
+  attendanceTotalLabel,
+  attendanceOutstanding,
   remaining,
   labels,
   type Meeting,
@@ -312,6 +314,9 @@ async function save(action: string, helpers?: number[]) {
       reason: reason.value,
       confirmZero: confirmed.value,
     });
+    if (attendanceOutstanding(m) !== attendanceOutstanding(res.data)) {
+      window.dispatchEvent(new CustomEvent("flocki-navigation-count-changed", { detail: "attendance" }));
+    }
     // An autosave may finish while the user is still marking or typing.
     if (draft && revision !== requestRevision) {
       remember(res.data);
@@ -868,11 +873,11 @@ function discard() {
               </div>
               <div class="actions">
                 <button v-if="stats.unmarked" class="tally" @click="jump">
-                  <b>{{ stats.total }} attended</b
+                  <b>{{ attendanceTotalLabel(data, current.mode) }}</b
                   ><span>{{ stats.unmarked }} unmarked ↑</span>
                 </button>
                 <span v-else class="tally"
-                  ><b>{{ stats.total ?? "—" }} attended</b></span
+                  ><b>{{ attendanceTotalLabel(data, current.mode) }}</b></span
                 >
                 <button
                   v-if="current.mode !== 'room'"

@@ -87,3 +87,15 @@ export function attendanceRate(meetings: Meeting[]) {
     rate: expected ? Math.round((present * 100) / expected) + "%" : "—",
   };
 }
+
+// A combined register may have historic named counts but no valid room total.
+// Do not display "null attended" or imply the known minimum is the full total.
+export function attendanceTotalLabel(register: Register, mode: string) {
+  const stats = totals(register, mode);
+  return stats.total === null
+    ? `${stats.minimum} recorded · headcount unavailable`
+    : `${stats.total} attended`;
+}
+
+export const attendanceOutstanding = (meeting: Meeting) =>
+  meeting.mode !== "off" && (!meeting.published || !!meeting.draft);
