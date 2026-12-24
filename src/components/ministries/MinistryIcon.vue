@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { defaultMinistryPath, ministryIcon } from '@/utils/ministryIcons'
+import { defaultMinistryPath, effectiveMinistryIcon, ministryIcon } from '@/utils/ministryIcons'
 
-const props = defineProps<{ icon?: string | null }>()
-const selected = computed(() => ministryIcon(props.icon))
+const props = defineProps<{ icon?: string | null; ministryType?: string | null }>()
+const selected = computed(() => ministryIcon(effectiveMinistryIcon(props.icon, props.ministryType)))
 </script>
 
 <template>

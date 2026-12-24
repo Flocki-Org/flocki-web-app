@@ -289,7 +289,7 @@ const unassignGroup = async (groupId: number, name: string) => {
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z"></path></svg>
       </router-link>
       <div class="grow min-w-0">
-        <h1 class="flex min-w-0 items-center gap-2"><MinistryIcon :icon="ministry?.icon" class="size-6 shrink-0 text-sky-800" /><span class="min-w-0 break-words">{{ ministry?.name }}</span></h1>
+        <h1 class="flex min-w-0 items-center gap-2"><MinistryIcon :icon="ministry?.icon" :ministry-type="ministry?.ministryType" class="size-6 shrink-0 text-sky-800" /><span class="min-w-0 break-words">{{ ministry?.name }}</span></h1>
         <p v-if="ministry?.ministryTypeLabel" class="mt-1 text-sm text-slate-600">{{ ministry.ministryTypeLabel }}</p>
       </div>
       <RouterLink v-if="ministry?.eventsEnabled !== false && (hasPermission('events.view') || hasPermission('services.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-events', params: { ministryId: ministry.id } }">Events</RouterLink>
@@ -430,7 +430,7 @@ const unassignGroup = async (groupId: number, name: string) => {
         <input v-model="draft.active" type="checkbox" class="mt-1 accent-sky-700">
         <span>Active ministry<span class="block text-xs text-slate-600">Deactivation suspends inherited roles and hides the ministry from the menu. Reactivating restores current members’ roles.</span></span>
       </label>
-      <MinistryIconPicker v-if="editing" v-model="draft.icon" />
+      <MinistryIconPicker v-if="editing" v-model="draft.icon" :ministry-type="draft.ministryType || ministry?.ministryType" />
       <MinistrySettingsFields v-if="editing" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="draft.showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled" :can-pin="accessIdentity?.superadmin"

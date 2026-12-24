@@ -21,3 +21,16 @@ it('offers a searchable named library and allows going back to the default', asy
   expect(picker.emitted('update:modelValue')?.at(-1)).toEqual([null])
   picker.unmount()
 })
+
+it('uses the selected ministry type for default icons and preserves a chosen override', async () => {
+  const picker = mount(MinistryIconPicker, { props: { modelValue: null, ministryType: 'worship' } })
+  expect(picker.text()).toContain('Default: Music')
+  expect(picker.get('svg path').attributes('d')).toBe(ministryIcons.find(icon => icon.id === 'music')!.path)
+  await picker.setProps({ ministryType: 'preaching' })
+  expect(picker.text()).toContain('Default: Microphone')
+  await picker.setProps({ modelValue: 'heart' })
+  expect(picker.get('svg path').attributes('d')).toBe(ministryIcons.find(icon => icon.id === 'heart')!.path)
+  await picker.setProps({ modelValue: null, ministryType: 'custom:example' })
+  expect(picker.text()).toContain('Default: People')
+  picker.unmount()
+})
