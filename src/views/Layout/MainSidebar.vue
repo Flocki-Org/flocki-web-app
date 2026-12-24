@@ -45,43 +45,62 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
     .px-5.pt-4.text-xs.text-slate-600(v-if="navigationError || countsError" role="status")
       span Some navigation information could not load.
       button.ml-1.font-semibold.text-sky-700(type="button" @click="retryNavigation()") Retry
+    .px-5.pt-2.text-xs.text-red-700(v-if="pinError" role="alert") {{ pinError }}
     ul.flex.flex-col.mt-4.pb-8(v-if="accessIdentity" aria-label="Main navigation")
       li(v-for="item in visibleMenu" :key="menuKey(item)")
-        component(
-          :is="item.subMenu || !item.to ? 'button' : 'router-link'"
-          :type="item.subMenu || !item.to ? 'button' : undefined"
-          :class="menuItemClass"
-          :to="item.subMenu ? undefined : item.to"
-          :exact-active-class="item.subMenu ? '' : '!text-sky-700 bg-sky-50'"
-          :aria-expanded="item.subMenu ? isSubmenuOpen(item) : undefined"
-          @click="onPrimaryItemClick(item)"
-        )
-          MinistryIcon.h-6.w-6.shrink-0(v-if="item.ministryIcon" :icon="item.ministryIcon")
-          svg.h-6.w-6.shrink-0(
-            v-else
-            aria-hidden="true"
-            viewBox="0 0 24 24"
+        .flex.items-center
+          component(
+            :is="item.subMenu || !item.to ? 'button' : 'router-link'"
+            :type="item.subMenu || !item.to ? 'button' : undefined"
+            :class="menuItemClass"
+            :to="item.subMenu ? undefined : item.to"
+            :exact-active-class="item.subMenu ? '' : '!text-sky-700 bg-sky-50'"
+            :aria-expanded="item.subMenu ? isSubmenuOpen(item) : undefined"
+            @click="onPrimaryItemClick(item)"
           )
-            path(
-              fill="currentColor"
-              :d="item.svgIcon"
-            )
-          span.ml-2.flex-1.text-left {{ item.name }}
-          span.rounded-full.bg-sky-100.px-2.py-1.text-xs.font-semibold.text-sky-800(v-if="badgeCount(item.to?.name)" :aria-label="badgeLabel(item.to?.name)") {{ badgeCount(item.to?.name) }}
-          svg.h-6.w-6(
-            v-if="item.subMenu"
-            aria-hidden="true"
-            :class="isSubmenuOpen(item) ? 'rotate-180' : ''"
-            viewBox="0 0 24 24"
+            MinistryIcon.h-6.w-6.shrink-0(v-if="item.ministryIcon" :icon="item.ministryIcon")
+            svg.h-6.w-6.shrink-0(v-else aria-hidden="true" viewBox="0 0 24 24")
+              path(fill="currentColor" :d="item.svgIcon")
+            span.ml-2.flex-1.text-left {{ item.name }}
+            span.rounded-full.bg-sky-100.px-2.py-1.text-xs.font-semibold.text-sky-800(v-if="badgeCount(item.to?.name)" :aria-label="badgeLabel(item.to?.name)") {{ badgeCount(item.to?.name) }}
+            svg.h-5.w-5.shrink-0(v-if="item.subMenu" aria-hidden="true" :class="isSubmenuOpen(item) ? 'rotate-180' : ''" viewBox="0 0 24 24")
+              path(fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z")
+          button.mr-2.grid.size-9.shrink-0.place-items-center.rounded-md.text-sky-700(
+            v-if="item.shortcut"
+            type="button" :aria-label="'Unpin ' + item.name" :title="'Unpin ' + item.name"
+            :disabled="saving || orderState !== 'ready'" class="hover:bg-sky-50 disabled:opacity-40" @click="togglePin(menuKey(item))"
           )
-            path(
-              fill="currentColor"
-              d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z"
-            )
-
+            svg.size-4(viewBox="0 0 24 24" fill="currentColor" aria-hidden="true")
+              path(d="M16 3v2h-1v6l3 3v2h-5v5h-2v-5H6v-2l3-3V5H8V3z")
         ul(v-if="item.subMenu && isSubmenuOpen(item)")
           li(v-for="subItem in item.subMenu" :key="subItem.key || subItem.name")
+            template(v-if="subItem.subMenu")
+              .flex.items-center
+                button.flex.min-w-0.flex-1.items-center.gap-2.py-2.pl-10.pr-1.text-left.text-sm.text-gray-700(
+                  type="button" class="hover:bg-gray-50"
+                  :aria-expanded="isNestedOpen(subItem)" @click="toggleNested(subItem)"
+                )
+                  MinistryIcon.size-4.shrink-0(:icon="subItem.ministryIcon")
+                  span.flex-1.break-words {{ subItem.name }}
+                  svg.size-4.shrink-0(viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" :class="isNestedOpen(subItem) ? 'rotate-90' : ''")
+                    path(d="m9 6 6 6-6 6")
+                button.mr-2.grid.size-9.shrink-0.place-items-center.rounded-md(
+                  type="button" :aria-label="(isPinned(subItem.key) ? 'Unpin ' : 'Pin ') + subItem.name"
+                  :title="(isPinned(subItem.key) ? 'Unpin ' : 'Pin ') + subItem.name"
+                  :aria-pressed="isPinned(subItem.key)" :disabled="saving || orderState !== 'ready'"
+                  :class="isPinned(subItem.key) ? 'text-sky-700 bg-sky-50' : 'text-slate-400 hover:text-sky-700 hover:bg-slate-50'"
+                  @click="togglePin(subItem.key)"
+                )
+                  svg.size-4(viewBox="0 0 24 24" :fill="isPinned(subItem.key) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true")
+                    path(d="M16 3v2h-1v6l3 3v2h-5v5h-2v-5H6v-2l3-3V5H8V3z")
+              ul.ml-12.border-l.border-slate-200(v-if="isNestedOpen(subItem)")
+                li(v-for="leaf in subItem.subMenu" :key="leaf.key || leaf.name")
+                  router-link.block.py-2.pl-4.pr-2.text-sm.text-gray-600.no-underline(
+                    class="hover:bg-gray-50 hover:text-gray-900"
+                    :to="leaf.to" active-class="!text-sky-700 bg-sky-50" @click="close()"
+                  ) {{ leaf.name }}
             router-link.flex.items-center.text-gray-600.no-underline.py-2(
+              v-else
               class="px-5 sm:px-6 text-sm hover:bg-gray-50 hover:text-gray-900"
               :to="subItem.to"
               active-class="!text-sky-700 bg-sky-50"
@@ -209,29 +228,40 @@ const useFallbackLogo = () => {
 
 const menuItemClass = "flex items-center gap-0 px-5 sm:px-6 py-2.5 w-full text-sm font-medium text-gray-700 no-underline transition-colors hover:bg-gray-50 hover:text-gray-900"
 
-const { visibleMenu, menuReady, navigationError, retryFailedNavigation, pins } = useNavigationMenu()
+const { visibleMenu, menuReady, navigationError, retryFailedNavigation, isPinned, togglePin, saving, orderState, pinError } = useNavigationMenu()
 
 watch(() => accessIdentity.value?.user.id, () => openSubmenus.value.clear(), { flush: 'sync' })
 const isSubmenuOpen = (item) => openSubmenus.value.get(menuKey(item)) === true
 
-const matchesSubmenuRoute = (menuItem) => {
-  if (menuItem.name === 'Ministries' && pins.value.some(pin => {
-    const ministryId = route.params.ministryId || (['ministry', 'ministry-schedule'].includes(String(route.name)) && route.params.id)
-    return String(pin.id) === ministryId
-  })) return false
-  return menuItem.subMenu.some(item =>
-    (item.to.name === route.name && (!item.to.params ||
-      Object.entries(item.to.params).every(([key, value]) => String(value) === route.params[key]))) ||
-    (item.openForPath && (route.path === item.openForPath || route.path.startsWith(item.openForPath + '/')))
-  )
+const nestedKey = item => 'nested:' + item.key
+const isNestedOpen = item => openSubmenus.value.get(nestedKey(item)) === true
+function toggleNested(item) {
+  const wasOpen = isNestedOpen(item)
+  // Keep only one ministry expanded within the main Ministries branch.
+  for (const key of openSubmenus.value.keys()) if (key.startsWith('nested:')) openSubmenus.value.set(key, false)
+  if (wasOpen) openSubmenus.value.set(nestedKey(item), false)
+  else openSubmenus.value.set(nestedKey(item), true)
 }
+const matchesLink = item =>
+  (item.to?.name === route.name && (!item.to.params ||
+    Object.entries(item.to.params).every(([key, value]) => String(value) === String(route.params[key])))) ||
+  (item.openForPath && (route.path === item.openForPath || route.path.startsWith(item.openForPath + '/')))
+const matchesSubmenuRoute = item => item.subMenu?.some(child =>
+  child.subMenu ? matchesSubmenuRoute(child) : matchesLink(child))
 
-// Deep links reveal their section, without closing others or undoing a manual collapse.
+watch(() => route.path, () => openSubmenus.value.clear())
 watchEffect(() => {
+  const activeShortcut = visibleMenu.value.find(item => item.shortcut && matchesSubmenuRoute(item))
   for (const item of visibleMenu.value) {
+    if (item.key === 'ministries' && activeShortcut) continue
     const key = menuKey(item)
     if (item.subMenu && !openSubmenus.value.has(key) && matchesSubmenuRoute(item)) {
       openSubmenus.value.set(key, true)
+    }
+    for (const child of item.subMenu ?? []) {
+      if (child.subMenu && !openSubmenus.value.has(nestedKey(child)) && matchesSubmenuRoute(child)) {
+        openSubmenus.value.set(nestedKey(child), true)
+      }
     }
   }
 })
