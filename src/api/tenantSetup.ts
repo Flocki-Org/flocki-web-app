@@ -43,6 +43,7 @@ export type SetupExchange = {
 }
 
 let setupSession: string | null = null
+let intendedEmail: string | null = null
 
 function snake(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(snake)
@@ -57,9 +58,18 @@ function snake(value: unknown): unknown {
   return value
 }
 
+function requireSetupSession() {
+  if (!setupSession || !intendedEmail) {
+    throw new Error('The setup session has expired. Enter the provisioning token again.')
+  }
+  return { session: setupSession, email: intendedEmail }
+}
+
 function headers(extra?: HeadersInit) {
+  const { session } = requireSetupSession()
   const result = new Headers(extra)
-  if (setupSession) result.set('Authorization', `Bearer ${setupSession}`)
+  result.set('Authorization', `Bearer ${session}`)
+  result.set('X-Flocki-Setup-Session', session)
   return result
 }
 
@@ -75,9 +85,15 @@ async function readError(response: Response, fallback: string) {
 
 export function clearSetupSession() {
   setupSession = null
+  intendedEmail = null
+}
+
+export function currentSetupEmail() {
+  return intendedEmail
 }
 
 export async function exchangeProvisioningToken(token: string, email: string): Promise<SetupExchange> {
+  clearSetupSession()
   const response = await fetch(apiUrl('/tenant/setup/exchange'), {
     method: 'POST',
     credentials: 'include',
@@ -87,16 +103,20 @@ export async function exchangeProvisioningToken(token: string, email: string): P
   })
   if (!response.ok) throw new Error(await readError(response, 'This setup token could not be used.'))
   const data = (await response.json()) as Record<string, unknown>
-  const session = typeof data.setup_session === 'string' ? data.setup_session : typeof data.setupSession === 'string' ? data.setupSession : null
-  setupSession = session
+  const session = typeof data.setup_session === 'string' ? data.setup_session : typeof data.setupSession === 'string' ? data.setupSession : ''
   const intended = typeof data.email === 'string' ? data.email : email
   const expiresAt = typeof data.expires_at === 'string' ? data.expires_at : typeof data.expiresAt === 'string' ? data.expiresAt : null
+  if (!session) throw new Error('This setup token could not be used.')
+  setupSession = session
+  intendedEmail = intended
   return { email: intended, expiresAt }
 }
 
-export async function uploadSetupLogo(file: File) {
+export async function uploadSetupLogo(file: File, email = intendedEmail) {
+  const session = requireSetupSession()
   const body = new FormData()
   body.append('file', file)
+  body.append('email', (email || session.email).trim())
   const response = await fetch(apiUrl('/tenant/setup/logo'), {
     method: 'POST',
     credentials: 'include',

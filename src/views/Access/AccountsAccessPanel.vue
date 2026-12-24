@@ -106,7 +106,7 @@ function choose(person: PersonChoice) {
 function showLink(result: LinkResult, reset = false) {
   const base = new URL(import.meta.env.BASE_URL, tenantBrowserOrigin(currentTenant()?.slug))
   linkVisible.value = false
-  link.value = buildAccessLink(result.token, base.toString(), reset)
+  link.value = result.url || buildAccessLink(result.token, base.toString(), reset)
   linkLabel.value = reset ? 'Password reset link' : 'Invitation link'
   expiresAt.value = formatDate(result.expiresAt)
   shown.value = false

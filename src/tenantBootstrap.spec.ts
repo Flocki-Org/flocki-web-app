@@ -10,13 +10,13 @@ it('reads public tenant status from the same-origin bootstrap route', async () =
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
     slug: 'MidrandChapel',
     status: 'pending_setup',
-    name: null,
+    name: 'midrandchapel',
   }), { status: 200, headers: { 'content-type': 'application/json' } })))
 
   await expect(loadTenantBootstrap()).resolves.toEqual({
     slug: 'midrandchapel',
     status: 'pending_setup',
-    name: null,
+    name: 'midrandchapel',
   })
   expect(fetch).toHaveBeenCalledWith('/api/tenant/bootstrap', expect.objectContaining({
     credentials: 'omit',

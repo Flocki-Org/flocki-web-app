@@ -78,8 +78,8 @@ function selectLogo(file?: File) {
 }
 
 function addressPayload() {
-  const filled = [address.street, address.suburb, address.city, address.building, address.streetNumber].some((value) => value?.trim())
-  if (!filled) return null
+  const place = [address.street, address.suburb, address.city].some((value) => value?.trim())
+  if (!place) return null
   return {
     type: 'church',
     building: address.building || '',
@@ -137,6 +137,10 @@ async function finish() {
     error.value = 'Enter the church name.'
     return
   }
+  if (addressPayload() && !address.country?.trim()) {
+    error.value = 'Enter a country for the church address.'
+    return
+  }
   if (selected.value.includes('custom') && !customLabel.value.trim()) {
     error.value = 'Enter a name for the custom ministry type.'
     return
@@ -144,7 +148,7 @@ async function finish() {
   busy.value = true
   try {
     let logoImageId: number | null = null
-    if (logo.value) logoImageId = await uploadSetupLogo(logo.value)
+    if (logo.value) logoImageId = await uploadSetupLogo(logo.value, admin.email.trim())
     const ministries: { ministryKey: string; name: string; customTypeLabel?: string }[] = selected.value
       .filter((key) => key !== 'custom')
       .map((key) => ({

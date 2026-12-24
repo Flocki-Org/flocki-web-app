@@ -22,6 +22,8 @@ Browser paths include:
 - `/api/tenant/bootstrap`
 - `/api/tenant/setup/exchange`, `/api/tenant/setup/logo`, `/api/tenant/setup/complete`
 
+Setup exchange returns a short-lived `setup_session`. Later setup calls send that session. Logo upload also sends the intended administrator `email` with the multipart `file`. Successful setup does not sign the administrator in; the browser goes to `/login`.
+
 On the church origin, check that `GET /api/browser-auth/status` returns
 `{"browser_session":"cookie"}`. Then verify sign-in persists across a reopen
 and sign-out clears the cookie.

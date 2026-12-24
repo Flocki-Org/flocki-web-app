@@ -41,6 +41,7 @@ export interface LinkResult {
   token: string
   expiresAt: string
   inviteId: number
+  url?: string | null
 }
 export interface AccessAudit {
   id: number

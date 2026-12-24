@@ -6,7 +6,7 @@ export type TenantStatus = 'pending_setup' | 'active' | 'suspended' | 'archived'
 export type TenantBootstrap = {
   slug: string
   status: TenantStatus
-  name: string | null
+  name: string
 }
 
 let current: TenantBootstrap | null = null
@@ -18,7 +18,7 @@ function readBootstrap(payload: unknown): TenantBootstrap | null {
   const data = payload as Record<string, unknown>
   const slug = typeof data.slug === 'string' ? data.slug.trim().toLowerCase() : ''
   const status = typeof data.status === 'string' ? data.status : ''
-  const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : null
+  const name = typeof data.name === 'string' && data.name.trim() ? data.name.trim() : slug
   if (!slug || !statuses.has(status as TenantStatus)) return null
   return { slug, status: status as TenantStatus, name }
 }
