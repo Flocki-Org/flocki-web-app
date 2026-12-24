@@ -102,3 +102,19 @@ it('restricts service leading to one individual per unfilled service and exclude
   expect(view.emitted('save')?.[0]?.[0]).toMatchObject([{ label: 'Lead service', serviceSeriesId: 7,
     serviceOriginalDate: '2027-01-17', personId: 9, groupId: null }])
 })
+
+it('saves a different optional Scripture passage for each selected date', async () => {
+  const view = entry({ ministryName: 'Bible Readers', ministryType: 'corporate-bible-reading',
+    services: [service('2027-01-10'), service('2027-01-17'), service('2027-01-24')] })
+  await rows(view)[0]!.setValue('person:9')
+  await rows(view)[1]!.setValue('person:10')
+  await rows(view)[2]!.setValue('person:9')
+  const notes = view.findAll('input[aria-label^="Assignment note for "]')
+  expect(notes).toHaveLength(3)
+  await notes[0]!.setValue('  Romans 8:1–11  ')
+  await notes[1]!.setValue('Psalm 23')
+  await action(view, 'Save as drafts').trigger('click')
+  const result = view.emitted('save')?.[0]?.[0] as Array<{note?: string}>
+  expect(result.map(row => row.note)).toEqual(['Romans 8:1–11', 'Psalm 23', undefined])
+  view.unmount()
+})

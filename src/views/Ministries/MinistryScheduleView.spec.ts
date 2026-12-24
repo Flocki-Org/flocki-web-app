@@ -203,3 +203,27 @@ it('lets a finaliser confirm a leader change on the Service Leading roster', asy
   expect(view.text()).not.toContain('Confirm change')
   view.unmount()
 })
+
+it('lets a Bible reading coordinator add or change a published assignment note without changing the reader', async () => {
+  const reader = { ...slot, label: 'Corporate Scripture reading', personId: 9, groupId: null,
+    assigneeName: 'Casey Smith', planItemKind: 'reading' as const, note: 'Psalm 23', response: 'accepted' as const }
+  load.mockResolvedValue({ ...roster, ministryName: 'Bible Readers', ministryType: 'corporate-bible-reading',
+    teams: [], people: [{ id: 9, name: 'Casey Smith' }], slots: [reader] })
+  edit.mockResolvedValue({ ...reader, note: 'Romans 8:1–11', revision: 3 })
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  expect(view.text()).toContain('Psalm 23')
+  await view.get('button[aria-label^="Edit Corporate Scripture reading"]').trigger('click')
+  const form = view.get('form')
+  expect(form.text()).toContain('Scripture reading / notes (optional)')
+  await form.get('textarea').setValue('Romans 8:1–11')
+  expect(form.get('button[type="submit"]').text()).toBe('Save note')
+  await form.trigger('submit')
+  await flushPromises()
+  expect(edit).toHaveBeenCalledWith('4', expect.objectContaining({ id: 19, revision: 2 }),
+    expect.objectContaining({ note: 'Romans 8:1–11', personId: 9 }))
+  expect(view.text()).toContain('Romans 8:1–11')
+  expect(view.text()).toContain('Assignment note saved.')
+  expect(view.text()).toContain('Published')
+  view.unmount()
+})

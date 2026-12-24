@@ -12,6 +12,7 @@ export type MinistryRosterPerson = {
   dutyId?: number
   name: string
   duty: string
+  note?: string | null
   personId: number | null
   response?: string | null
   responseExpected?: boolean | null
@@ -90,6 +91,7 @@ function peopleFromDuties(
       dutyId: duty.id,
       name: assigned ? duty.personName : 'Unassigned',
       duty: duty.label,
+      note: duty.note,
       personId: duty.personId,
       response: duty.response,
       responseExpected: duty.responseExpected,

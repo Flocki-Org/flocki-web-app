@@ -127,6 +127,7 @@ async function request(group: MinistryRosterGroup) {
                 <button v-if="person.linked && person.linkedEditorId != null" type="button" class="text-sky-800"
                   @click="emit('open-item', person.linkedEditorId)">Linked</button>
                 <span v-else-if="person.linked" class="text-sky-800">Linked</span>
+                <p v-if="person.note" class="basis-full whitespace-pre-line break-words text-xs text-slate-600">Note: {{ person.note }}</p>
               </li>
             </ul>
           </details>
