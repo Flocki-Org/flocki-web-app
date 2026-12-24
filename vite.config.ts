@@ -23,6 +23,8 @@ export default defineConfig({
         configure(proxy) {
           proxy.on('proxyReq', (proxyReq) => {
             proxyReq.removeHeader('x-flocki-tenant')
+            proxyReq.removeHeader('x-flocki-gateway-secret')
+            proxyReq.removeHeader('x-gateway-secret')
             proxyReq.setHeader('X-Flocki-Tenant', devTenant)
           })
         },

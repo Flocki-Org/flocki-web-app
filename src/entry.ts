@@ -1,7 +1,12 @@
-import { shouldShowApexLanding } from '@/tenantHost'
+import { legacyDemoLink, shouldShowApexLanding } from '@/tenantHost'
 import { leaveUnknownTenant, loadTenantBootstrap } from '@/tenantBootstrap'
 
 async function start() {
+  const legacyLink = legacyDemoLink(window.location)
+  if (legacyLink) {
+    window.location.replace(legacyLink)
+    return
+  }
   if (shouldShowApexLanding()) {
     const { mountApexLanding } = await import('./apexLanding')
     mountApexLanding()

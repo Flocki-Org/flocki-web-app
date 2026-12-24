@@ -29,7 +29,16 @@ On the church origin, check that `GET /api/browser-auth/status` returns
 and sign-out clears the cookie.
 
 The old Render browser-auth rewrite is no longer used. Browser requests to the
-old Render hosts show the interim apex landing page.
+old Render hosts show the interim apex landing page. The exact legacy
+`flocki-admin.onrender.com` host redirects an old Slack OAuth callback
+(with a unique `code` and `state`) and recognised signed-link routes to the
+original CityChurch pilot origin, preserving the path/query/fragment before
+loading the app. A new OAuth flow must start from the church hostname, where
+its session-storage state is kept. Old pre-tenant credentials may be expired
+or intentionally invalidated by migration; issue new links if needed. Never
+copy a browser session or the gateway secret between origins. Update Slack
+OAuth registration to the tenant-aware callback scheme before enabling it for
+additional churches.
 
 ## Apex and www
 
@@ -39,7 +48,12 @@ requests are not redirected to HTML.
 
 ## Church website
 
-Deploy the matching API with tenant bootstrap first. The authenticated editor is at `/website`. Grant website editing and publishing permissions under Users & Access. Give global event and sermon view permissions to editors selecting those records.
+Coordinate deployment of the matching API and web bundle. The web bundle
+requires `/api/tenant/bootstrap` before startup, so deploying it against the
+old API alone will not work. Validate the tenant registry, strict gateway
+authentication, browser login, and callback configuration during cutover.
+
+Deploy the matching API with tenant bootstrap. The authenticated editor is at `/website`. Grant website editing and publishing permissions under Users & Access. Give global event and sermon view permissions to editors selecting those records.
 
 The public entry point at `/web` and its subpages requires the same SPA fallback as other routes. It skips session restoration, admin routing and notification polling. Visitors fetch only `/api/website-api/website` and its published images on the church host. Keep `/web/*` on the web app. Do not cache private drafts or published data beyond the server's cache directives. Browser code sends no tenant headers.
 

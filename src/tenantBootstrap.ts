@@ -1,5 +1,5 @@
 import { apiUrl } from '@/apiOrigin'
-import { redirectToApexLanding } from '@/tenantHost'
+import { churchSlugFromHost, isLocalHost, redirectToApexLanding } from '@/tenantHost'
 
 export type TenantStatus = 'pending_setup' | 'active' | 'suspended' | 'archived'
 
@@ -47,6 +47,11 @@ export async function loadTenantBootstrap(signal?: AbortSignal): Promise<TenantB
   }
   const tenant = readBootstrap(await response.json())
   if (!tenant) throw new Error('bootstrap-unavailable')
+  // For production hosts, require the trusted gateway's returned slug to
+  // match the actual church hostname before accepting any tenant state.
+  if (!isLocalHost() && churchSlugFromHost() !== tenant.slug) {
+    throw new Error('bootstrap-unavailable')
+  }
   current = tenant
   return tenant
 }

@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { loadTenantBootstrap, setCurrentTenant } from './tenantBootstrap'
+import { currentTenant, loadTenantBootstrap, setCurrentTenant } from './tenantBootstrap'
 
 afterEach(() => {
   setCurrentTenant(null)
@@ -27,4 +27,30 @@ it('reads public tenant status from the same-origin bootstrap route', async () =
 it('treats a missing tenant as unknown', async () => {
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"detail":"Not found"}', { status: 404 })))
   await expect(loadTenantBootstrap()).rejects.toMatchObject({ message: 'unknown-tenant', status: 404 })
+})
+
+
+it('rejects a gateway bootstrap for a different church hostname', async () => {
+  vi.stubGlobal('location', new URL('https://citychurch.flocki.cloud/login'))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    slug: 'otherchurch',
+    status: 'active',
+    name: 'Other church',
+  }))))
+  await expect(loadTenantBootstrap()).rejects.toThrow('bootstrap-unavailable')
+  expect(currentTenant()).toBeNull()
+})
+
+it('accepts a bootstrap matching the current church hostname', async () => {
+  vi.stubGlobal('location', new URL('https://citychurch.flocki.cloud/login'))
+  vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({
+    slug: 'citychurch',
+    status: 'active',
+    name: 'City Church',
+  }))))
+  await expect(loadTenantBootstrap()).resolves.toEqual({
+    slug: 'citychurch',
+    status: 'active',
+    name: 'City Church',
+  })
 })
