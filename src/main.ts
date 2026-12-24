@@ -12,6 +12,7 @@ import App from './App.vue'
 import driverAuthBearer from '@/drivers/auth/bearer.js'
 import router from './router'
 import { filters } from '@/utils/dates'
+import { apiPath } from '@/apiOrigin'
 import { installBrowserRenewal } from '@/browserSession'
 import { clearProfileAvatarCache } from '@/profileAvatarCache'
 
@@ -58,7 +59,7 @@ app.provide('axios', axios)
 app.use(auth)
 const restoreBrowserSession = installBrowserRenewal(axios, auth)
 axios.interceptors.response.use(undefined, error => {
-  const url = error.config?.url ? new URL(error.config.url, window.location.origin).pathname : ''
+  const url = error.config?.url ? apiPath(error.config.url) : ''
   if (error.response?.status === 403 && url && url !== '/auth/me') void refreshAccessIdentity(true)
   if (error.response?.status === 401 && auth.token() && url === '/auth/me') {
     setAccessIdentity(null)

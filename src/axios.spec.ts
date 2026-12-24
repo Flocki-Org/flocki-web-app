@@ -20,16 +20,16 @@ afterEach(() => {
   vi.unstubAllEnvs()
 })
 
-it.each([undefined, ''])('uses the protocol default when a runtime host has no explicit port (%s)', async (port) => {
-  const client = await api({ APP_API_PROTOCOL: 'https', APP_API_URL: 'api.example.org', APP_API_PORT: port })
-  expect(client.getUri({ url: '/ministry-rosters' })).toBe('https://api.example.org/ministry-rosters')
+it('sends browser API calls through the same-origin /api path', async () => {
+  const client = await api({ APP_API_PROTOCOL: 'https', APP_API_URL: 'api.example.org', APP_API_PORT: '443' })
+  expect(client.getUri({ url: '/ministry-rosters' })).toBe('/api/ministry-rosters')
 })
-it('keeps the explicit Docker API port and uses the build-time origin when runtime configuration is absent', async () => {
+it('ignores a direct local API origin and a build-time API host', async () => {
   vi.stubEnv('VITE_API_BASE_URL', 'https://build.example.org')
   const local = await api({ APP_API_PROTOCOL: 'http', APP_API_URL: 'localhost', APP_API_PORT: '8001' })
-  expect(local.getUri({ url: '/healthz' })).toBe('http://localhost:8001/healthz')
+  expect(local.getUri({ url: '/healthz' })).toBe('/api/healthz')
   const configured = await api()
-  expect(configured.getUri({ url: '/healthz' })).toBe('https://build.example.org/healthz')
+  expect(configured.getUri({ url: '/healthz' })).toBe('/api/healthz')
 })
 
 it('uses the API’s field casing for a nested roster batch and restores the shape the UI expects', async () => {

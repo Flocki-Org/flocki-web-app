@@ -1,6 +1,7 @@
 # yaml-language-server: $schema=https://render.com/schema/render.yaml.json
-# Declares the existing flocki-admin static site and the first-party session rewrite.
-# Keep /browser-auth/* above the SPA fallback so GET /browser-auth/status reaches the API.
+# Declares the existing flocki-admin static site. Church hosts call /api/ on the
+# same origin; Cloudflare strips that prefix. Old Render browser hosts show the
+# interim apex landing page and no longer rewrite API traffic.
 services:
   - type: web
     name: flocki-admin
@@ -9,9 +10,6 @@ services:
     buildCommand: npm run build-only
     staticPublishPath: dist
     routes:
-      - type: rewrite
-        source: /browser-auth/*
-        destination: https://flocki-api.onrender.com/browser-auth/*
       - type: rewrite
         source: /*
         destination: /index.html

@@ -1,3 +1,4 @@
+import { apiPath, apiUrl, resolveApiBaseUrl } from '@/apiOrigin'
 import { setAccessIdentity } from '@/accessSession'
 import { clearProfileAvatarCache } from '@/profileAvatarCache'
 import axiosClient, { isAxiosError, type AxiosInstance } from 'axios'
@@ -8,11 +9,11 @@ const browserHint = 'flocki_first_party_session'
 const refreshMarginMs = 45_000
 const browserHeaders = { 'X-Flocki-Browser': '1' }
 
-export const browserLoginUrl = new URL('/browser-auth/login', window.location.origin).href
+export const browserLoginUrl = new URL(apiUrl('/browser-auth/login'), window.location.origin).href
 
 export async function cookieSessionAvailable(signal?: AbortSignal) {
   try {
-    const response = await fetch('/browser-auth/status', { credentials: 'omit', cache: 'no-store', signal })
+    const response = await fetch(apiUrl('/browser-auth/status'), { credentials: 'omit', cache: 'no-store', signal })
     if (!response.ok || !response.headers.get('content-type')?.includes('application/json')) return false
     return (await response.json()).browser_session === 'cookie'
   } catch {
@@ -31,7 +32,7 @@ export function accessTokenExpiry(token: string) {
   }
 }
 
-const pathOf = (url?: string) => url ? new URL(url, window.location.origin).pathname : ''
+const pathOf = (url?: string) => apiPath(url)
 const hasBrowserSession = () => window.localStorage.getItem(browserHint) === '1'
 const legacyRefresh = () => window.sessionStorage.getItem(legacyKey)
 
@@ -47,7 +48,7 @@ export function endBrowserSession() {
 }
 
 export function installBrowserRenewal(api: AxiosInstance, auth: ReturnType<typeof useAuth>) {
-  const firstParty = axiosClient.create({ baseURL: window.location.origin, headers: browserHeaders, timeout: 70_000 })
+  const firstParty = axiosClient.create({ baseURL: resolveApiBaseUrl(), headers: browserHeaders, timeout: 70_000 })
   const legacy = axiosClient.create({ baseURL: api.defaults.baseURL, timeout: 20_000 })
   let pending: Promise<boolean> | null = null
   let signingOut = false

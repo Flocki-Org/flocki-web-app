@@ -4,7 +4,7 @@ import LoginView from './LoginView.vue'
 
 const cookieSessionAvailable = vi.hoisted(() => vi.fn())
 vi.mock('@/browserSession', () => ({
-  browserLoginUrl: 'http://localhost:3000/browser-auth/login',
+  browserLoginUrl: 'http://localhost:3000/api/browser-auth/login',
   cookieSessionAvailable,
 }))
 vi.mock('@websanova/vue-auth', () => ({ useAuth: () => ({ login: vi.fn() }) }))

@@ -17,7 +17,7 @@ npm ci
 npm run dev -- --port 3000 --strictPort
 ```
 
-Open [localhost:3000](http://localhost:3000). Set `VITE_API_BASE_URL` before starting Vite if your API is at a different address.
+Open [localhost:3000](http://localhost:3000). The browser calls `/api/` on that origin. Vite proxies those requests to the API and sets the development tenant header.
 
 ## Checks
 

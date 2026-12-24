@@ -23,7 +23,7 @@ describe('cookie session availability', () => {
       headers: { 'content-type': 'application/json' },
     })))
     await expect(cookieSessionAvailable()).resolves.toBe(true)
-    expect(fetch).toHaveBeenCalledWith('/browser-auth/status', expect.objectContaining({
+    expect(fetch).toHaveBeenCalledWith('/api/browser-auth/status', expect.objectContaining({
       credentials: 'omit',
       cache: 'no-store',
     }))
