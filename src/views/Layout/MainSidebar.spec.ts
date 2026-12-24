@@ -66,3 +66,17 @@ it('toggles section buttons without closing the drawer, and keeps Venues only un
   expect(view.findAllComponents(RouterLinkStub).some(link => link.text() === 'Dashboard')).toBe(true)
   view.unmount()
 })
+
+it('renders a pinned ministry by stable type, with custom icon overrides intact', async () => {
+  get.mockImplementation(async (path: string) => ({ data: path.endsWith('menu-order')
+    ? { sections: [] }
+    : [{ id: 23, name: 'Sunday welcome', ministryType: 'hospitality', icon: null, groups: [], overview: true },
+       { id: 24, name: 'Facilities', ministryType: 'maintenance', icon: 'heart', groups: [], overview: true }] }))
+  const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
+  const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
+  await flushPromises()
+  const row = (name: string) => view.findAll('ul[aria-label="Main navigation"] > li').find(item => item.text().includes(name))!
+  expect(row('Sunday welcome').get('ministry-icon-stub').attributes('icon')).toBe('coffee')
+  expect(row('Facilities').get('ministry-icon-stub').attributes('icon')).toBe('heart')
+  view.unmount()
+})

@@ -1,11 +1,11 @@
 import { computed, inject, onMounted, onUnmounted, provide, ref, watch, type InjectionKey } from 'vue'
 import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { axios } from '@/axios'
-import { defaultMinistryPath, ministryIcon } from '@/utils/ministryIcons'
+import { defaultMinistryPath, effectiveMinistryIcon } from '@/utils/ministryIcons'
 import { arrangeMenu, defaultMenu, type MenuSection, type SectionOrder } from '@/utils/sidebarMenu'
 
 type Pin = {
-  id: number; name: string; icon?: string; overview?: boolean; groups: { id: number }[]
+  id: number; name: string; icon?: string | null; ministryType?: string | null; overview?: boolean; groups: { id: number }[]
   ministryMap?: boolean; hasStudyMaps?: boolean; roster?: boolean; events?: boolean; tasks?: boolean; worship?: boolean
 }
 const PATH = '/navigation/menu-order'
@@ -32,7 +32,7 @@ function pinnedItem(pin: Pin): MenuSection {
   if (pin.ministryMap || pin.hasStudyMaps) {
     subMenu.push({ name: 'Address map', key: key + '-map', to: { name: 'ministry-address-map', params: { ministryId } } })
   }
-  return { name: pin.name, key, svgIcon: defaultMinistryPath, ministryIcon: ministryIcon(pin.icon)?.id,
+  return { name: pin.name, key, svgIcon: defaultMinistryPath, ministryIcon: effectiveMinistryIcon(pin.icon, pin.ministryType ?? (pin.worship ? 'worship' : undefined)),
     subMenu: subMenu.length ? subMenu : undefined }
 }
 
@@ -151,7 +151,7 @@ export function provideNavigationMenu() {
         ...item,
         name: pin.name,
         key: 'worship',
-        ministryIcon: ministryIcon(pin.icon)?.id,
+        ministryIcon: effectiveMinistryIcon(pin.icon, pin.ministryType ?? (pin.worship ? 'worship' : undefined)),
         subMenu: [...(item.subMenu ?? []).filter(link => canOpenRoute(link.to.name)), ...(pinnedItem(pin).subMenu ?? [])],
       }
     }

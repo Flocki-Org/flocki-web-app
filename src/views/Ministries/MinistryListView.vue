@@ -180,7 +180,7 @@ const createMinistry = async () => {
               <tr v-for="ministry in ministries" :key="ministry.id">
                 <td>
                   <div class="flex items-center gap-2.5">
-                    <MinistryIcon :icon="ministry.icon" class="size-5 shrink-0 text-sky-800" />
+                    <MinistryIcon :icon="ministry.icon" :ministry-type="ministry.ministryType" class="size-5 shrink-0 text-sky-800" />
                     <div>
                       <router-link class="font-medium no-underline" :to="{ name: 'ministry', params: { id: ministry.id } }">{{ ministry.name }}</router-link>
                       <span v-if="ministry.active === false" class="ml-2 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">Inactive</span>
@@ -218,7 +218,7 @@ const createMinistry = async () => {
         <span class="app-label">Description</span>
         <textarea v-model="draft.description" class="app-field" rows="2"></textarea>
       </label>
-      <MinistryIconPicker v-if="creating" v-model="draft.icon" />
+      <MinistryIconPicker v-if="creating" v-model="draft.icon" :ministry-type="draft.ministryType" />
       <MinistrySettingsFields v-if="creating" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:show-in-main-menu="showInMainMenu" v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled" :can-pin="accessIdentity?.superadmin" />
