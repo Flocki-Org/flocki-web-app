@@ -41,3 +41,19 @@ When proxying on the web host, route `/website-api/*` to the API before the stat
 After deployment, test publishing on a test church, open /web in a signed-out window, follow a multi-page link and refresh it, then unpublish and verify that the data and image URLs return 404. In external mode the selected URL is for outgoing links. The hosted site stays offline.
 
 Page titles and descriptions are set in the browser. A crawler that does not execute JavaScript will see the static shell. Server-rendered link previews require additional hosting integration.
+
+### Church-host gateway cutover
+
+Church hostnames use their own `/api` base and same-origin `/browser-auth`.
+The existing single-church Render web origin redirects browser navigation to
+`https://citychurch.flocki.cloud` before importing app/session code. The
+original path, query and fragment are retained so existing public links
+and Slack OAuth callbacks work without a new registration; sign in on the
+church hostname before connecting Slack. Existing sessions on the old
+origin are not copied across origins. Assets remain available to Cloudflare
+from the static site; do not add an unconditional Render catch-all redirect
+that also redirects Cloudflare's asset fetches.
+
+Deploy this web change **before** enabling strict gateway authentication in
+the API. Other clients must use their own registered church host and must
+never receive the shared gateway secret.

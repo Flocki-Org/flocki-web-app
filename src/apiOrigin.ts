@@ -1,4 +1,9 @@
+import { tenantApiBaseUrl } from './tenantRouting'
+
 export function resolveApiBaseUrl() {
+  const tenantBase = tenantApiBaseUrl(window.location)
+  if (tenantBase) return tenantBase
+
   const runtime = window._env_
 
   if (runtime?.APP_API_URL && runtime.APP_API_PROTOCOL) {
