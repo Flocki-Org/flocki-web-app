@@ -1,12 +1,13 @@
 import { createApp } from 'vue'
 import { apiUrl } from '@/apiOrigin'
+import { showStartupLoading, showStartupError } from '@/startupLoading'
 import ChurchSite from './ChurchSite.vue'
 import { readPublicData, singlePage, visiblePages } from './site'
 
 async function openWebsite() {
   document.body.style.margin = '0'
   const root = document.getElementById('app')!
-  root.textContent = 'Loading website…'
+  showStartupLoading(root)
   const base = apiUrl('/website-api/website')
   const image = (id: number) => base + '/images/' + id
   try {
@@ -42,7 +43,7 @@ async function openWebsite() {
     createApp(ChurchSite, { data, slug, image }).mount(root)
     document.getElementById(location.hash.slice(1))?.scrollIntoView()
   } catch {
-    root.textContent = 'Website unavailable. Please try again later.'
+    showStartupError(root, 'Website unavailable. Please try again later.', () => { void openWebsite() })
   }
 }
 void openWebsite()

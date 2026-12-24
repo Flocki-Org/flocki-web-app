@@ -1,5 +1,6 @@
 import { legacyDemoLink, shouldShowApexLanding } from '@/tenantHost'
 import { leaveUnknownTenant, loadTenantBootstrap } from '@/tenantBootstrap'
+import { showStartupLoading, showStartupError } from './startupLoading'
 
 async function start() {
   const legacyLink = legacyDemoLink(window.location)
@@ -14,7 +15,7 @@ async function start() {
   }
 
   const root = document.getElementById('app')!
-  root.textContent = 'Loading Flocki…'
+  showStartupLoading(root)
 
   try {
     const tenant = await loadTenantBootstrap()
@@ -39,16 +40,20 @@ async function start() {
       }
       return
     }
-    root.textContent = 'Couldn’t load this church. Check your connection and try again.'
+    showStartupError(root, 'Couldn’t load this church. Check your connection and try again.', () => { void start() })
     return
   }
 
-  if (/^\/web(?:\/|$)/.test(window.location.pathname)) {
-    void import('./website/public')
-  } else if (window.location.pathname === '/roster-reply') {
-    void import('./views/Ministries/publicReply')
-  } else {
-    void import('./main')
+  try {
+    if (/^\/web(?:\/|$)/.test(window.location.pathname)) {
+      await import('./website/public')
+    } else if (window.location.pathname === '/roster-reply') {
+      await import('./views/Ministries/publicReply')
+    } else {
+      await import('./main')
+    }
+  } catch {
+    showStartupError(root, 'Couldn’t open Flocki. Please try again.', () => window.location.reload())
   }
 }
 

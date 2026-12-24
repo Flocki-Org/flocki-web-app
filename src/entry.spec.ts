@@ -70,3 +70,33 @@ it('loads the public roster response after active tenant bootstrap', async () =>
   expect(roster).toHaveBeenCalledOnce()
   expect(app).not.toHaveBeenCalled()
 })
+
+it('renders an accessible skeleton while waiting for tenant bootstrap', async () => {
+  let resolve!: (value: unknown) => void
+  loadBootstrap.mockReturnValue(new Promise(r => { resolve = r }))
+  const replace = await startAt('https://citychurch.flocki.cloud/')
+  const loader = document.querySelector('.startup-loading')
+  expect(loader?.classList.contains('startup-loading--workspace')).toBe(true)
+  expect(loader?.getAttribute('role')).toBe('status')
+  expect(loader?.querySelector('.startup-workspace')?.getAttribute('aria-hidden')).toBe('true')
+  expect(app).not.toHaveBeenCalled()
+  resolve({ status: 'active', slug: 'citychurch', name: 'CityChurch' })
+  await flushPromises()
+  expect(app).toHaveBeenCalledOnce()
+  expect(replace).not.toHaveBeenCalled()
+})
+
+it('offers a retry after a network problem and resumes bootstrap', async () => {
+  loadBootstrap.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({
+    status: 'pending_setup', slug: 'citychurch', name: 'CityChurch',
+  })
+  await startAt('https://citychurch.flocki.cloud/login')
+  expect(document.querySelector('[role="alert"]')?.textContent).toContain('Couldn’t load')
+  expect(document.querySelector('.startup-spinner')).toBeNull()
+  const retry = document.querySelector<HTMLButtonElement>('.startup-error button')!
+  expect(retry.textContent).toBe('Try again')
+  retry.click()
+  await flushPromises()
+  expect(loadBootstrap).toHaveBeenCalledTimes(2)
+  await vi.waitFor(() => expect(pending).toHaveBeenCalledOnce())
+})
