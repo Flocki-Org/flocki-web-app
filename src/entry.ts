@@ -8,6 +8,11 @@ async function start() {
     window.location.replace(legacyLink)
     return
   }
+  if ((window.location.hostname === 'flocki.cloud' || import.meta.env.DEV && ['localhost', '127.0.0.1'].includes(window.location.hostname)) && /^\/platform\/tenants\/?$/.test(window.location.pathname)) {
+    const { mountPlatformProvisioning } = await import('./platformProvisioning')
+    mountPlatformProvisioning()
+    return
+  }
   if (shouldShowApexLanding()) {
     const { mountApexLanding } = await import('./apexLanding')
     mountApexLanding()
