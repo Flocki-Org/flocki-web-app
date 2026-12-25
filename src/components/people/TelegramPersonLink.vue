@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { telegramApi, telegramError, type TelegramInvite, type TelegramPersonLink } from '@/api/telegram'
 
 const props = defineProps<{
@@ -15,6 +15,8 @@ const busy = ref(false)
 const unavailable = ref(false)
 const error = ref('')
 const notice = ref('')
+let revision = 0
+let alive = true
 
 const stateLabel: Record<string, string> = {
   unlinked: 'Not linked',
@@ -35,21 +37,33 @@ const showInvite = computed(() => Boolean(
   canInvite.value && link.value && ['unlinked', 'revoked'].includes(link.value.state),
 ))
 
-async function load() {
+async function load(keepInvite = false) {
+  const request = ++revision
+  const personId = props.personId
   loading.value = true
   unavailable.value = false
   error.value = ''
-  invite.value = null
+  if (!keepInvite) {
+    invite.value = null
+    link.value = null
+    notice.value = ''
+  }
   try {
-    link.value = await telegramApi.person(props.personId)
+    const result = await telegramApi.person(personId)
+    if (request === revision && alive) link.value = result
   } catch (err) {
+    if (request !== revision || !alive) return
     link.value = null
     const info = telegramError(err, 'Telegram linking is unavailable for this person.')
     if (info.status === 404 || info.status === 403) unavailable.value = true
     else error.value = info.message
   } finally {
-    loading.value = false
+    if (request === revision && alive) loading.value = false
   }
+}
+
+function refresh() {
+  if (!busy.value && !loading.value) void load(true)
 }
 
 async function run(action: () => Promise<void>) {
@@ -68,21 +82,21 @@ async function run(action: () => Promise<void>) {
 
 function createInvite() {
   return run(async () => {
-    invite.value = await telegramApi.invite(props.personId)
+    const personId = props.personId
+    const result = await telegramApi.invite(personId)
+    if (!alive || personId !== props.personId) return
+    invite.value = result
     notice.value = 'Share this private link. It expires and can be used once.'
-    await loadKeepingInvite()
+    await load(true)
   })
-}
-
-async function loadKeepingInvite() {
-  const current = invite.value
-  await load()
-  invite.value = current
 }
 
 function approve() {
   return run(async () => {
-    link.value = await telegramApi.approve(props.personId)
+    const personId = props.personId
+    const result = await telegramApi.approve(personId)
+    if (!alive || personId !== props.personId) return
+    link.value = result
     invite.value = null
     notice.value = 'Telegram link approved.'
   })
@@ -90,7 +104,10 @@ function approve() {
 
 function confirm() {
   return run(async () => {
-    link.value = await telegramApi.confirm(props.personId)
+    const personId = props.personId
+    const result = await telegramApi.confirm(personId)
+    if (!alive || personId !== props.personId) return
+    link.value = result
     invite.value = null
     notice.value = 'Telegram link confirmed.'
   })
@@ -99,37 +116,45 @@ function confirm() {
 function revoke() {
   if (!window.confirm('Revoke this Telegram link and outstanding Telegram actions?')) return
   return run(async () => {
-    link.value = await telegramApi.revoke(props.personId)
+    const personId = props.personId
+    const result = await telegramApi.revoke(personId)
+    if (!alive || personId !== props.personId) return
+    link.value = result
     invite.value = null
     notice.value = 'Telegram link revoked.'
   })
 }
 
 watch(() => props.personId, () => { void load() }, { immediate: true })
+onMounted(() => window.addEventListener('focus', refresh))
+onUnmounted(() => { alive = false; revision++; window.removeEventListener('focus', refresh) })
 </script>
 
 <template>
   <section class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)]" aria-labelledby="telegram-link-title">
     <div class="flex items-center app-panel-pad py-6 sm:py-8">
       <h2 id="telegram-link-title" class="grow text-gray-700">Telegram</h2>
+      <button type="button" class="app-link-btn" :disabled="busy || loading" @click="refresh">Refresh status</button>
     </div>
     <div class="app-panel-pad pb-6 space-y-3 text-sm text-slate-700">
       <p v-if="loading" role="status">Loading Telegram status…</p>
       <p v-else-if="unavailable" class="text-slate-600">Telegram linking is not available for this profile.</p>
       <div v-else-if="error && !link" class="space-y-2">
         <p role="alert" class="text-red-700">{{ error }}</p>
-        <button type="button" class="app-link-btn" @click="load">Try again</button>
+        <button type="button" class="app-link-btn" @click="refresh">Try again</button>
       </div>
       <template v-else-if="link">
         <p>
           <span class="font-medium">{{ stateLabel[link.state] || link.state }}</span>
+          <span v-if="link.displayName" class="text-slate-600"> · {{ link.displayName }}</span>
           <span v-if="link.username" class="text-slate-500"> · @{{ link.username }}</span>
+          <span v-if="link.telegramUserId" class="block text-xs text-slate-500">Telegram user ID: {{ link.telegramUserId }}</span>
         </p>
         <p v-if="link.state === 'unlinked'" class="text-slate-600">
           A missing Telegram link is normal. This person can still be rostered. Linking does not create a Flocki account.
         </p>
         <p v-else-if="link.state === 'pending'" class="text-slate-600">
-          The person started the church bot. Approve or confirm the link before private assignments or notices are sent.
+          The person started the church bot. Check the Telegram identity with the person before approving or confirming private assignments and notices.
         </p>
         <p v-else-if="link.state === 'opted_out'" class="text-slate-600">
           Notifications are stopped. The link stays in place until it is revoked.
