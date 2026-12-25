@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { axios } from '@/axios'
 import {
   classifyTelegramHealth,
@@ -25,8 +25,8 @@ const actionError = ref('')
 const actionKind = ref<'configuration' | 'operational' | 'permission' | 'unknown'>('unknown')
 const token = ref('')
 const rotateToken = ref('')
-const replaceWebhook = ref(false)
 const pendingReplace = ref<'connect' | 'rotate' | null>(null)
+watch([token, rotateToken], () => { pendingReplace.value = null })
 const testChatId = ref('')
 const mappings = ref<TelegramMapping[]>([])
 const mappingsError = ref('')
@@ -40,6 +40,7 @@ const deliveryStatus = ref('')
 const mappedCount = computed(() => mappings.value.filter(item => item.state === 'active').length)
 const health = computed(() => classifyTelegramHealth(state.value))
 const canManage = computed(() => Boolean(state.value?.manage))
+const reconnectRequired = computed(() => state.value?.status === 'connecting' || (state.value?.configured && state.value?.status === 'error' && !state.value?.webhookRegisteredAt))
 
 function formatWhen(value: string | null) {
   if (!value) return '—'
@@ -47,12 +48,13 @@ function formatWhen(value: string | null) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
 }
 
-function showActionError(error: unknown, fallback?: string) {
-  const info = telegramError(error, fallback)
+function showActionError(error: unknown, operation?: 'connect' | 'rotate', attemptedToken?: string) {
+  const info = telegramError(error)
   actionError.value = info.message
   actionKind.value = info.kind
-  if (info.replaceRequired || info.code === 'foreign_webhook') {
-    pendingReplace.value = rotateToken.value.trim() ? 'rotate' : 'connect'
+  if (operation && (info.replaceRequired || info.code === 'foreign_webhook') &&
+    (operation === 'rotate' ? rotateToken.value.trim() : token.value.trim()) === attemptedToken) {
+    pendingReplace.value = operation
   }
 }
 
@@ -112,7 +114,7 @@ async function loadDeliveries() {
   }
 }
 
-async function run(action: () => Promise<void>) {
+async function run(action: () => Promise<void>, operation?: 'connect' | 'rotate', attemptedToken?: string) {
   if (busy.value) return
   busy.value = true
   notice.value = ''
@@ -120,39 +122,39 @@ async function run(action: () => Promise<void>) {
   try {
     await action()
   } catch (error) {
-    showActionError(error)
+    showActionError(error, operation, attemptedToken)
   } finally {
     busy.value = false
   }
 }
 
 function connect(replace = false) {
-  pendingReplace.value = replace ? 'connect' : pendingReplace.value
+  const attemptedToken = token.value.trim()
+  pendingReplace.value = null
   return run(async () => {
-    if (!token.value.trim()) return
-    state.value = await telegramApi.connect(token.value.trim(), replace || replaceWebhook.value)
+    if (!attemptedToken) return
+    state.value = await telegramApi.connect(attemptedToken, replace)
     token.value = ''
     pendingReplace.value = null
-    replaceWebhook.value = false
     notice.value = 'Telegram bot connected. Delivery stays paused until you enable it.'
-  })
+  }, 'connect', attemptedToken)
 }
 
 function rotate(replace = false) {
-  pendingReplace.value = replace ? 'rotate' : pendingReplace.value
+  const attemptedToken = rotateToken.value.trim()
+  pendingReplace.value = null
   return run(async () => {
-    if (!rotateToken.value.trim()) return
-    state.value = await telegramApi.rotate(rotateToken.value.trim(), replace || replaceWebhook.value)
+    if (!attemptedToken) return
+    state.value = await telegramApi.rotate(attemptedToken, replace)
     rotateToken.value = ''
     pendingReplace.value = null
-    replaceWebhook.value = false
     notice.value = 'Telegram credentials rotated. Outstanding challenges and interactions were revoked.'
-  })
+  }, 'rotate', attemptedToken)
 }
 
 function confirmReplace() {
   if (pendingReplace.value === 'rotate') return rotate(true)
-  return connect(true)
+  if (pendingReplace.value === 'connect') return connect(true)
 }
 
 function verify() {
@@ -188,7 +190,7 @@ function disconnect() {
 
 function sendTest() {
   const chatId = Number(testChatId.value)
-  if (!Number.isFinite(chatId)) {
+  if (!testChatId.value.trim() || !Number.isSafeInteger(chatId) || chatId === 0) {
     actionError.value = 'Enter a numeric Telegram chat id for the test message.'
     actionKind.value = 'configuration'
     return
@@ -235,10 +237,18 @@ async function openTab(name: Tab) {
   if (name === 'Delivery history') await loadDeliveries()
 }
 
+function refreshExternal() {
+  if (busy.value || loading.value || !canManage.value) return
+  if (tab.value === 'Group mapping') void loadMappings()
+  if (tab.value === 'Delivery history') void loadDeliveries()
+}
+
 onMounted(async () => {
+  window.addEventListener('focus', refreshExternal)
   await loadStatus()
   if (state.value?.manage) await loadMappings()
 })
+onUnmounted(() => window.removeEventListener('focus', refreshExternal))
 </script>
 
 <template>
@@ -277,8 +287,8 @@ onMounted(async () => {
               </p>
             </div>
             <span class="rounded-full px-2.5 py-1 text-xs font-semibold"
-              :class="state.status === 'error' ? 'bg-rose-100 text-rose-900' : state.enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'">
-              {{ state.status === 'error' ? 'Needs attention' : state.enabled ? 'Enabled' : state.configured ? 'Paused' : 'Disconnected' }}
+              :class="state.status === 'error' || state.status === 'connecting' ? 'bg-rose-100 text-rose-900' : state.enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'">
+              {{ reconnectRequired ? 'Reconnect required' : state.status === 'error' ? 'Needs attention' : state.enabled ? 'Enabled' : state.configured ? 'Paused' : 'Disconnected' }}
             </span>
           </div>
           <dl class="grid gap-3 text-sm sm:grid-cols-2">
@@ -316,19 +326,21 @@ onMounted(async () => {
         </p>
 
         <section v-if="canManage && tab === 'Connection'" class="app-panel app-panel-pad py-5 space-y-5">
-          <div v-if="!state.configured" class="space-y-3">
-            <h2 class="font-semibold">Connect a bot</h2>
+          <div v-if="!state.configured || reconnectRequired" class="space-y-3">
+            <h2 class="font-semibold">{{ reconnectRequired ? 'Finish connecting the bot' : 'Connect a bot' }}</h2>
+            <p v-if="reconnectRequired" class="text-sm text-amber-800">The previous connection attempt was interrupted. Use the same bot token to reconnect. To switch bots, disconnect first.</p>
             <ol class="list-decimal space-y-1 pl-5 text-sm text-slate-600">
               <li>Create a bot with BotFather in Telegram and copy the token.</li>
               <li>Paste the token here. Flocki checks the bot, uniqueness, and webhook.</li>
-              <li>Map groups, then enable delivery and notification rules.</li>
+              <li>Enable delivery, then map groups and configure notification rules.</li>
             </ol>
             <label class="block text-sm font-medium">Bot token
               <input v-model="token" name="telegram-token" type="password" autocomplete="off" class="app-field mt-1 w-full" />
             </label>
             <button type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="busy || !token.trim()" @click="connect()">
-              Connect Telegram
+              {{ reconnectRequired ? 'Reconnect Telegram' : 'Connect Telegram' }}
             </button>
+            <button v-if="state.status === 'connecting'" type="button" class="app-danger-btn ml-2" :disabled="busy" @click="disconnect">Disconnect</button>
           </div>
 
           <div v-else class="space-y-4">
@@ -366,7 +378,7 @@ onMounted(async () => {
         </section>
 
         <section v-if="canManage && tab === 'Group mapping'" class="app-panel app-panel-pad py-5 space-y-4">
-          <h2 class="font-semibold">Group mapping</h2>
+          <div class="flex items-center justify-between gap-2"><h2 class="font-semibold">Group mapping</h2><button type="button" class="app-link-btn" :disabled="busy" @click="loadMappings">Refresh mappings</button></div>
           <p class="text-sm text-slate-600">
             Map a Flocki group to a Telegram group or supergroup. Shared chats can include people outside Flocki, so notices stay minimal.
             Telegram membership is not copied into Flocki and does not grant access. Channels are not supported until sender identity can be verified.
@@ -407,7 +419,7 @@ onMounted(async () => {
 
         <section v-if="canManage && tab === 'Delivery history'" class="app-panel app-panel-pad py-5 space-y-4">
           <div class="flex flex-wrap items-end justify-between gap-3">
-            <h2 class="font-semibold">Delivery history</h2>
+            <div class="flex items-center gap-2"><h2 class="font-semibold">Delivery history</h2><button type="button" class="app-link-btn" :disabled="busy" @click="loadDeliveries">Refresh deliveries</button></div>
             <label class="text-sm font-medium">Status
               <select v-model="deliveryStatus" name="delivery-status" class="app-field mt-1" @change="loadDeliveries">
                 <option value="">All</option>
