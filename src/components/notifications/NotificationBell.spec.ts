@@ -103,3 +103,19 @@ it('polls every five minutes in a visible tab without polling on a tab switch', 
     vi.useRealTimers()
   }
 })
+
+it('preserves multi-line activity details inside the inbox without requiring navigation', async () => {
+  vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  const response = dataFor('Sermon created', 1)
+  get.mockResolvedValue({ data: { ...response.data, items: [{
+    ...response.data.items[0], detail: 'Title: Grace and truth\nPassage: John 1:14\nPreacher: David',
+  }] } })
+  accessIdentity.value = { user: { id: 1 } } as NonNullable<typeof accessIdentity.value>
+  const view = mount(NotificationBell, { global: { stubs: stubPopover } })
+  try {
+    await flushPromises()
+    const detail = view.get('.whitespace-pre-line')
+    expect(detail.element.textContent).toBe('Title: Grace and truth\nPassage: John 1:14\nPreacher: David')
+    expect(push).not.toHaveBeenCalled()
+  } finally { view.unmount() }
+})

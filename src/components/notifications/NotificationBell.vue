@@ -159,7 +159,7 @@ onUnmounted(() => {
       </svg>
       <span v-if="unread" class="absolute -right-0.5 -top-0.5 rounded-full bg-sky-700 px-1 text-[10px] font-semibold text-white">{{ unread > 99 ? '99+' : unread }}</span>
     </PopoverButton>
-    <PopoverPanel v-slot="{ close }" class="fixed inset-x-3 top-[58px] z-20 rounded-xl border bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[390px]">
+    <PopoverPanel v-slot="{ close }" class="fixed inset-x-3 top-[58px] z-20 rounded-xl border bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[440px]">
       <header class="flex items-start justify-between gap-4 px-4 pt-4 pb-3">
         <div><h2 class="text-base font-semibold text-slate-900">Notifications</h2><p class="text-xs text-slate-500">Updates from across Flocki</p></div>
         <button v-if="tab === 'inbox' && unread" class="text-xs font-medium text-sky-700 hover:underline" :disabled="!!saving" @click="mark()">Mark all as read</button>
@@ -187,7 +187,7 @@ onUnmounted(() => {
                 <span class="min-w-0">
                   <span class="block text-xs text-slate-500">{{ item.section }} · {{ date(item.createdAt) }}</span>
                   <span class="block text-sm font-semibold text-slate-900">{{ item.title }}</span>
-                  <span v-if="item.detail" class="block break-words text-xs text-slate-600">{{ item.detail }}</span>
+                  <span v-if="item.detail" class="mt-1 block whitespace-pre-line break-words text-xs leading-relaxed text-slate-600">{{ item.detail }}</span>
                 </span>
               </button>
               <button v-if="!item.read" class="shrink-0 rounded px-1 py-1 text-xs text-sky-700 hover:underline" aria-label="Mark notification as read" :disabled="!!saving" @click="mark(item)">Mark read</button>
