@@ -1,6 +1,6 @@
 import { axios } from '@/axios'
 
-export type TelegramStatusValue = 'disconnected' | 'connected' | 'error'
+export type TelegramStatusValue = 'disconnected' | 'connecting' | 'connected' | 'error'
 export type TelegramLinkState = 'unlinked' | 'pending' | 'active' | 'opted_out' | 'blocked' | 'revoked'
 export type TelegramMappingState = 'active' | 'removed' | 'revoked'
 
@@ -24,6 +24,7 @@ export type TelegramPersonLink = {
   linked: boolean
   state: TelegramLinkState
   telegramUserId: number | null
+  displayName?: string | null
   username: string | null
   notify: boolean
   approvalMethod: string | null
@@ -109,6 +110,7 @@ export function telegramError(error: unknown, fallback = 'Could not complete thi
 
 export function classifyTelegramHealth(status: TelegramStatus | null): { kind: TelegramErrorKind | 'ok'; message: string } {
   if (!status) return { kind: 'unknown', message: 'Telegram status is unavailable.' }
+  if (status.status === 'connecting') return { kind: 'configuration', message: 'Telegram setup was interrupted. Reconnect the same bot to finish.' }
   if (status.status === 'error' || status.lastError) {
     const message = status.lastError || 'Telegram configuration needs attention.'
     const operational = /unavailable|timeout|temporar|retry|network/i.test(message)
