@@ -68,3 +68,26 @@ it('refreshes a pending approval when Telegram becomes linked in another tab', a
   expect(api.person).toHaveBeenCalledTimes(3)
   view.unmount()
 })
+
+it('copies the invitation only when requested', async () => {
+  const value = 'https://t.me/church_bot?start=example'
+  api.invite.mockResolvedValue({ personId: 12, deepLink: value, expiresAt: '2026-12-25T11:30:00' })
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  const view = mount(TelegramPersonLink, { props: { personId: 12, canManage: true } })
+  try {
+    await flushPromises()
+    await view.findAll('button').find(button => button.text() === 'Create invite link')!.trigger('click')
+    await flushPromises()
+    expect(writeText).not.toHaveBeenCalled()
+    await view.findAll('button').find(button => button.text() === 'Copy link')!.trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith(value)
+    expect(view.text()).toContain('Copied')
+  } finally {
+    view.unmount()
+    if (original) Object.defineProperty(navigator, 'clipboard', original)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
+})

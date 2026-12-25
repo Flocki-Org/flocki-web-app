@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import telegramMark from '@/assets/telegram-mark.svg'
 import { telegramApi, telegramError, type TelegramInvite, type TelegramPersonLink } from '@/api/telegram'
 
 const props = defineProps<{
@@ -15,6 +16,18 @@ const busy = ref(false)
 const unavailable = ref(false)
 const error = ref('')
 const notice = ref('')
+const copied = ref(false)
+watch(invite, () => { copied.value = false })
+
+async function copyInvite() {
+  if (!invite.value) return
+  try {
+    await navigator.clipboard.writeText(invite.value.deepLink)
+    copied.value = true
+  } catch {
+    notice.value = 'Select the invitation link and copy it manually.'
+  }
+}
 let revision = 0
 let alive = true
 
@@ -131,12 +144,15 @@ onUnmounted(() => { alive = false; revision++; window.removeEventListener('focus
 </script>
 
 <template>
-  <section class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)]" aria-labelledby="telegram-link-title">
-    <div class="flex items-center app-panel-pad py-6 sm:py-8">
-      <h2 id="telegram-link-title" class="grow text-gray-700">Telegram</h2>
-      <button type="button" class="app-link-btn" :disabled="busy || loading" @click="refresh">Refresh status</button>
+  <section class="app-panel" aria-labelledby="telegram-link-title">
+    <div class="flex flex-wrap items-center justify-between gap-3 app-panel-pad pt-5 pb-4">
+      <div class="flex items-center gap-3 min-w-0">
+        <img :src="telegramMark" alt="" width="34" height="34" class="shrink-0"/>
+        <div><h2 id="telegram-link-title" class="text-base font-semibold text-slate-800">Telegram</h2><p class="text-xs text-slate-500">Private notifications &amp; roster replies</p></div>
+      </div>
+      <button type="button" class="app-link-btn min-h-10" :disabled="busy || loading" @click="refresh">Refresh status</button>
     </div>
-    <div class="app-panel-pad pb-6 space-y-3 text-sm text-slate-700">
+    <div class="app-panel-pad pb-5 space-y-3 text-sm text-slate-700">
       <p v-if="loading" role="status">Loading Telegram status…</p>
       <p v-else-if="unavailable" class="text-slate-600">Telegram linking is not available for this profile.</p>
       <div v-else-if="error && !link" class="space-y-2">
@@ -144,12 +160,17 @@ onUnmounted(() => { alive = false; revision++; window.removeEventListener('focus
         <button type="button" class="app-link-btn" @click="refresh">Try again</button>
       </div>
       <template v-else-if="link">
-        <p>
-          <span class="font-medium">{{ stateLabel[link.state] || link.state }}</span>
-          <span v-if="link.displayName" class="text-slate-600"> · {{ link.displayName }}</span>
-          <span v-if="link.username" class="text-slate-500"> · @{{ link.username }}</span>
-          <span v-if="link.telegramUserId" class="block text-xs text-slate-500">Telegram user ID: {{ link.telegramUserId }}</span>
-        </p>
+        <div class="rounded-xl border border-slate-200 bg-slate-50 p-3">
+          <span class="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold"
+            :class="link.state === 'active' ? 'bg-emerald-100 text-emerald-800' : link.state === 'pending' || link.state === 'blocked' ? 'bg-amber-100 text-amber-900' : 'bg-slate-200 text-slate-700'">
+            <span class="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true"></span>{{ stateLabel[link.state] || link.state }}
+          </span>
+          <div v-if="link.displayName || link.username || link.telegramUserId" class="mt-3">
+            <p v-if="link.displayName" class="font-semibold text-slate-800 break-words">{{ link.displayName }}</p>
+            <p v-if="link.username" class="text-slate-600 break-all">@{{ link.username }}</p>
+            <p v-if="link.telegramUserId" class="text-xs text-slate-500">Telegram user ID: {{ link.telegramUserId }}</p>
+          </div>
+        </div>
         <p v-if="link.state === 'unlinked'" class="text-slate-600">
           A missing Telegram link is normal. This person can still be rostered. Linking does not create a Flocki account.
         </p>
@@ -162,21 +183,25 @@ onUnmounted(() => { alive = false; revision++; window.removeEventListener('focus
         <p v-else-if="link.state === 'blocked'" class="text-amber-800">
           This person blocked the church bot. Ask them to unblock it, then verify the link.
         </p>
-        <p v-if="invite" class="break-all rounded-lg bg-slate-50 p-3">
-          <a :href="invite.deepLink" class="font-semibold text-sky-800 underline" target="_blank" rel="noreferrer">{{ invite.deepLink }}</a>
-          <span class="mt-1 block text-xs text-slate-500">Expires {{ new Date(invite.expiresAt).toLocaleString() }}. This link is a private invitation, not proof of identity.</span>
-        </p>
+        <div v-if="invite" class="rounded-xl border border-sky-200 bg-sky-50 p-3">
+          <p class="font-semibold text-sky-900">Private invitation</p>
+          <div class="my-2 flex flex-wrap items-center gap-2 rounded-lg border border-sky-200 bg-white p-2">
+            <a :href="invite.deepLink" class="min-w-0 flex-1 break-all text-sm font-medium text-sky-800 underline" target="_blank" rel="noopener noreferrer">{{ invite.deepLink }}</a>
+            <button type="button" class="app-link-btn shrink-0 min-h-9" @click="copyInvite">{{ copied ? 'Copied' : 'Copy link' }}</button>
+          </div>
+          <p class="text-xs leading-relaxed text-slate-600">Expires {{ new Date(invite.expiresAt).toLocaleString() }}. This link is a private invitation, not proof of identity.</p>
+        </div>
         <div class="flex flex-wrap gap-2">
-          <button v-if="showInvite" type="button" class="rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="busy" @click="createInvite">
+          <button v-if="showInvite" type="button" class="rounded-lg bg-sky-700 min-h-10 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2 disabled:opacity-50" :disabled="busy" @click="createInvite">
             Create invite link
           </button>
-          <button v-if="canApprove" type="button" class="rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="busy" @click="approve">
+          <button v-if="canApprove" type="button" class="rounded-lg bg-sky-700 min-h-10 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2 disabled:opacity-50" :disabled="busy" @click="approve">
             Approve link
           </button>
-          <button v-if="canConfirm" type="button" class="rounded-lg bg-sky-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="busy" @click="confirm">
+          <button v-if="canConfirm" type="button" class="rounded-lg bg-sky-700 min-h-10 px-3 py-2 text-sm font-semibold text-white hover:bg-sky-800 focus-visible:outline-2 focus-visible:outline-sky-600 focus-visible:outline-offset-2 disabled:opacity-50" :disabled="busy" @click="confirm">
             Confirm my Telegram link
           </button>
-          <button v-if="canRevoke" type="button" class="app-danger-btn disabled:opacity-50" :disabled="busy" @click="revoke">
+          <button v-if="canRevoke" type="button" class="app-danger-btn min-h-10 disabled:opacity-50" :disabled="busy" @click="revoke">
             Revoke link
           </button>
         </div>

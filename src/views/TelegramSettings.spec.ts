@@ -35,7 +35,7 @@ beforeEach(() => {
 })
 
 async function render() {
-  const view = mount(TelegramSettings, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  const view = mount(TelegramSettings, { attachTo: document.body, global: { stubs: { RouterLink: RouterLinkStub } } })
   await flushPromises()
   return view
 }
@@ -161,4 +161,45 @@ it('offers disconnect to recover an errored configured bot without a registered 
   expect(view.text()).toContain('Connect Telegram')
   confirm.mockRestore()
   view.unmount()
+})
+
+it('keeps technical controls in the advanced section and test delivery disabled when paused', async () => {
+  api.status.mockResolvedValue(connected)
+  const view = await render()
+  expect(view.get('details').attributes('open')).toBeUndefined()
+  expect(view.get('details').text()).toContain('Webhook URL')
+  expect(view.get('[name="telegram-chat-id"]').attributes('disabled')).toBeDefined()
+  expect(view.findAll('button').find(b => b.text() === 'Enable')?.attributes('disabled')).toBeUndefined()
+  expect(view.text()).toContain('Map groups (optional)')
+  view.unmount()
+})
+
+it('shows the Flocki group name and copies the temporary mapping command only on request', async () => {
+  api.status.mockResolvedValue({ ...connected, enabled: true })
+  api.groups.mockResolvedValue([{ id: 3, groupId: 8, chatId: -100, threadId: 9, chatType: 'supergroup', title: 'Band chat', state: 'active', verifiedAt: null }])
+  api.challenge.mockResolvedValue({ groupId: 8, command: '/map example', expiresAt: '2026-12-25T11:20:00', instructions: 'Send the command in the group.' })
+  const writeText = vi.fn().mockResolvedValue(undefined)
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } })
+  const view = await render()
+  try {
+    await view.findAll('button').find(b => b.text() === 'Group mapping')!.trigger('click')
+    await flushPromises()
+    expect(view.text()).toContain('Band → Band chat')
+    expect(view.text()).toContain('Topic 9')
+    await view.get('[name="telegram-group"]').setValue('8')
+    await view.findAll('button').find(b => b.text() === 'Create challenge')!.trigger('click')
+    await flushPromises()
+    expect(writeText).not.toHaveBeenCalled()
+    await view.findAll('button').find(b => b.text() === 'Copy')!.trigger('click')
+    await flushPromises()
+    expect(writeText).toHaveBeenCalledWith('/map example')
+    expect(view.text()).toContain('Copied')
+    await view.get('[name="telegram-group"]').setValue('')
+    expect(view.text()).not.toContain('/map example')
+  } finally {
+    view.unmount()
+    if (original) Object.defineProperty(navigator, 'clipboard', original)
+    else Reflect.deleteProperty(navigator, 'clipboard')
+  }
 })
