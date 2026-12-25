@@ -51,6 +51,11 @@ const router = createRouter({
           path: "settings/integrations/slack", name: "slack-settings", component: () => import("@/views/SlackSettings.vue"),
         },
         {
+          path: 'settings/integrations/telegram',
+          name: 'telegram-settings',
+          component: () => import('@/views/TelegramSettings.vue'),
+        },
+        {
           path: 'settings/notifications',
           name: 'notification-rules',
           component: () => import('@/views/NotificationRulesView.vue'),
