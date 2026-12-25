@@ -43,6 +43,8 @@ type RulesPage = {
   groups: Option[]
   channels: Option[]
   directMessages?: Option[]
+  telegramPeople?: Option[]
+  telegramGroups?: Option[]
 }
 
 const path = '/notification-rules'
@@ -117,6 +119,8 @@ const recipientKind = computed<RecipientKind>({
 
 function destinations(kind: TargetKind) {
   if (kind === 'channel') return state.value?.channels ?? []
+  if (kind === 'telegram_dm') return state.value?.telegramPeople ?? []
+  if (kind === 'telegram_chat' || kind === 'telegram_both') return state.value?.telegramGroups ?? []
   const recipient = recipientFor(kind)
   if (recipient === 'group') return state.value?.groups ?? []
   return kind === 'slack_dm' ? state.value?.directMessages ?? [] : state.value?.people ?? []
@@ -455,8 +459,8 @@ onMounted(load)
             <p v-if="delivery === 'telegram_chat' || delivery === 'telegram_both'" class="text-sm text-slate-600 sm:col-span-2">
               Shared Telegram chats can include people outside Flocki. Messages stay minimal and include an authenticated Flocki link.
             </p>
-            <p v-if="(delivery === 'telegram_chat' || delivery === 'telegram_both' || delivery === 'telegram_dm_group') && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
-              No Telegram groups are available. Map a group in Telegram settings, then choose it here.
+            <p v-if="(delivery === 'telegram_chat' || delivery === 'telegram_both') && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
+              No mapped Telegram groups are available. Map a group in Telegram settings, then choose it here.
             </p>
             <div v-if="delivery==='email'" class="space-y-2 text-sm sm:col-span-2">
               <label>Email template
