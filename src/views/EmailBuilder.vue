@@ -48,15 +48,20 @@ async function test(){
 const busy = ref(false)
 const error = ref('')
 const active = ref<HTMLInputElement|HTMLTextAreaElement>()
+const sampleDetails = 'Service: Morning service\nWhen: Sun, 27 Dec 2026 · 09:00–10:30\nService leader: Alex Meyer\nSermon: Grace and truth\nPassage: John 1:14\nPreacher: Sam Jones'
 const samples:Record<string,string> = {
   'recipient.firstName':'Alex','recipient.name':'Alex Meyer','recipient.email':'alex@example.org',
-  'event.label':'Service plan marked final','event.date':'20 Dec 2026','service.summary':'Morning service · 20 Dec 2026',
+  'event.label':'Service plan marked final','event.date':'27 Dec 2026','event.details':sampleDetails,'service.summary':'Morning service · 20 Dec 2026',
   'calendar.summary':'Team meeting · 20 Dec 2026','person.name':'Sam Jones','flow.name':'Welcome team',
   'sermon.title':'Sample title','sermon.passage':'John 1','sermon.preacher':'Sam Jones'
 }
 function preview(value:string) {
   return value.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_,key:string)=>samples[key] ?? key)
 }
+const missingDetails = computed(() => {
+  const existing = [fields.value.subject, fields.value.heading, fields.value.body, fields.value.footer].map(preview).join('\n')
+  return sampleDetails.split('\n').filter(line => !existing.includes(line)).join('\n')
+})
 const unknown = computed(()=> {
   const {subject,heading,body,button,footer} = fields.value
   return [subject,heading,body,button,footer].some(v=>/[{}]/.test(v.replace(/\{\{\s*([\w.]+)\s*\}\}/g,
@@ -139,7 +144,7 @@ async function save(remove=false){
           <label class="block">Footer<input v-model="fields.footer" maxlength="300" class="app-field w-full"></label>
         </div>
         <label>Accent <input v-model="fields.accent" type="color"></label>
-        <p class="text-sm">Click a field, then insert a variable</p>
+        <p class="text-sm">Click a field, then insert a variable. Relevant activity details are included automatically when the recipient can view them.</p>
         <button v-for="v in variables" :key="v" type="button" class="m-1 rounded bg-sky-50 px-2 py-1 text-xs text-sky-900" @click="insert(v)">{{v}}</button>
       </div>
       <aside class="min-w-0 break-words rounded-xl bg-slate-100 p-4">
@@ -152,8 +157,12 @@ async function save(remove=false){
           <div class="my-5 space-y-3">
             <template v-for="(line,i) in blocks" :key="i">
               <hr v-if="line==='---'">
-              <p v-else :class="{'text-xl font-semibold':prefix(line)==='## ','rounded bg-slate-100 p-3':prefix(line)==='> '}">{{preview(line.slice(prefix(line).length))}}</p>
+              <p v-else class="whitespace-pre-line" :class="{'text-xl font-semibold':prefix(line)==='## ','rounded bg-slate-100 p-3':prefix(line)==='> '}">{{preview(line.slice(prefix(line).length))}}</p>
             </template>
+            <div v-if="missingDetails" class="space-y-2">
+              <h3 class="text-xl font-semibold">Activity details</h3>
+              <p class="whitespace-pre-line">{{ missingDetails }}</p>
+            </div>
           </div>
           <span class="inline-block rounded-md px-4 py-3 font-semibold text-white" :style="{backgroundColor:fields.accent}">{{preview(fields.button)}}</span>
           <p class="mt-6 border-t pt-4 text-sm text-slate-500">{{preview(fields.footer)}}</p>
