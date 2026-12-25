@@ -20,6 +20,8 @@ const makePage = () => ({
   people: [{ id: 11, label: 'Alex Meyer', scopeIds: [5] }, { id: 12, label: 'Beth Nova', scopeIds: [] }],
   channels: [{ id: 'C7', label: '#worship-team', scopeIds: [5] }],
   directMessages: [{ id: '11', label: 'Alex Meyer', scopeIds: [5] }, { id: '17', label: 'Casey M', scopeIds: [] }],
+  telegramPeople: [{ id: '101', label: 'Alex Meyer (linked)', scopeIds: [5] }, { id: '88', label: 'No account', scopeIds: [6] }],
+  telegramGroups: [{ id: '5', label: 'Worship Team', scopeIds: [5] }],
   rules: [],
 })
 
@@ -328,7 +330,7 @@ it('shows only the selected ministry column and writes a column rule', async () 
 })
 
 it.each([
-  ['telegram_dm', 'person', '11', 'Telegram private message'],
+  ['telegram_dm', 'person', '88', 'Telegram private message'],
   ['telegram_dm_group', 'group', '5', 'Telegram linked members'],
   ['telegram_chat', 'group', '5', 'Telegram mapped chat'],
   ['telegram_both', 'group', '5', 'Telegram chat and linked members'],
@@ -380,4 +382,19 @@ it('stages a rule for a new step without creating a church-wide rule', async () 
     expect.objectContaining({ eventType, targetKind: 'group', targetId: '5', notifyActor: false }),
   ])
   expect(api.post).not.toHaveBeenCalled()
+})
+
+it('uses Person IDs, not account IDs, and only mapped groups for Telegram chats', async () => {
+  const view = await render()
+  await button(view, 'Add rule').trigger('click')
+  await view.get('[name="activity-type"]').setValue('sermon.created')
+  await view.get('[name="delivery"]').setValue('telegram_dm')
+  expect(view.get('[name="recipient"]').text()).toContain('No account')
+  expect(view.get('[name="recipient"]').find('option[value="11"]').exists()).toBe(false)
+  expect(view.get('[name="recipient"]').find('option[value="101"]').exists()).toBe(true)
+  await view.get('[name="delivery"]').setValue('telegram_chat')
+  expect(view.get('[name="recipient"]').find('option[value="6"]').exists()).toBe(false)
+  await view.get('[name="delivery"]').setValue('telegram_dm_group')
+  expect(view.get('[name="recipient"]').find('option[value="6"]').exists()).toBe(true)
+  view.unmount()
 })
