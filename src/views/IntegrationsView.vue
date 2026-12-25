@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import slackMark from '@/assets/slack-mark.svg'
+import telegramMark from '@/assets/telegram-mark.svg'
 
 import { computed } from 'vue'
 import { useNavigationMenu } from '@/composables/useNavigationMenu'
@@ -14,6 +15,12 @@ const integrations = [
     icon: slackMark,
     route: 'slack-settings',
     description: 'Send Flocki notifications to Slack and manage shared People Flow tasks.',
+  },
+  {
+    name: 'Telegram',
+    icon: telegramMark,
+    route: 'telegram-settings',
+    description: 'Connect a church Telegram bot, link people, and map groups for notifications.',
   },
 ] as const
 </script>

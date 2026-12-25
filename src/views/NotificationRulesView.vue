@@ -5,18 +5,22 @@ import { axios } from '@/axios'
 import type { RuleInput } from '@/api/peopleFlows'
 import EmailBuilder from './EmailBuilder.vue'
 
-type TargetKind = 'email' | 'email_group' | 'person' | 'group' | 'slack_dm' | 'slack_dm_group' | 'channel'
-type Delivery = 'email' | 'inbox' | 'slack_dm' | 'channel'
+type TargetKind = 'email' | 'email_group' | 'person' | 'group' | 'slack_dm' | 'slack_dm_group' | 'channel' | 'telegram_dm' | 'telegram_dm_group' | 'telegram_chat' | 'telegram_both'
+type Delivery = 'email' | 'inbox' | 'slack_dm' | 'channel' | 'telegram_dm' | 'telegram_dm_group' | 'telegram_chat' | 'telegram_both'
 type RecipientKind = 'person' | 'group'
-const routing: Record<Exclude<Delivery, 'channel'>, Record<RecipientKind, TargetKind>> = {
+const routing: Record<'email' | 'inbox' | 'slack_dm', Record<RecipientKind, TargetKind>> = {
   email: { person: 'email', group: 'email_group' },
   inbox: { person: 'person', group: 'group' },
   slack_dm: { person: 'slack_dm', group: 'slack_dm_group' },
 }
+const telegramDelivery = (kind: TargetKind): Delivery | null =>
+  kind === 'telegram_dm' || kind === 'telegram_dm_group' || kind === 'telegram_chat' || kind === 'telegram_both' ? kind : null
 const deliveryFor = (kind: TargetKind): Delivery =>
-  kind.startsWith('email') ? 'email' : kind === 'channel' ? 'channel' : kind.startsWith('slack_dm') ? 'slack_dm' : 'inbox'
+  kind.startsWith('email') ? 'email' : kind === 'channel' ? 'channel' : kind.startsWith('slack_dm') ? 'slack_dm' : telegramDelivery(kind) ?? 'inbox'
 const recipientFor = (kind: TargetKind): RecipientKind =>
-  kind === 'email_group' || kind === 'group' || kind === 'slack_dm_group' ? 'group' : 'person'
+  kind === 'email_group' || kind === 'group' || kind === 'slack_dm_group' || kind === 'telegram_dm_group' || kind === 'telegram_chat' || kind === 'telegram_both' ? 'group' : 'person'
+const groupOnlyDelivery = (value: Delivery) => value === 'channel' || value === 'telegram_dm_group' || value === 'telegram_chat' || value === 'telegram_both'
+const personOnlyDelivery = (value: Delivery) => value === 'telegram_dm'
 type Option = { id: string | number; label: string; scopeIds?: number[] }
 type EventType = { variables?: string[]; key: string; label: string; scopeKind: 'global' | 'group' | 'optional' | 'party'; filterKinds?: 'group'[] }
 type Rule = Omit<RuleInput, 'scopeRoleId'> & { id: number; scopeRoleId?: number | null; needsReview?: boolean }
@@ -95,7 +99,9 @@ const delivery = computed<Delivery>({
   set: (value) => {
     if (!draft.value) return
     delete draft.value.templateId
-    draft.value.targetKind = value === 'channel' ? 'channel' : routing[value][recipientFor(draft.value.targetKind)]
+    draft.value.targetKind = value === 'channel' || telegramDelivery(value as TargetKind)
+      ? value as TargetKind
+      : routing[value as 'email' | 'inbox' | 'slack_dm'][recipientFor(draft.value.targetKind)]
     draft.value.targetId = ''
   },
 })
@@ -103,8 +109,8 @@ const recipientKind = computed<RecipientKind>({
   get: () => recipientFor(draft.value?.targetKind ?? 'person'),
   set: (value) => {
     const route = delivery.value
-    if (!draft.value || route === 'channel') return
-    draft.value.targetKind = routing[route][value]
+    if (!draft.value || groupOnlyDelivery(route) || personOnlyDelivery(route)) return
+    draft.value.targetKind = routing[route as 'email' | 'inbox' | 'slack_dm'][value]
     draft.value.targetId = ''
   },
 })
@@ -304,7 +310,11 @@ function scopeLabel(rule: Rule) {
   return type && filtersFor(type).length ? 'Any activity' : null
 }
 
-const targetLabels: Record<Delivery, string> = { email: 'Email', inbox: 'Flocki inbox', channel: 'Slack channel', slack_dm: 'Slack DM' }
+const targetLabels: Record<Delivery, string> = {
+  email: 'Email', inbox: 'Flocki inbox', channel: 'Slack channel', slack_dm: 'Slack DM',
+  telegram_dm: 'Telegram private message', telegram_dm_group: 'Telegram linked members',
+  telegram_chat: 'Telegram mapped chat', telegram_both: 'Telegram chat and linked members',
+}
 
 function destinationLabel(rule: Rule) {
   const destination = destinations(rule.targetKind).find(row => String(row.id) === String(rule.targetId))?.label
@@ -407,16 +417,20 @@ onMounted(load)
                 <option v-if="state.emailTemplates" value="email">Email</option>
                 <option value="slack_dm">Slack DM</option>
                 <option value="channel">An approved Slack channel</option>
+                <option value="telegram_dm">Telegram private message</option>
+                <option value="telegram_dm_group">Telegram linked members</option>
+                <option value="telegram_chat">Telegram mapped chat</option>
+                <option value="telegram_both">Telegram chat and linked members</option>
               </select>
             </label>
-            <label v-if="delivery !== 'channel'" class="block min-w-0 text-sm font-medium">
+            <label v-if="!groupOnlyDelivery(delivery) && !personOnlyDelivery(delivery)" class="block min-w-0 text-sm font-medium">
               Recipient type
               <select v-model="recipientKind" name="recipient-kind" class="app-field mt-1 w-full">
                 <option value="person">Person</option>
                 <option value="group">Group</option>
               </select>
             </label>
-            <label class="block min-w-0 text-sm font-medium" :class="{ 'sm:col-span-2': delivery !== 'channel' }">
+            <label class="block min-w-0 text-sm font-medium" :class="{ 'sm:col-span-2': !groupOnlyDelivery(delivery) }">
               {{ delivery === 'channel' ? 'Slack channel' : recipientKind === 'group' ? 'Recipient group' : 'Recipient' }}
               <select v-model="draft.targetId" name="recipient" required class="app-field mt-1 w-full">
                 <option disabled value="">{{ targets.length ? 'Choose a destination' : 'No destinations available' }}</option>
@@ -431,6 +445,18 @@ onMounted(load)
             </p>
             <p v-if="delivery === 'slack_dm' && recipientKind !== 'person'" class="text-sm text-slate-600 sm:col-span-2">
               Only eligible members of the selected {{ recipientKind }} who linked Slack and enabled Slack DMs will receive this.
+            </p>
+            <p v-if="delivery === 'telegram_dm' && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
+              No Telegram recipients are available. Recipients need an approved private Telegram link.
+            </p>
+            <p v-if="delivery === 'telegram_dm_group'" class="text-sm text-slate-600 sm:col-span-2">
+              Linked members of the selected group receive a private Telegram message, including people without a Flocki account.
+            </p>
+            <p v-if="delivery === 'telegram_chat' || delivery === 'telegram_both'" class="text-sm text-slate-600 sm:col-span-2">
+              Shared Telegram chats can include people outside Flocki. Messages stay minimal and include an authenticated Flocki link.
+            </p>
+            <p v-if="(delivery === 'telegram_chat' || delivery === 'telegram_both' || delivery === 'telegram_dm_group') && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
+              No Telegram groups are available. Map a group in Telegram settings, then choose it here.
             </p>
             <div v-if="delivery==='email'" class="space-y-2 text-sm sm:col-span-2">
               <label>Email template
@@ -448,7 +474,7 @@ onMounted(load)
               <input v-model="draft.enabled" type="checkbox" class="size-4 rounded border-slate-300" />
               Enable this rule
             </label>
-            <label v-if="(isStep(draft.eventType) || isColumn(draft.eventType)) && delivery !== 'channel'" class="flex items-center gap-2 text-sm sm:col-span-2">
+            <label v-if="(isStep(draft.eventType) || isColumn(draft.eventType)) && delivery !== 'channel' && delivery !== 'telegram_chat'" class="flex items-center gap-2 text-sm sm:col-span-2">
               <input v-model="draft.notifyActor" type="checkbox" name="notify-actor" />
               Include the person making the change if they are a recipient
             </label>
@@ -466,7 +492,7 @@ onMounted(load)
         <div v-if="!visibleRules.length" class="rounded-xl border border-dashed border-slate-300 p-6">
           <h2 class="font-semibold">No notification rules yet</h2>
           <p class="mt-1 text-sm text-slate-600">
-            {{ canAdd ? 'Add a rule to send a Flocki inbox notification, email, Slack DM, or channel post.' : 'No activities or group scopes are available for your account.' }}
+            {{ canAdd ? 'Add a rule to send a Flocki inbox notification, email, Slack DM, channel post, or Telegram message.' : 'No activities or group scopes are available for your account.' }}
           </p>
         </div>
         <ul v-else class="space-y-3" aria-label="Configured notification rules">

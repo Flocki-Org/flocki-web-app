@@ -59,7 +59,7 @@ async function unsubscribe() {
           <p v-if="options.some(o=>o.key.startsWith('mute:group:'))" class="text-sm text-slate-600">A team selection stops emails sent through that team. You may still receive the same activity directly or through another group.</p>
           <label class="flex items-center gap-3 border-t pt-4 font-semibold"><input v-model="all" type="checkbox">All notification emails from this church</label>
         </fieldset>
-        <p class="text-sm text-slate-600">Your Flocki inbox, Slack notifications and account security emails won’t change.</p>
+        <p class="text-sm text-slate-600">Your Flocki inbox, Slack notifications, Telegram notifications and account security emails won’t change.</p>
         <p v-if="state === 'error'" role="alert">We couldn’t confirm your request. Please try again.</p>
         <button type="button" class="w-full rounded-lg bg-sky-800 py-3 font-semibold text-white disabled:opacity-60" :disabled="state === 'saving' || (!all && !choices.length)" @click="unsubscribe">
           {{ state === 'saving' ? 'Unsubscribing…' : all ? 'Unsubscribe from all' : 'Unsubscribe from selected' }}

@@ -1,4 +1,5 @@
 import slackMark from '@/assets/slack-mark.svg'
+import telegramMark from '@/assets/telegram-mark.svg'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { expect, it, vi } from 'vitest'
@@ -36,6 +37,7 @@ async function render(canManage: boolean) {
       { path: '/settings/notifications', name: 'notification-rules', component: { template: '<div />' } },
       { path: '/settings/integrations', name: 'integrations', component: IntegrationsView },
       { path: '/settings/integrations/slack', name: 'slack-settings', component: { template: '<div />' } },
+      { path: '/settings/integrations/telegram', name: 'telegram-settings', component: { template: '<div />' } },
     ],
   })
   await router.push('/settings/integrations')
@@ -51,18 +53,21 @@ it('links to notification rules only after navigation confirms access', async ()
   view.unmount()
 })
 
-it('shows one Slack card with the logo and opens the existing settings URL', async () => {
+it('shows Slack and Telegram cards and opens the existing settings URLs', async () => {
   const { view, router } = await render(false)
   expect(view.text()).not.toContain('Notification rules')
   const cards = view.get('[aria-label="Available integrations"]')
-  expect(cards.findAll('li')).toHaveLength(1)
-  expect(cards.get('img').attributes('src')).toBe(slackMark)
-  expect(cards.get('h2').text()).toBe('Slack')
-  const link = cards.get('a')
-  expect(link.attributes('href')).toBe('/settings/integrations/slack')
-  await link.trigger('click')
+  expect(cards.findAll('li')).toHaveLength(2)
+  const images = cards.findAll('img')
+  expect(images[0]!.attributes('src')).toBe(slackMark)
+  expect(images[1]!.attributes('src')).toBe(telegramMark)
+  expect(cards.findAll('h2').map(node => node.text())).toEqual(['Slack', 'Telegram'])
+  const links = cards.findAll('a')
+  expect(links[0]!.attributes('href')).toBe('/settings/integrations/slack')
+  expect(links[1]!.attributes('href')).toBe('/settings/integrations/telegram')
+  await links[1]!.trigger('click')
   await flushPromises()
-  expect(router.currentRoute.value.fullPath).toBe('/settings/integrations/slack')
+  expect(router.currentRoute.value.fullPath).toBe('/settings/integrations/telegram')
   view.unmount()
 })
 

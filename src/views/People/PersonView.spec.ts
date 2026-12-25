@@ -38,7 +38,7 @@ async function render(canViewFlows: boolean, status = 'visitor') {
     global: {
       plugins: [createPinia().use(createORM())],
       provide: { axios: { get } },
-      stubs: { RouterLink: RouterLinkStub, PersonAvatar: true, PersonEditor: true, ImageCropperUploader: true, Dialog: true },
+      stubs: { RouterLink: RouterLinkStub, PersonAvatar: true, PersonEditor: true, ImageCropperUploader: true, Dialog: true, TelegramPersonLink: true },
     },
   })
   await flushPromises()

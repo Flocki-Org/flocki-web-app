@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
 import ProfileAvatar from '@/components/ProfileAvatar.vue'
-import { accessIdentity, setAccessIdentity, type AccessIdentity } from '@/accessSession'
+import { accessIdentity, hasPermission, setAccessIdentity, type AccessIdentity } from '@/accessSession'
 import { axios } from '@/axios'
+import TelegramPersonLink from '@/components/people/TelegramPersonLink.vue'
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const editing = reactive({ firstName: '', lastName: '', mobileNumber: '' })
 const current = computed(() => accessIdentity.value?.user)
+const ownPersonId = computed(() => accessIdentity.value?.person?.id ?? accessIdentity.value?.user.personId ?? null)
+const canManageTelegram = computed(() => hasPermission('people.edit') || hasPermission('integrations.manage'))
 const roles = computed(() => accessIdentity.value?.roles ?? [])
 const hasPhoto = computed(() => Boolean(accessIdentity.value?.avatarVersion))
 const updating = ref<'details' | 'photo' | null>(null)
@@ -135,6 +138,12 @@ function removePhoto() {
               </p>
             </div>
           </form>
+          <TelegramPersonLink
+            v-if="ownPersonId"
+            :person-id="Number(ownPersonId)"
+            self-service
+            :can-manage="canManageTelegram"
+          />
         </div>
 
         <aside class="self-start rounded-xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="access-title">

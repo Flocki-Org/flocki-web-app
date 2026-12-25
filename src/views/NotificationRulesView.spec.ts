@@ -327,6 +327,43 @@ it('shows only the selected ministry column and writes a column rule', async () 
   view.unmount()
 })
 
+it.each([
+  ['telegram_dm', 'person', '11', 'Telegram private message'],
+  ['telegram_dm_group', 'group', '5', 'Telegram linked members'],
+  ['telegram_chat', 'group', '5', 'Telegram mapped chat'],
+  ['telegram_both', 'group', '5', 'Telegram chat and linked members'],
+] as const)('saves a %s rule for the matching recipient', async (delivery, _kind, targetId, label) => {
+  const view = await render()
+  await button(view, 'Add rule').trigger('click')
+  await view.get('[name="activity-type"]').setValue('sermon.created')
+  await view.get('[name="delivery"]').setValue(delivery)
+  expect(view.find('[name="recipient-kind"]').exists()).toBe(false)
+  await view.get('[name="recipient"]').setValue(targetId)
+  await view.get('form').trigger('submit')
+  await flushPromises()
+  expect(api.post).toHaveBeenCalledWith(path, expect.objectContaining({ targetKind: delivery, targetId }))
+  view.unmount()
+  api.get.mockResolvedValue({ data: { ...makePage(), rules: [{ ...rule, targetKind: delivery, targetId, enabled: true }] } })
+  const shown = await render()
+  expect(shown.get('[aria-label="Configured notification rules"]').text()).toContain(label)
+  shown.unmount()
+})
+
+it('offers Telegram delivery in an embedded step editor', async () => {
+  const eventType = 'people_flow.step_entered'
+  api.get.mockResolvedValue({ data: {
+    ...makePage(), types: [{ key: eventType, label: 'Step entered', scopeKind: 'global' }],
+    flowSteps: [{ id: 9, label: 'Membership / Interview', state: 'published' }],
+  } })
+  const view = mount(NotificationRulesView, { props: { stepId: 9 } })
+  await flushPromises()
+  await view.findAll('button').find(b => b.text() === 'Add rule')!.trigger('click')
+  expect(view.get('[name="delivery"]').text()).toContain('Telegram private message')
+  await view.get('[name="delivery"]').setValue('telegram_chat')
+  expect(view.text()).toContain('Shared Telegram chats can include people outside Flocki')
+  view.unmount()
+})
+
 it('stages a rule for a new step without creating a church-wide rule', async () => {
   const eventType = 'people_flow.step_entered'
   api.get.mockResolvedValue({ data: {

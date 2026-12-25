@@ -2,6 +2,7 @@
 import PeopleFlows from './PeopleFlows.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import MapPreference from '@/components/people/MapPreference.vue'
+import TelegramPersonLink from '@/components/people/TelegramPersonLink.vue'
 import { accessIdentity, hasPermission } from '@/accessSession'
 
 import type { AxiosInstance } from 'axios'
@@ -220,6 +221,9 @@ const restorePerson = async () => {
 }
 
 const householdOf = () => person.value?.households?.[0] ?? null
+const ownPersonId = computed(() => accessIdentity.value?.person?.id ?? accessIdentity.value?.user.personId ?? null)
+const viewingOwnProfile = computed(() => Boolean(person.value?.id && ownPersonId.value && Number(ownPersonId.value) === Number(person.value.id)))
+const canManageTelegram = computed(() => hasPermission('people.edit') || hasPermission('integrations.manage'))
 
 const openAddMember = () => {
   pickedMember.value = null
@@ -585,6 +589,13 @@ const handleImageUploadFailed = () => {
           v-if="person?.id && Number(route.params.id) === Number(person.id) && person.lifecycleStatus !== 'archived' && hasPermission('people_flows.view') && hasPermission('people.view')"
           :key="person.id"
           :person-id="Number(person.id)"
+        />
+        <TelegramPersonLink
+          v-if="person?.id && person.lifecycleStatus !== 'archived'"
+          :key="'telegram-' + person.id"
+          :person-id="Number(person.id)"
+          :self-service="viewingOwnProfile"
+          :can-manage="canManageTelegram"
         />
         <div v-if="person" class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_6px_rgba(0,0,0,0.1)]">
           <div class="flex items-center gap-2 app-panel-pad py-6 sm:py-8">
