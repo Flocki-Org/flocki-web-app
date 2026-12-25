@@ -328,7 +328,7 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
         <section v-if="canManage && tab === 'Connection'" class="app-panel app-panel-pad py-5 space-y-5">
           <div v-if="!state.configured || reconnectRequired" class="space-y-3">
             <h2 class="font-semibold">{{ reconnectRequired ? 'Finish connecting the bot' : 'Connect a bot' }}</h2>
-            <p v-if="reconnectRequired" class="text-sm text-amber-800">The previous connection attempt was interrupted. Use the same bot token to reconnect. To switch bots, disconnect first.</p>
+            <p v-if="reconnectRequired" class="text-sm text-amber-800">Telegram setup needs attention. Use the same bot token to reconnect, or disconnect to remove the bot.</p>
             <ol class="list-decimal space-y-1 pl-5 text-sm text-slate-600">
               <li>Create a bot with BotFather in Telegram and copy the token.</li>
               <li>Paste the token here. Flocki checks the bot, uniqueness, and webhook.</li>
@@ -340,7 +340,7 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
             <button type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="busy || !token.trim()" @click="connect()">
               {{ reconnectRequired ? 'Reconnect Telegram' : 'Connect Telegram' }}
             </button>
-            <button v-if="state.status === 'connecting'" type="button" class="app-danger-btn ml-2" :disabled="busy" @click="disconnect">Disconnect</button>
+            <button v-if="state.configured" type="button" class="app-danger-btn ml-2" :disabled="busy" @click="disconnect">Disconnect</button>
           </div>
 
           <div v-else class="space-y-4">
