@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, inject, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue'
@@ -93,6 +93,47 @@ async function load() {
   }
 }
 watch(ministryId, load, { immediate: true })
+
+// Poll pending links only. Do not reload the board, replace cards or reset open dialogs.
+const TRELLO_POLL_MS = 5000
+let trelloTimer: ReturnType<typeof setInterval> | undefined
+let refreshingTrello = false
+let disposed = false
+
+async function refreshPendingTrello() {
+  const current = board.value
+  if (!current || loading.value || busy.value || refreshingTrello || disposed || document.hidden) return
+  const pending = new Map(current.cards
+    .filter(card => card.trello?.status === 'pending')
+    .map(card => [card.id, card]))
+  if (!pending.size) return
+  const id = ministryId.value
+  refreshingTrello = true
+  try {
+    const { data } = await axios.get<Board>(`/ministry-tasks/${id}`)
+    if (disposed || id !== ministryId.value || current !== board.value) return
+    for (const fresh of data.cards) {
+      const original = pending.get(fresh.id)
+      // A move or edit may have replaced this card while the request was in flight.
+      if (original && current.cards.find(card => card.id === fresh.id) === original
+          && original.trello?.status === 'pending' && fresh.version >= original.version) {
+        original.trello = fresh.trello
+      }
+    }
+  } catch {
+    // A temporary polling failure must not disturb task edits; retry on the next tick.
+  } finally {
+    refreshingTrello = false
+  }
+}
+
+onMounted(() => {
+  trelloTimer = setInterval(() => { void refreshPendingTrello() }, TRELLO_POLL_MS)
+})
+onBeforeUnmount(() => {
+  disposed = true
+  if (trelloTimer !== undefined) clearInterval(trelloTimer)
+})
 
 function updateCard(card: Card, message: string) {
   if (!board.value) return
