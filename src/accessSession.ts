@@ -82,6 +82,7 @@ const routePermissions: Record<string, string[]> = {
 }
 
 export function canOpenRoute(name: unknown): boolean {
+  if (name === 'people-settings') return accessIdentity.value?.superadmin === true
   if (name === 'ministry-leadership') return hasPermission('departments.view') || Boolean(accessIdentity.value?.coordinatedGroupIds?.length)
   if (name === 'attendance') return !!(accessIdentity.value?.canRecordAttendance || accessIdentity.value?.superadmin || accessIdentity.value?.ledStudyIds?.length || hasPermission('events.create'))
   if (name === 'my-tasks') return Boolean(accessIdentity.value?.user.id)
