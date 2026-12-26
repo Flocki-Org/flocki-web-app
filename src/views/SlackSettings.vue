@@ -7,10 +7,10 @@ type Names = Record<string,string>
 type LegacyRule = { owner:string; kind:string; channel:string; private:boolean; recipients:number[]; trusted_only?:boolean | null }
 type ChannelMapping = { owner:string; channel:string; trusted_only:boolean }
 type EmailMatch = { uid?:number; person_id?:number; member:string; person:string; slack_name:string; proof:string }
-type Tab = 'Connection' | 'Users' | 'Channel mappings' | 'Delivery history'
+type Tab = 'Connection' | 'People' | 'Channel mappings' | 'Delivery history'
 type Status = { manage:boolean; email_matching?:boolean; workspace?:string; muted:boolean; linked:boolean; enabled:boolean
   users: Names; owners: Names; accounts: Names; routes: LegacyRule[]; fields:Record<string,string[]>
-  profile_links?: {person_id:number; person:string; member:string}[]
+  profile_links?: {person_id:number; person:string; member:string; account_uid?:number|null; valid?:boolean}[]
   channel_mappings?: ChannelMapping[]
   jobs:{ id:string; kind:string; created:number; status:string }[] }
 const url='/integrations/slack'
@@ -19,10 +19,13 @@ const tab=ref<Tab>('Connection'), busy=ref(false), note=ref(''), uid=ref(''), me
 const noteTone=ref<'success'|'danger'|'warning'|'neutral'>('success')
 const loading=ref(true), loadError=ref(''), directoryLoading=ref(false), directoryError=ref('')
 const savedEnabled=ref(false), savedMappingCount=ref(0), deliveryFilter=ref('')
-const tabs: Tab[]=['Connection','Users','Channel mappings','Delivery history']
+const tabs: Tab[]=['Connection','People','Channel mappings','Delivery history']
 const connectionLabel=computed(()=>!state.value?.workspace?'Disconnected':!state.value.manage?'Connected':savedEnabled.value?'Enabled':'Paused')
 const connectionTone=computed(()=>!state.value?.workspace?'neutral':!state.value.manage||savedEnabled.value?'success':'warning')
 const linkedCount=computed(()=>Object.keys(state.value?.accounts ?? {}).length)
+const profileAccountIds=computed(()=>new Set((state.value?.profile_links??[]).filter(p=>p.account_uid!=null).map(p=>String(p.account_uid))))
+const legacyAccounts=computed(()=>Object.fromEntries(Object.entries(state.value?.accounts??{}).filter(([id])=>!profileAccountIds.value.has(id))))
+const linkedPeopleCount=computed(()=>Object.keys(legacyAccounts.value).length+(state.value?.profile_links?.filter(p=>p.valid!==false).length??0))
 const mappingCount=computed(()=>savedMappingCount.value)
 const setupSteps=computed(()=>[
   {label:'Connect workspace',done:!!state.value?.workspace},
@@ -38,6 +41,13 @@ function formatWhen(created:number){
   return Number.isNaN(date.getTime())?'Unknown date':date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
 }
 const matches=ref<EmailMatch[] | null>(null), selectedProofs=ref<string[]>([])
+const matchError=ref(''), matching=ref(false)
+const matchBatchSize=50
+const reviewBatch=computed(()=>(matches.value ?? []).slice(0,matchBatchSize))
+const allBatchSelected=computed(()=>reviewBatch.value.length>0 && reviewBatch.value.every(m=>selectedProofs.value.includes(m.proof)))
+function toggleBatch(){
+  selectedProofs.value=allBatchSelected.value ? [] : reviewBatch.value.map(m=>m.proof)
+}
 const route=useRoute(), router=useRouter()
 const mappingsSupported=computed(()=>Array.isArray(state.value?.channel_mappings))
 const mappingsValid=computed(()=>{
@@ -91,6 +101,7 @@ async function run(op:string, payload:object={}){
       if(op==='test'){note.value='Test message sent.';return}
     }
     await load()
+    if(['link','unlink','unlink-profile','verify','disconnect'].includes(op))resetMatches()
     if(op==='disconnect'){directory.value={channels:{},members:{}};uid.value='';member.value='';channel.value='';resetMatches()}
     note.value=op==='link'?'Verification code sent by Slack DM.':op==='channel-mappings'?'Channel mappings saved.':'Saved.'
     code.value=''
@@ -104,30 +115,31 @@ async function run(op:string, payload:object={}){
 function resetMatches(){
   matches.value=null
   selectedProofs.value=[]
+  matchError.value=''
 }
 async function reviewEmailMatches(){
-  if(busy.value)return
-  busy.value=true
-  note.value=''
-  noteTone.value='success'
+  if(busy.value || matching.value || !state.value?.manage || !state.value.workspace || !state.value.email_matching)return
+  matching.value=true
   resetMatches()
   try {matches.value=(await axios.get<EmailMatch[]>(url+'/email-matches')).data}
-  catch {note.value='Could not load email matches. Check the Slack connection and try again.';noteTone.value='danger'}
-  finally {busy.value=false}
+  catch {matchError.value='Could not load email matches. Check the Slack connection and try again.'}
+  finally {matching.value=false}
 }
 async function linkEmailMatches(){
-  if(busy.value || !selectedProofs.value.length || selectedProofs.value.length>50)return
+  if(busy.value || matching.value || !selectedProofs.value.length || selectedProofs.value.length>matchBatchSize)return
   busy.value=true
   note.value=''
   noteTone.value='success'
   try {
     const profiles=matches.value?.some(m=>m.person_id && selectedProofs.value.includes(m.proof))
     const {data}=await axios.post<{linked:number}>(url+'/email-matches',{proofs:selectedProofs.value})
-    resetMatches()
-    note.value=profiles ? 'Linked selected Slack members.' : `Linked ${data.linked} ${data.linked===1?'account':'accounts'}.`
+    matches.value=(matches.value ?? []).filter(m=>!selectedProofs.value.includes(m.proof))
+    selectedProofs.value=[]
+    note.value=profiles ? `Linked ${data.linked} ${data.linked===1?'person':'people'} to Slack.` : `Linked ${data.linked} ${data.linked===1?'account':'accounts'}.`
     await load().catch(()=>{note.value+=' Refresh to see the updated list.'})
   }catch{
     resetMatches()
+    matchError.value='The matches may have changed. Refresh matches and review them again.'
     note.value='Could not link those accounts. Reload and review the matches again.'
     noteTone.value='danger'
   }finally{busy.value=false}
@@ -141,11 +153,15 @@ async function loadDirectory(){
   finally {directoryLoading.value=false}
 }
 async function open(name:Tab){
-  if(busy.value)return
+  if(busy.value || matching.value)return
+  const previous=tab.value
   tab.value=name
   note.value=''
   if(['Delivery history','Connection'].includes(name))return
-  await loadDirectory()
+  if(name==='People' && previous!==name && state.value?.email_matching){
+    await reviewEmailMatches()
+  }
+  if(tab.value===name) await loadDirectory()
 }
 async function initialLoad(){
   loading.value=true
@@ -215,9 +231,9 @@ onMounted(async()=>{
         </div>
 
         <nav v-if="state.manage && state.workspace" class="sl-tabs" aria-label="Slack settings">
-          <button v-for="name in tabs" :key="name" type="button" :disabled="busy" :aria-pressed="tab===name" :class="{ 'sl-tab-active':tab===name }" @click="open(name)">
+          <button v-for="name in tabs" :key="name" type="button" :disabled="busy || matching" :aria-pressed="tab===name" :class="{ 'sl-tab-active':tab===name }" @click="open(name)">
             <svg v-if="name==='Connection'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1m2 6a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1" stroke-linecap="round"/></svg>
-            <svg v-else-if="name==='Users'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3H3Zm13-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <svg v-else-if="name==='People'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3H3Zm13-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <svg v-else-if="name==='Channel mappings'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 9h16M3 15h16M10 3 7 21M17 3l-3 18" stroke-linecap="round"/></svg>
             <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <span>{{ name }}</span>
@@ -225,7 +241,7 @@ onMounted(async()=>{
         </nav>
 
         <p v-if="busy || note" role="status" class="sl-alert sl-feedback" :data-tone="busy?'neutral':noteTone">{{ busy ? 'Working…' : note }}</p>
-        <fieldset :disabled="busy" class="sl-stack" :aria-busy="busy">
+        <fieldset :disabled="busy || matching" class="sl-stack" :aria-busy="busy || matching">
           <section v-if="tab==='Connection'" class="sl-stack">
             <div v-if="!state.workspace && state.manage" class="app-panel sl-onboarding">
               <div class="sl-card">
@@ -240,7 +256,7 @@ onMounted(async()=>{
                 <h3>Before you connect</h3>
                 <ol class="sl-instructions">
                   <li><span>1</span><div><strong>Choose your church workspace</strong><p>Sign in to the Slack workspace you want to connect.</p></div></li>
-                  <li><span>2</span><div><strong>Approve Flocki in Slack</strong><p>Review the requested permissions and return to Flocki.</p></div></li>
+                  <li><span>2</span><div><strong>Approve Flocki in Slack</strong><p>Review the requested permissions, including email matching, and return to Flocki.</p></div></li>
                   <li><span>3</span><div><strong>Choose where to send</strong><p>Enable delivery, link people or map channels, then configure your notification rules.</p></div></li>
                 </ol>
               </aside>
@@ -272,9 +288,9 @@ onMounted(async()=>{
               <div v-if="state.manage" class="sl-two-col">
                 <div class="app-panel sl-card sl-destination">
                   <div class="sl-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3H3Zm13-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-                  <div><h3>Direct messages</h3><p class="sl-muted mt-1">Link Flocki people to their Slack accounts.</p></div>
-                  <span class="sl-pill" :data-tone="linkedCount?'success':'neutral'">{{ linkedCount }} linked {{ linkedCount===1?'account':'accounts' }}<template v-if="state.profile_links?.length"> · {{ state.profile_links.length }} roster profiles</template></span>
-                  <button type="button" class="sl-btn sl-text" @click="open('Users')">Manage people <span aria-hidden="true">→</span></button>
+                  <div><h3>Direct messages</h3><p class="sl-muted mt-1">Find matching email addresses and approve links together.</p></div>
+                  <span class="sl-pill" :data-tone="linkedPeopleCount?'success':'neutral'">{{ linkedPeopleCount }} linked {{ linkedPeopleCount===1?'person':'people' }}</span>
+                  <button type="button" class="sl-btn sl-text" @click="open('People')">Match and manage people <span aria-hidden="true">→</span></button>
                 </div>
                 <div class="app-panel sl-card sl-destination">
                   <div class="sl-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9h16M3 15h16M10 3 7 21M17 3l-3 18" stroke-linecap="round"/></svg></div>
@@ -314,48 +330,53 @@ onMounted(async()=>{
             </template>
           </section>
 
-          <section v-if="state.manage && state.workspace && tab==='Users'" class="sl-stack">
+          <section v-if="state.manage && state.workspace && tab==='People'" class="sl-stack">
+            <div v-if="state.email_matching !== undefined" class="app-panel sl-card sl-match-card">
+              <div class="sl-section-header"><div><p class="sl-eyebrow">Recommended</p><h2>Match by email</h2><p class="sl-muted mt-1">Flocki matches email addresses from your People directory with your connected Slack workspace. Review the people before approving their links.</p></div>
+                <button v-if="!state.email_matching" type="button" class="sl-btn sl-primary" @click="run('reconnect')">Reconnect to allow email matching</button>
+                <button v-else type="button" class="sl-btn" :disabled="matching" @click="reviewEmailMatches">{{ matching?'Finding matches…':'Refresh matches' }}</button></div>
+              <p class="sl-help mt-3">No links are created until you approve. Shared or ambiguous addresses are skipped. People without a Flocki account can receive roster invitations. Linking does not create a login or grant permissions.</p>
+              <div v-if="matching" class="sl-empty" aria-live="polite">Finding email matches in Slack…</div>
+              <p v-else-if="matchError" role="alert" class="sl-alert mt-4" data-tone="danger">{{ matchError }}</p>
+              <template v-else-if="matches">
+                <div v-if="!matches.length" class="sl-empty"><strong>No unlinked, one-to-one matches found.</strong><p>Try again after updating email addresses, or link with a code.</p></div>
+                <template v-else>
+                  <div class="sl-match-toolbar">
+                    <div><strong>{{ matches.length }} {{ matches.length===1?'match':'matches' }} found</strong><p class="sl-help">{{ matches.length>matchBatchSize?'Review up to 50 at a time.':'Check that the names belong to the same person.' }}</p></div>
+                    <button type="button" class="sl-btn sl-small" @click="toggleBatch">{{ allBatchSelected?'Clear selection':matches.length>matchBatchSize?'Select first 50':'Select all matches' }}</button>
+                  </div>
+                  <ul class="sl-list sl-match-list" aria-label="Suggested account links">
+                    <li v-for="match in reviewBatch" :key="match.proof" class="sl-match-row"><label class="sl-check">
+                      <input type="checkbox" :value="match.proof" v-model="selectedProofs">
+                      <span class="sl-match-pair"><span><strong>{{ match.person }}</strong><small class="sl-help">{{ match.person_id?'Flocki person':'Flocki account' }}</small></span><span class="sl-match-arrow" aria-hidden="true">↔</span><span><strong>{{ match.slack_name }}</strong><small class="sl-help">Slack account</small></span></span>
+                    </label></li>
+                  </ul>
+                  <div class="sl-match-toolbar sl-match-footer"><p class="sl-help">{{ selectedProofs.length }} selected for approval</p><button type="button" class="sl-btn sl-primary" :disabled="!selectedProofs.length || selectedProofs.length>matchBatchSize" @click="linkEmailMatches">Link selected ({{ selectedProofs.length }})</button></div>
+                </template>
+              </template>
+            </div>
             <div class="app-panel sl-card">
               <div class="sl-section-header"><div><h2>Linked people</h2><p class="sl-muted mt-1">Choose who can receive direct messages and roster invitations.</p></div><button type="button" class="sl-btn" :disabled="directoryLoading" @click="loadDirectory">Refresh directory</button></div>
               <p v-if="directoryError" class="sl-alert mt-4" data-tone="danger" role="alert">{{ directoryError }}</p>
               <p v-else-if="directoryLoading" class="sl-help mt-3">Loading Slack directory…</p>
-              <div v-if="!linkedCount && !state.profile_links?.length" class="sl-empty"><strong>No linked people yet.</strong><p>{{ state.email_matching ? 'Find email matches or send a verification code below.' : 'Send a verification code below, or grant email matching permission if available.' }}</p></div>
+              <div v-if="!linkedCount && !state.profile_links?.length" class="sl-empty"><strong>No linked people yet.</strong><p>{{ state.email_matching ? 'Review the email matches above or send a verification code below.' : 'Send a verification code below, or grant email matching permission if available.' }}</p></div>
               <ul v-else class="sl-list" aria-label="Linked Slack people">
-                <li v-for="(slackId,id) in state.accounts" :key="id" class="sl-list-row">
+                <li v-for="(slackId,id) in legacyAccounts" :key="id" class="sl-list-row">
                   <div class="sl-list-icon"><img :src="slackMark" alt="" width="22" height="22"></div>
                   <div class="sl-list-main"><p class="font-semibold">{{ state.users?.[id] || 'Flocki account' }} <span aria-hidden="true">·</span> {{ directory.members[slackId] || slackId }}</p><p class="sl-help">Verified Slack account</p></div>
                   <span class="sl-pill" data-tone="success">Verified</span>
                 </li>
                 <li v-for="link in state.profile_links" :key="'profile-'+link.person_id" class="sl-list-row">
                   <div class="sl-list-icon"><img :src="slackMark" alt="" width="22" height="22"></div>
-                  <div class="sl-list-main"><p class="font-semibold">{{ link.person }} · {{ directory.members[link.member] || link.member }}</p><p class="sl-help">Linked People profile · Roster invitations only</p></div>
-                  <div class="sl-list-actions"><span class="sl-pill" data-tone="success">Linked</span><button type="button" class="sl-btn sl-small sl-danger" @click="run('unlink-profile',{person_id:link.person_id})">Unlink profile</button></div>
+                  <div class="sl-list-main"><p class="font-semibold">{{ link.person }} · {{ directory.members[link.member] || link.member }}</p><p class="sl-help">{{ link.valid===false?'Email or profile changed · unlink and review again':link.account_uid!=null?'Linked People profile · Account notifications and roster invitations':'Linked People profile · Roster invitations only' }}</p></div>
+                  <div class="sl-list-actions"><span class="sl-pill" :data-tone="link.valid===false?'warning':'success'">{{ link.valid===false?'Review needed':'Linked' }}</span><button type="button" class="sl-btn sl-small sl-danger" @click="run('unlink-profile',{person_id:link.person_id})">Unlink profile</button></div>
                 </li>
               </ul>
             </div>
-            <div v-if="state.email_matching !== undefined" class="app-panel sl-card">
-              <div class="sl-section-header"><div><p class="sl-eyebrow">Recommended</p><h2>Match by email</h2><p class="sl-muted mt-1">Review exact, one-to-one email matches before linking anyone.</p></div>
-                <button v-if="!state.email_matching" type="button" class="sl-btn" @click="run('reconnect')">Reconnect to allow email matching</button>
-                <button v-else type="button" class="sl-btn sl-primary" @click="reviewEmailMatches">Find email matches</button></div>
-              <p class="sl-help mt-3">People without a Flocki account can receive roster invitations by Slack DM. Linking a profile does not create an account.</p>
-              <template v-if="matches">
-                <div v-if="!matches.length" class="sl-empty"><strong>No unlinked, one-to-one matches found.</strong><p>Try again after updating email addresses, or link with a code.</p></div>
-                <template v-else>
-                  <ul class="sl-list" aria-label="Suggested account links">
-                    <li v-for="match in matches" :key="match.proof" class="sl-match-row"><label class="sl-check">
-                      <input type="checkbox" :value="match.proof" v-model="selectedProofs">
-                      <span class="min-w-0"><strong>{{ match.person }}</strong><small v-if="match.person_id" class="sl-help"> · Roster invitations only</small> <span class="text-slate-400" aria-hidden="true">↔</span> Slack: {{ match.slack_name }}</span>
-                    </label></li>
-                  </ul>
-                  <p v-if="selectedProofs.length>50" class="sl-alert" data-tone="warning">Select at most 50 accounts at a time.</p>
-                  <div class="sl-actions"><button type="button" class="sl-btn sl-primary" :disabled="!selectedProofs.length || selectedProofs.length>50" @click="linkEmailMatches">Link selected ({{ selectedProofs.length }})</button></div>
-                </template>
-              </template>
-            </div>
             <div class="app-panel sl-onboarding">
-              <div class="sl-card"><p class="sl-eyebrow">Manual linking</p><h2>Link with a code</h2><p class="sl-muted mt-2">Each person confirms the code from Slack in their own settings within ten minutes.</p>
+              <div class="sl-card"><p class="sl-eyebrow">Manual linking</p><h2>Link with a code</h2><p class="sl-muted mt-2">For unmatched accounts, a person with a Flocki login can confirm a code from Slack in their own settings within ten minutes.</p>
                 <div class="sl-form">
-                  <label for="slack-user" class="sl-label">Flocki user</label>
+                  <label for="slack-user" class="sl-label">Flocki account (manual verification)</label>
                   <select id="slack-user" aria-label="Flocki user" v-model="uid" class="app-field sl-input"><option value="">Choose Flocki user</option>
                     <option v-for="(name,id) in state.users" :key="id" :value="id">{{ name }} {{ state.accounts?.[id]?' · Verified':'' }}</option></select>
                   <label for="slack-member" class="sl-label mt-2">Slack member</label>
@@ -566,6 +587,18 @@ onMounted(async()=>{
 .sl-check input:focus-visible { outline: 2px solid #0284c7; outline-offset: 3px; }
 .sl-advanced-body { border-top: 1px solid #e2e8f0; }
 .sl-link { color: #0369a1; text-decoration: underline; font-weight: 600; }
+.sl-match-card { border-top: 3px solid #0284c7; }
+.sl-match-toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 12px; margin-top: 14px; background: #f0f9ff; border-radius: 9px; color: #334155; font-size: 13px; }
+.sl-match-list { max-height: 420px; overflow-y: auto; margin-top: 8px; padding-inline: 4px; }
+.sl-match-pair { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); gap: 12px; align-items: center; }
+.sl-match-pair small { display: block; }
+.sl-match-arrow { color: #94a3b8; }
+.sl-match-footer { background: #f8fafc; }
+@media (max-width: 500px) {
+  .sl-match-pair { grid-template-columns: minmax(0,1fr); gap: 5px; }
+  .sl-match-arrow { display: none; }
+  .sl-match-footer .sl-primary { width: 100%; }
+}
 .sl-match-row { padding: 12px 0; border-top: 1px solid #e2e8f0; overflow-wrap: anywhere; }
 .sl-mappings { display: grid; gap: 12px; margin-top: 18px; }
 .sl-mapping { display: grid; gap: 12px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 12px; min-width: 0; }
