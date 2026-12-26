@@ -41,6 +41,11 @@ export const defaultMenu: MenuSection[] = [
     svgIcon: "M5 3h4V1h6v2h4v19H5zm2 2v15h10V5h-2v2H9V5zm1 9 2-2 2 2 3-4 2 1-5 6z"
   },
   {
+    name: "Reports",
+    to: { name: "reports" },
+    svgIcon: "M4 3h16v18H4zM7 6v12h10v-2H9v-3h2v-2H9V8h8V6z",
+  },
+  {
     name: "People",
     to: {
       name: 'people'

@@ -139,6 +139,7 @@ const router = createRouter({
         {
           path: 'my-tasks', name: 'my-tasks', component: () => import('@/views/People/PeopleFlows.vue'),
         },
+        { path: 'reports', name: 'reports', component: () => import('@/views/Reports/ReportsView.vue') },
         {
           path: 'people/flows/:flowId?', name: 'people-flows', component: () => import('@/views/People/PeopleFlows.vue'),
         },
