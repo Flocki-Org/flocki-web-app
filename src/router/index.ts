@@ -88,7 +88,7 @@ const router = createRouter({
         {
           path: 'people/settings',
           name: 'people-settings',
-          redirect: { name: 'people' },
+          component: () => import('@/views/People/CustomFieldsSettings.vue'),
         },
         {
           path: 'people',

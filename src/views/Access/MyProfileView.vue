@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
+import CustomFieldProfile from '@/components/people/CustomFieldProfile.vue'
 import ProfileAvatar from '@/components/ProfileAvatar.vue'
 import { accessIdentity, hasPermission, setAccessIdentity, type AccessIdentity } from '@/accessSession'
 import { axios } from '@/axios'
@@ -165,6 +166,7 @@ function removePhoto() {
         </aside>
       </div>
       <p v-else class="text-sm text-slate-500" role="status">Loading your profile…</p>
+      <CustomFieldProfile v-if="ownPersonId" own :key="ownPersonId" class="mt-6" />
     </main>
   </div>
 </template>

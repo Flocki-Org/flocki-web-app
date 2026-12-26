@@ -150,6 +150,7 @@ export const defaultMenu: MenuSection[] = [
       { name: "Church details", to: { name: 'church-settings' }, openForPath: '/settings/church' },
       { name: 'Notification rules', to: { name: 'notification-rules' }, openForPath: '/settings/notifications' },
       { name: "Integrations", key: "slack-settings", to: { name: "integrations" }, openForPath: "/settings/integrations" },
+      { name: 'People custom fields', to: { name: 'people-settings' }, openForPath: '/people/settings' },
       { name: 'Flow defaults', to: { name: 'flow-settings' }, openForPath: '/settings/people-flows' },
       { name: "Menu order", to: { name: 'menu-order' }, openForPath: '/settings/menu' },
       { name: "Users & Access", to: { name: 'users-and-access' }, openForPath: '/settings/access' },

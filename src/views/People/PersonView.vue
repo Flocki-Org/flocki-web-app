@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import PeopleFlows from './PeopleFlows.vue'
+import CustomFieldProfile from '@/components/people/CustomFieldProfile.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import MapPreference from '@/components/people/MapPreference.vue'
 import TelegramPersonLink from '@/components/people/TelegramPersonLink.vue'
@@ -532,19 +533,7 @@ const handleImageUploadFailed = () => {
             </tbody>
           </table>
         </div>
-        <div v-if="person?.customFields?.length" class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)]">
-          <div class="flex items-center app-panel-pad py-6 sm:py-8">
-            <h2 class="grow text-gray-700">Additional details</h2>
-          </div>
-          <table class="table-auto w-full text-left text-sm">
-            <tbody>
-              <tr v-for="field in person.customFields" :key="field.fieldId" class="odd:bg-gray-50 even:bg-white">
-                <td class="py-3 pl-4 sm:py-4 sm:pl-6 lg:pl-10 text-gray-500 w-2/5 align-top">{{ field.name }}</td>
-                <td class="py-4 pr-4 break-words">{{ formatCustomValue(field.value) }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <CustomFieldProfile v-if="person && (accessIdentity?.superadmin || hasPermission('custom_fields.view'))" :person-id="person.id" :key="person.id" />
         <div v-if="hasPermission('addresses.view') || person?.canEditHomeAddress" class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_6px_rgba(0,0,0,0.1)]">
           <div class="flex items-center app-panel-pad py-6 sm:py-8">
             <h2 class="grow text-gray-700">Address</h2>
