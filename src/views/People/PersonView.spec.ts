@@ -3,6 +3,7 @@ import { createPinia } from 'pinia'
 import { createORM } from 'pinia-orm'
 import { expect, it, vi } from 'vitest'
 import PersonView from './PersonView.vue'
+import { emptyField } from '@/components/people/customFields'
 
 const { hasPermission, routeParams } = vi.hoisted(() => ({
   hasPermission: vi.fn(),
@@ -17,14 +18,20 @@ vi.mock('vue-router', () => ({
   onBeforeRouteUpdate: vi.fn(),
 }))
 
-async function render(canViewFlows: boolean, status = 'visitor') {
+async function render(canViewFlows: boolean, status = 'visitor', custom = false) {
   const id = Number(routeParams.id) + 1
   routeParams.id = String(id)
   hasPermission.mockImplementation((key: string) =>
-    key === 'people.view' || (canViewFlows && key === 'people_flows.view'))
+    key === 'people.view' || (canViewFlows && key === 'people_flows.view') || (custom && key === 'custom_fields.view'))
   const get = vi.fn(async (path: string) => {
     if (path === `/people/${id}`) {
       return { data: { id, firstName: 'Alexandra', lastName: 'Nkosi', lifecycleStatus: status } }
+    }
+    if (path === `/people/${id}/custom-fields/profile`) {
+      return { data: { revision: 'sample', sections: [
+        {id:1,name:'Serving preferences',displayOrder:0,fields:[{...emptyField(1),id:9,name:'Availability',value:'Sundays',canEdit:true}]},
+        {id:2,name:'Training',displayOrder:10,fields:[{...emptyField(2),id:10,name:'Certification',value:'Completed',canEdit:false}]},
+      ] } }
     }
     if (path === '/people-flows') {
       return { data: [{ id: 7, name: 'Visitor follow-up', steps: [{ id: 3, name: 'Welcome call' }] }] }
@@ -65,3 +72,33 @@ it.each([[false, 'visitor'], [true, 'archived']] as const)(
     view.unmount()
   },
 )
+
+
+it('shows the original profile first and exposes each permitted custom section as a top-level tab', async () => {
+  const {view,get,id} = await render(true, 'visitor', true)
+  const tabs = view.get('[role="tablist"]')
+  expect(tabs.findAll('[role="tab"]').map(tab=>tab.text())).toEqual(['Profile','Serving preferences','Training'])
+  expect(tabs.findAll('[role="tab"]')[0]?.attributes('aria-selected')).toBe('true')
+  expect(view.get('.app-detail-grid').isVisible()).toBe(true)
+  expect(view.get('.app-detail-aside').text()).toContain('Active flows')
+  expect(view.text()).not.toContain('Availability')
+  await tabs.findAll('[role="tab"]')[1]!.trigger('click')
+  expect(view.get('[id$="-main-panel"]').attributes('style')).toContain('display: none')
+  expect(view.get('[id$="-custom-panel"]').text()).toContain('Availability')
+  expect(view.find('nav[aria-label="Custom profile sections"]').exists()).toBe(false)
+  await tabs.findAll('[role="tab"]')[2]!.trigger('click')
+  expect(view.text()).toContain('Certification')
+  expect(view.findAll('button').some(b=>b.text()==='Edit details' && b.classes().includes('app-action-secondary'))).toBe(false)
+  await tabs.findAll('[role="tab"]')[0]!.trigger('click')
+  expect(view.get('.app-detail-grid').isVisible()).toBe(true)
+  expect(get.mock.calls.filter(call=>call[0]===`/people/${id}/custom-fields/profile`)).toHaveLength(1)
+  view.unmount()
+})
+
+it('does not request or display custom tabs without permission', async () => {
+  const {view,get,id} = await render(false)
+  expect(view.find('[role="tablist"]').exists()).toBe(false)
+  expect(get).not.toHaveBeenCalledWith(`/people/${id}/custom-fields/profile`)
+  expect(view.get('.app-detail-grid').isVisible()).toBe(true)
+  view.unmount()
+})

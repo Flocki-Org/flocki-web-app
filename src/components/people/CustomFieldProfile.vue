@@ -1,13 +1,21 @@
 <script setup lang="ts">
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, nextTick, onUnmounted, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 import { axios as defaultAxios } from '@/axios'
 import { formatAnswer, errorMessage, type Answer, type FieldProfile } from './customFields'
-const props = defineProps<{ personId?: number | null; own?: boolean }>()
+const props = withDefaults(defineProps<{ personId?: number | null; own?: boolean; pageTabs?: boolean; enabled?: boolean }>(), { enabled: true })
 const api = inject<AxiosInstance>('axios', defaultAxios)
 const path = computed(() => props.own ? '/auth/me/custom-fields' : '/people/' + props.personId + '/custom-fields/profile')
 const profile = ref<FieldProfile | null>(null)
 const selected = ref<number | null>(null)
+const mainActive = ref(true)
+const tabList = ref<HTMLElement | null>(null)
+const tabPrefix = computed(() => 'person-profile-' + (props.personId ?? 'own'))
+const mainTabId = computed(() => tabPrefix.value + '-main-tab')
+const mainPanelId = computed(() => tabPrefix.value + '-main-panel')
+const customPanelId = computed(() => tabPrefix.value + '-custom-panel')
+const customTabId = (id: number | null) => tabPrefix.value + '-tab-' + (id ?? 'legacy')
+const hasTabs = computed(() => Boolean(profile.value?.sections.length))
 const editing = ref(false)
 const changes = ref<Record<number, unknown>>({})
 const failure = ref('')
@@ -18,10 +26,13 @@ const section = computed(() => profile.value?.sections.find(item => item.id === 
 async function load() {
   const request = ++generation
   editing.value = false
+  saving.value = false
+  mainActive.value = true
   profile.value = null
   changes.value = {}
   loading.value = true
   failure.value = ''
+  if (!props.enabled) { loading.value = false; return }
   try {
     const { data } = await api.get<FieldProfile>(path.value)
     if (generation !== request) return
@@ -31,13 +42,38 @@ async function load() {
     if (generation === request) failure.value = errorMessage(error)
   } finally { if (generation === request) loading.value = false }
 }
-watch(path, load, { immediate: true })
+watch([path, () => props.enabled], load, { immediate: true })
+onUnmounted(() => { generation++ })
 function startEdit() {
   changes.value = {}
   editing.value = true
   failure.value = ''
 }
-function switchTab(id: number | null) { selected.value = id; editing.value = false; changes.value = {}; failure.value = '' }
+function switchTab(id: number | null) {
+  if (editing.value || saving.value) return
+  selected.value = id
+  mainActive.value = false
+  changes.value = {}
+  failure.value = ''
+}
+function switchMain() {
+  if (editing.value || saving.value) return
+  mainActive.value = true
+  changes.value = {}
+  failure.value = ''
+}
+async function navigateTabs(event: KeyboardEvent) {
+  if (editing.value || saving.value || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
+  const buttons = Array.from(tabList.value?.querySelectorAll<HTMLButtonElement>('[role="tab"]') ?? [])
+  const active = buttons.indexOf(event.target as HTMLButtonElement)
+  if (active < 0 || !buttons.length) return
+  event.preventDefault()
+  const index = event.key === 'Home' ? 0 : event.key === 'End' ? buttons.length - 1
+    : (active + (event.key === 'ArrowRight' ? 1 : -1) + buttons.length) % buttons.length
+  buttons[index]?.click()
+  await nextTick()
+  buttons[index]?.focus()
+}
 function value(field: Answer) {
   return Object.prototype.hasOwnProperty.call(changes.value, field.id) ? changes.value[field.id] : field.value
 }
@@ -56,24 +92,46 @@ async function save() {
       revision: profile.value.revision,
       changes: Object.entries(changes.value).map(([id, val]) => ({ fieldId: Number(id), value: val === '' ? null : val })),
     })
-    if (generation === request) { profile.value = data; editing.value = false; changes.value = {} }
+    if (generation === request) {
+      profile.value = data
+      editing.value = false
+      changes.value = {}
+      if (pageTabsSelectionMissing(data)) mainActive.value = true
+    }
   } catch (error) { if (generation === request) failure.value = errorMessage(error) }
-  finally { saving.value = false }
+  finally { if (generation === request) saving.value = false }
+}
+function pageTabsSelectionMissing(data: FieldProfile) {
+  return props.pageTabs && !data.sections.some(tab => tab.id === selected.value)
 }
 function inputType(field: Answer) {
   return ({ number: 'number', decimal: 'number', date: 'date', email: 'email', phone: 'tel', url: 'url' } as Record<string,string>)[field.fieldType] || 'text'
 }
 </script>
 <template>
-  <section v-if="loading || failure || profile?.sections.length" class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+  <div>
+  <div v-if="pageTabs && (hasTabs || loading || failure)" :class="own ? 'mb-5' : 'app-page-section mb-5'">
+    <nav v-if="hasTabs" ref="tabList" role="tablist" aria-label="Person profile tabs" class="flex gap-1 overflow-x-auto border-b border-gray-200 bg-white rounded-t-lg px-2 sm:px-3" @keydown="navigateTabs">
+      <button :id="mainTabId" type="button" role="tab" :aria-selected="mainActive" :aria-controls="mainPanelId" :tabindex="mainActive ? 0 : -1" :disabled="editing || saving" class="shrink-0 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600" :class="mainActive ? 'border-sky-600 text-sky-800' : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-900'" @click="switchMain">Profile</button>
+      <button v-for="tab in profile?.sections" :id="customTabId(tab.id)" :key="tab.id ?? 'legacy'" type="button" role="tab" :aria-selected="!mainActive && section?.id === tab.id" :aria-controls="customPanelId" :tabindex="!mainActive && section?.id === tab.id ? 0 : -1" :disabled="editing || saving" class="shrink-0 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600 disabled:opacity-60" :class="!mainActive && section?.id === tab.id ? 'border-sky-600 text-sky-800' : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-900'" @click="switchTab(tab.id)">{{ tab.name }}</button>
+    </nav>
+    <p v-else-if="loading" role="status" class="text-xs text-gray-500">Loading profile tabs…</p>
+    <p v-if="editing" class="mt-2 text-xs text-gray-500">Save or cancel your changes before switching tabs.</p>
+    <p v-if="failure && mainActive" role="alert" class="mt-2 rounded-md bg-amber-50 p-3 text-sm text-amber-900">Couldn't load custom profile tabs. <button type="button" class="underline" @click="load">Retry</button></p>
+  </div>
+  <div v-if="pageTabs" v-show="mainActive" :id="mainPanelId" :role="hasTabs ? 'tabpanel' : undefined" :aria-labelledby="hasTabs ? mainTabId : undefined">
+    <slot />
+  </div>
+  <div v-if="!pageTabs || !mainActive" :class="pageTabs && !own ? 'app-page-section' : undefined">
+  <section v-if="loading || failure || profile?.sections.length" :id="pageTabs ? customPanelId : undefined" :role="pageTabs ? 'tabpanel' : undefined" :aria-labelledby="pageTabs && section ? customTabId(section.id) : undefined" class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
     <header class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
-      <div><h2 class="text-base font-semibold text-slate-800">{{ own ? 'My additional details' : 'Custom details' }}</h2><p class="text-sm text-slate-500 mt-1">Information specific to your church</p></div>
-      <button v-if="!editing && section?.fields.some(field => field.canEdit)" class="app-toolbar-btn" @click="startEdit">Edit details</button>
+      <div><h2 class="text-base font-semibold text-slate-800">{{ pageTabs ? section?.name : own ? 'My additional details' : 'Custom details' }}</h2><p class="text-sm text-slate-500 mt-1">Information specific to your church</p></div>
+      <button v-if="!editing && section?.fields.some(field => field.canEdit)" class="app-action-secondary" type="button" @click="startEdit">Edit details</button>
     </header>
     <p v-if="loading" class="p-5 text-sm text-slate-500" role="status">Loading additional details…</p>
     <div v-if="failure" class="px-5 py-3 text-sm text-red-700 bg-red-50" role="alert">{{ failure }} <button type="button" class="underline ml-2" @click="load">Reload</button></div>
     <div v-if="profile?.sections.length">
-      <nav aria-label="Custom profile sections" class="flex flex-wrap gap-2 px-5 py-3 bg-slate-50 border-b border-slate-100">
+      <nav v-if="!pageTabs" aria-label="Custom profile sections" class="flex flex-wrap gap-2 px-5 py-3 bg-slate-50 border-b border-slate-100">
         <button v-for="tab in profile.sections" :key="tab.id ?? 'legacy'" type="button" :disabled="editing || saving" :aria-pressed="section?.id === tab.id" class="rounded-lg px-3 py-2 text-sm font-medium" :class="section?.id === tab.id ? 'bg-white text-sky-800 shadow-sm ring-1 ring-slate-200' : 'text-slate-600 hover:bg-white'" @click="switchTab(tab.id)">{{ tab.name }}</button>
       </nav>
       <form v-if="section" class="p-5" @submit.prevent="save">
@@ -92,10 +150,12 @@ function inputType(field: Answer) {
           </div>
         </div>
         <div v-if="editing" class="flex justify-end flex-wrap gap-2 mt-5 pt-4 border-t border-slate-100">
-          <button class="app-toolbar-btn" type="button" :disabled="saving" @click="editing = false; changes = {}; failure = ''">Cancel</button>
-          <button class="rounded-lg bg-sky-700 text-white px-4 py-2 text-sm font-medium disabled:opacity-50" :disabled="saving || !Object.keys(changes).length">{{ saving ? 'Saving…' : 'Save changes' }}</button>
+          <button class="app-action-secondary" type="button" :disabled="saving" @click="editing = false; changes = {}; failure = ''">Cancel</button>
+          <button class="app-action-primary" type="submit" :disabled="saving || !Object.keys(changes).length">{{ saving ? 'Saving…' : 'Save changes' }}</button>
         </div>
       </form>
     </div>
   </section>
+  </div>
+  </div>
 </template>

@@ -98,6 +98,7 @@ function removePhoto() {
         <p class="mt-2 text-sm text-slate-600">Manage your personal details and see your access in Flocki.</p>
       </header>
 
+      <CustomFieldProfile own page-tabs :enabled="Boolean(ownPersonId)" :key="ownPersonId">
       <div v-if="current" class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div class="min-w-0 space-y-5">
           <section class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="photo-title">
@@ -166,7 +167,7 @@ function removePhoto() {
         </aside>
       </div>
       <p v-else class="text-sm text-slate-500" role="status">Loading your profile…</p>
-      <CustomFieldProfile v-if="ownPersonId" own :key="ownPersonId" class="mt-6" />
+      </CustomFieldProfile>
     </main>
   </div>
 </template>

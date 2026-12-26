@@ -211,3 +211,15 @@ it('only opens merge review for a superadmin with exactly two visible profiles a
   expect(post.mock.calls.some(([path]) => path === '/people/merge')).toBe(false)
   view.unmount()
 })
+
+
+it('renders Custom fields as a full-size secondary navigation action for superadmins', async () => {
+  setAccessIdentity({ user: { id: 9, email: 'admin@example.org', firstName: '', lastName: '' }, roles: [], grants: [], superadmin: true })
+  const { view } = render()
+  await flushPromises()
+  const link = view.findAllComponents(RouterLinkStub).find(item => item.text() === 'Custom fields')
+  expect(link?.props('to')).toEqual({ name: 'people-settings' })
+  expect(link?.classes()).toContain('app-action-secondary')
+  expect(link?.classes()).not.toContain('app-toolbar-btn')
+  view.unmount()
+})

@@ -376,6 +376,7 @@ const handleImageUploadFailed = () => {
         </ul>
       </div>
     </div>
+    <CustomFieldProfile page-tabs :person-id="person?.id" :enabled="Boolean(person?.id && (accessIdentity?.superadmin || hasPermission('custom_fields.view')))" :key="person?.id">
     <div class="app-detail-grid">
       <div class="app-detail-primary order-2 lg:order-1">
         <div class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_6px_rgba(0,0,0,0.1)]">
@@ -533,7 +534,6 @@ const handleImageUploadFailed = () => {
             </tbody>
           </table>
         </div>
-        <CustomFieldProfile v-if="person && (accessIdentity?.superadmin || hasPermission('custom_fields.view'))" :person-id="person.id" :key="person.id" />
         <div v-if="hasPermission('addresses.view') || person?.canEditHomeAddress" class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_6px_rgba(0,0,0,0.1)]">
           <div class="flex items-center app-panel-pad py-6 sm:py-8">
             <h2 class="grow text-gray-700">Address</h2>
@@ -668,6 +668,7 @@ const handleImageUploadFailed = () => {
         </div>
       </div>
     </div>
+    </CustomFieldProfile>
   </div>
   <!-- Profile Image View -->
   <div v-if="profileImageViewVisible" class="fixed inset-0 flex items-center justify-center bg-gray-800/75 p-4">
