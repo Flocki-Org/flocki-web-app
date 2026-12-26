@@ -4,13 +4,17 @@ import type { AxiosInstance } from 'axios'
 import { axios as defaultAxios } from '@/axios'
 import ConditionGroup from '@/components/reports/ConditionGroup.vue'
 import { duplicate, format, isGroup, isRelation, type Group, type Catalogue, type Report, type Result, type Saved, type Template } from '@/components/reports/types'
+import { groupTemplates, reportTypeHelp } from '@/components/reports/presentation'
 const api=inject<AxiosInstance>('axios',defaultAxios)
 const catalogue=ref<Catalogue|null>(null), saved=ref<Saved[]>([]), loading=ref(true), busy=ref(false)
 const error=ref(''), notice=ref(''), query=ref(''), tab=ref<'saved'|'templates'>('saved')
+const templateQuery=ref('')
 const editing=ref(false), id=ref<number|null>(null), revision=ref<number|null>(null), title=ref(''), description=ref(''), favourite=ref(false)
 const definition=ref<Report|null>(null), result=ref<Result|null>(null), offset=ref(0)
 const dataset=computed(()=>catalogue.value?.datasets.find(d=>d.key===definition.value?.dataset))
 const filtered=computed(()=>saved.value.filter(r=>[r.title,r.description].some(v=>v.toLowerCase().includes(query.value.toLowerCase()))))
+const templateGroups=computed(()=>groupTemplates(catalogue.value?.templates??[],templateQuery.value))
+const datasetHelp=computed(()=>dataset.value ? reportTypeHelp[dataset.value.key] ?? dataset.value.grain : '')
 const fieldPicker=ref('')
 const trendMax=computed(()=>Math.max(1,...(result.value?.trend||[]).flatMap(point=>[point.room_count??0,point.known_minimum??0])))
 const dayLabel=(day:string)=>new Intl.DateTimeFormat(undefined,{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day+'T00:00:00Z'))
@@ -67,10 +71,15 @@ function open(report?:Saved|Template, copy=false){
   description.value=report?.description??'';favourite.value=!copy && (previous?.favourite??false)
   definition.value=report?.definition?duplicate(report.definition):{schema_version:1,dataset:first.key,columns:[...first.defaults],filters:{logic:'all',children:[]},sort:[]}
 }
-function changeDataset(key:string){
+function changeDataset(event:Event){
+  const select=event.target as HTMLSelectElement
+  const key=select.value
   const d=catalogue.value?.datasets.find(d=>d.key===key)
   if(!d||!definition.value||key===definition.value.dataset)return
-  if(!window.confirm('Change report type? Existing conditions and columns will be replaced.'))return
+  if(!window.confirm('Change report type? Existing conditions and columns will be replaced.')){
+    select.value=definition.value.dataset
+    return
+  }
   definition.value={schema_version:1,dataset:key,columns:[...d.defaults],filters:{logic:'all',children:[]},sort:[]}
 }
 function addColumn(){if(definition.value && fieldPicker.value && !definition.value.columns.includes(fieldPicker.value)){definition.value.columns.push(fieldPicker.value);fieldPicker.value=''}}
@@ -131,13 +140,21 @@ function back(){editing.value=false;definition.value=null;result.value=null;erro
           <button type="button" class="report-tab" :class="{selected:tab==='saved'}" @click="tab='saved'">My reports <span>{{ saved.length }}</span></button>
           <button type="button" class="report-tab" :class="{selected:tab==='templates'}" @click="tab='templates'">Templates</button>
           <input v-if="tab==='saved'" v-model="query" class="report-input ml-auto" aria-label="Search saved reports" placeholder="Search reports"/>
+          <input v-else v-model="templateQuery" type="search" class="report-input report-template-search ml-auto" aria-label="Search templates" placeholder="Search templates"/>
         </div>
-        <div v-if="tab==='templates'" class="report-grid">
-          <article v-for="template in catalogue.templates" :key="template.key" class="report-panel template-card">
-            <span class="report-category">{{ catalogue.datasets.find(d=>d.key===template.definition.dataset)?.label }}</span>
-            <h2 class="text-base font-semibold">{{ template.title }}</h2><p class="text-sm text-slate-500">{{ template.description }}</p>
-            <button class="app-action-secondary mt-auto self-start" type="button" @click="open(template)">Use template</button>
-          </article>
+        <div v-if="tab==='templates'" class="report-panel report-template-list">
+          <p v-if="!templateGroups.length" class="text-center py-8 text-slate-500" role="status">{{templateQuery.trim()?'No templates match your search.':'No report templates are available.'}}</p>
+          <section v-for="group in templateGroups" :key="group.label" class="report-template-group">
+            <h2 class="report-template-heading">{{group.label}}</h2>
+            <button v-for="template in group.templates" :key="template.key" class="report-template-row" type="button" :aria-label="template.title" :aria-describedby="'template-description-'+template.key" @click="open(template)">
+              <svg class="report-template-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l5 5v13H5V3h2zm7 0v6h5M9 17v-3m3 3v-5m3 5v-2"/></svg>
+              <span class="report-template-text">
+                <span class="report-template-title">{{template.title}}</span>
+                <span :id="'template-description-'+template.key" class="report-template-description">{{template.description}}</span>
+              </span>
+              <svg class="report-template-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </section>
         </div>
         <div v-else class="report-panel">
           <div v-if="!filtered.length" class="text-center py-8 text-slate-500"><p>{{ query?'No matching reports.':'You have no saved reports yet.' }}</p><button v-if="!query" class="app-action-secondary mt-3" @click="tab='templates'">Browse templates</button></div>
@@ -154,7 +171,11 @@ function back(){editing.value=false;definition.value=null;result.value=null;erro
               <h2 class="font-semibold text-slate-800">Report details</h2>
               <label class="report-label">Report name<input v-model="title" class="report-input" maxlength="120" placeholder="e.g. People needing follow-up"/></label>
               <label class="report-label">Description<textarea v-model="description" class="report-input" rows="2" maxlength="500" /></label>
-              <label class="report-label">Report on<select :value="definition.dataset" class="report-input" @change="changeDataset(($event.target as HTMLSelectElement).value)"><option v-for="d in catalogue?.datasets" :key="d.key" :value="d.key">{{d.label}}</option></select></label>
+              <div class="report-label">
+                <label for="report-type">Report type</label>
+                <select id="report-type" :value="definition.dataset" class="report-input" aria-describedby="report-type-help" @change="changeDataset"><option v-for="d in catalogue?.datasets" :key="d.key" :value="d.key">{{d.label}}</option></select>
+                <p id="report-type-help" class="report-type-help">{{datasetHelp}}</p>
+              </div>
               <label class="text-sm flex items-center gap-2"><input v-model="favourite" type="checkbox"/> Favourite</label>
             </section>
             <section v-if="catalogue?.attendance_series?.length && ['people','attendance','meetings','visitors'].includes(definition.dataset)" class="report-panel space-y-3">
