@@ -13,6 +13,7 @@ const card = {
 }
 
 afterEach(() => {
+  vi.useRealTimers()
   localStorage.clear()
   document.body.replaceChildren()
 })
@@ -40,7 +41,7 @@ async function setup(canManage = false, tasksEnabled = true) {
     attachTo: document.body, global: { plugins: [router], provide: { axios: { get, put, post } } },
   })
   await flushPromises()
-  return { view, get, put, post, router }
+  return { view, get, put, post, router, board }
 }
 
 it('redirects disabled ministries without loading tasks', async () => {
@@ -272,4 +273,39 @@ it('lets managers toggle completion without renaming the column', async () => {
   expect(put).toHaveBeenCalledWith('/ministry-tasks/4/columns/3', { marksCompleted: false })
   expect(done.find('[aria-label="Marks task as completed"]').exists()).toBe(false)
   view.unmount()
+})
+
+it('refreshes pending Trello badges in place, keeps the search and stops polling after sync', async () => {
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  const next = await setup()
+  const { view: boardView, get: boardGet, put: boardPut, board } = next
+  const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(false)
+  let unmounted = false
+  try {
+    boardPut.mockResolvedValueOnce({ data: { ...card, columnId: 2, version: 2, trello: { status: 'pending' } } })
+    await boardView.get('input[type=search]').setValue('hall')
+    await boardView.get('.card').trigger('dragstart')
+    await boardView.get('[aria-label="In Progress"]').trigger('drop')
+    await flushPromises()
+    expect(boardView.get('.card').text()).toContain('Trello sync pending')
+    const fresh: Board = {
+      ...board,
+      cards: [{ ...card, columnId: 2, version: 2, trello: { status: 'synced', url: 'https://trello.com/c/cardHymn' } }],
+    }
+    boardGet.mockResolvedValueOnce({ data: fresh })
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
+    expect(boardView.get('.card').text()).toContain('Synced with Trello')
+    expect(boardView.get<HTMLInputElement>('input[type=search]').element.value).toBe('hall')
+    const requests = boardGet.mock.calls.length
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(boardGet.mock.calls).toHaveLength(requests)
+    boardView.unmount()
+    unmounted = true
+    await vi.advanceTimersByTimeAsync(10000)
+    expect(boardGet.mock.calls).toHaveLength(requests)
+  } finally {
+    if (!unmounted) boardView.unmount()
+    hidden.mockRestore()
+  }
 })
