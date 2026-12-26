@@ -194,6 +194,20 @@
     @apply inline-flex h-8 w-8 items-center justify-center rounded-md border border-gray-200 bg-white text-gray-500 transition-colors hover:border-gray-300 hover:bg-gray-50 hover:text-gray-700;
   }
 
+  /* Text-labelled actions need natural width; app-toolbar-btn is icon-only. */
+  .app-action-primary,
+  .app-action-secondary {
+    @apply inline-flex min-h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border px-3.5 py-2 text-sm font-medium leading-5 no-underline shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .app-action-primary {
+    @apply border-transparent bg-sky-600 text-white hover:bg-sky-700 hover:text-white disabled:hover:bg-sky-600;
+  }
+
+  .app-action-secondary {
+    @apply border-gray-300 bg-white text-gray-700 hover:border-gray-400 hover:bg-gray-50 hover:text-gray-900 disabled:hover:border-gray-300 disabled:hover:bg-white disabled:hover:text-gray-700;
+  }
+
   .app-filter-chip {
     @apply inline-flex h-7 items-center gap-1 rounded-md bg-sky-50 px-2.5 text-xs font-medium text-sky-700;
   }

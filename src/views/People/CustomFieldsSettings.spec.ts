@@ -27,3 +27,23 @@ it('keeps existing choices stable and offers a separate field edit', async () =>
   await flushPromises()
   expect(put).toHaveBeenCalledWith('/custom-fields/2', expect.objectContaining({options:[expect.objectContaining({value:'a',label:'Introductory'})]}))
 })
+
+it('uses full-size secondary actions for tab settings, cancel and adding choices', async () => {
+  const get = vi.fn(async (path: string) => ({data: path === '/custom-fields/tabs'
+    ? [{...emptyTab(),id:1,name:'Training'}] : path === '/custom-fields'
+    ? [{...emptyField(1),id:2,name:'Training level',fieldType:'single_select',options:[]}] : []}))
+  const view = mount(CustomFieldsSettings,{global:{provide:{axios:{get}}}})
+  await flushPromises()
+  const findButton = (label: string) => view.findAll('button').find(b=>b.text()===label)!
+  expect(findButton('Tab settings').classes()).toContain('app-action-secondary')
+  expect(findButton('+ Add field').classes()).toContain('app-action-primary')
+  await findButton('Tab settings').trigger('click')
+  expect(findButton('Cancel').classes()).toContain('app-action-secondary')
+  expect(findButton('Save tab').classes()).toContain('app-action-primary')
+  await findButton('Cancel').trigger('click')
+  await view.findAll('button').find(b=>b.text().includes('Training level'))!.trigger('click')
+  expect(findButton('Add').classes()).toContain('app-action-secondary')
+  expect(findButton('Cancel').classes()).toContain('app-action-secondary')
+  expect(findButton('Save field').classes()).toContain('app-action-primary')
+  expect(view.find('.app-toolbar-btn').exists()).toBe(false)
+})

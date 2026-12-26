@@ -68,7 +68,7 @@ function inputType(field: Answer) {
   <section v-if="loading || failure || profile?.sections.length" class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
     <header class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
       <div><h2 class="text-base font-semibold text-slate-800">{{ own ? 'My additional details' : 'Custom details' }}</h2><p class="text-sm text-slate-500 mt-1">Information specific to your church</p></div>
-      <button v-if="!editing && section?.fields.some(field => field.canEdit)" class="app-toolbar-btn" @click="startEdit">Edit details</button>
+      <button v-if="!editing && section?.fields.some(field => field.canEdit)" class="app-action-secondary" type="button" @click="startEdit">Edit details</button>
     </header>
     <p v-if="loading" class="p-5 text-sm text-slate-500" role="status">Loading additional details…</p>
     <div v-if="failure" class="px-5 py-3 text-sm text-red-700 bg-red-50" role="alert">{{ failure }} <button type="button" class="underline ml-2" @click="load">Reload</button></div>
@@ -92,8 +92,8 @@ function inputType(field: Answer) {
           </div>
         </div>
         <div v-if="editing" class="flex justify-end flex-wrap gap-2 mt-5 pt-4 border-t border-slate-100">
-          <button class="app-toolbar-btn" type="button" :disabled="saving" @click="editing = false; changes = {}; failure = ''">Cancel</button>
-          <button class="rounded-lg bg-sky-700 text-white px-4 py-2 text-sm font-medium disabled:opacity-50" :disabled="saving || !Object.keys(changes).length">{{ saving ? 'Saving…' : 'Save changes' }}</button>
+          <button class="app-action-secondary" type="button" :disabled="saving" @click="editing = false; changes = {}; failure = ''">Cancel</button>
+          <button class="app-action-primary" type="submit" :disabled="saving || !Object.keys(changes).length">{{ saving ? 'Saving…' : 'Save changes' }}</button>
         </div>
       </form>
     </div>
