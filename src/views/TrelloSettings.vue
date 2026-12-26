@@ -524,8 +524,8 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
                   <button v-if="mapping.status === 'draft' || mapping.status === 'importing'" type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="openPreview(mapping)">Preview and activate</button>
                   <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="pauseMapping(mapping)">Pause mapping</button>
                   <button v-if="mapping.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="resumeMapping(mapping)">Resume mapping</button>
-                  <button v-if="mapping.status === 'active' || mapping.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping)">Reconcile</button>
-                  <button v-if="mapping.status === 'active' || mapping.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping, true)">Full reconcile</button>
+                  <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping)">Reconcile</button>
+                  <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping, true)">Full reconcile</button>
                   <button type="button" class="tr-btn tr-small tr-danger" :disabled="busy" @click="unlink(mapping)">Unlink</button>
                 </div>
               </li>

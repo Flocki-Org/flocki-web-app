@@ -129,6 +129,7 @@ export type TrelloPreviewDuplicate = {
   trelloCardId: string
   title: string | null
   localTaskIds: number[]
+  localTasks?: Array<{ id: number; title: string; column?: string | null; dueOn?: string | null }>
   autoLink: boolean
 }
 

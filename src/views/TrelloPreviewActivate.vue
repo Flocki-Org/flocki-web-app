@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   jobIsOpen,
   trelloApi,
@@ -37,6 +37,14 @@ const pollTimer = ref<number | null>(null)
 const modes = computed(() => allowedModes(props.mapping.direction))
 const pendingDuplicates = computed(() => preview.value ? unresolvedDuplicates(preview.value, decisions.value) : [])
 const canActivate = computed(() => previewReadyToActivate(preview.value, decisions.value, confirmed.value) && !previewStale.value && !jobIsOpen(job.value))
+watch([mode, baseline], () => {
+  previewStale.value = true
+  confirmed.value = false
+  // A baseline decision is part of the approved preview.
+  decisions.value = decisions.value.map(item => item.action === 'link'
+    ? { ...item, baseline: baseline.value } : item)
+})
+
 const progressLabel = computed(() => {
   if (!job.value) return ''
   const done = job.value.progress?.done ?? 0
@@ -185,7 +193,7 @@ onUnmounted(() => {
         <p class="tr-help">These cards share a title with a local task. They are not linked automatically.</p>
         <article v-for="item in preview.duplicates" :key="item.trelloCardId" class="tr-dup">
           <p><strong>{{ item.title || item.trelloCardId }}</strong></p>
-          <p class="tr-help">Trello card {{ item.trelloCardId }} · local tasks {{ item.localTaskIds.join(', ') }}</p>
+          <p class="tr-help">Choose the matching Flocki task, or keep the two tasks separate.</p>
           <div class="tr-actions">
             <button
               v-for="taskId in item.localTaskIds"
@@ -196,7 +204,12 @@ onUnmounted(() => {
               :disabled="busy"
               @click="chooseDuplicate(item.trelloCardId, 'link', taskId)"
             >
-              Link to task {{ taskId }}
+              Link to {{ item.localTasks?.find(task => task.id === taskId)?.title || 'task ' + taskId }}
+              <span v-if="item.localTasks?.find(task => task.id === taskId)" class="tr-help">
+                · {{ item.localTasks?.find(task => task.id === taskId)?.column || 'No column' }}
+                · {{ item.localTasks?.find(task => task.id === taskId)?.dueOn || 'No due date' }}
+                · #{{ taskId }}
+              </span>
             </button>
             <button type="button" class="tr-btn tr-small" :disabled="busy" @click="chooseDuplicate(item.trelloCardId, 'keep_both')">Keep both</button>
             <button type="button" class="tr-btn tr-small" :disabled="busy" @click="chooseDuplicate(item.trelloCardId, 'exclude')">Exclude</button>

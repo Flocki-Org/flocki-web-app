@@ -61,3 +61,17 @@ it('does not activate until title candidates are decided and the preview is rebu
   expect(api.activate).toHaveBeenCalledWith('map-1', 'prev-1', 2)
   view.unmount()
 })
+
+it('invalidates an approved preview when the mode or baseline is changed', async () => {
+  const view = mount(TrelloPreviewActivate, { props: { mapping }, attachTo: document.body })
+  await flushPromises()
+  await view.findAll('button').find(button => button.text() === 'Keep both')!.trigger('click')
+  await view.findAll('button').find(button => button.text() === 'Rebuild preview with decisions')!.trigger('click')
+  await flushPromises()
+  await view.get('input[type="checkbox"]').setValue(true)
+  expect(view.findAll('button').find(button => button.text() === 'Activate mapping')!.attributes('disabled')).toBeUndefined()
+  await view.get('#trello-preview-mode').setValue('new_only')
+  expect(view.findAll('button').find(button => button.text() === 'Activate mapping')!.attributes('disabled')).toBeDefined()
+  expect(api.activate).not.toHaveBeenCalled()
+  view.unmount()
+})
