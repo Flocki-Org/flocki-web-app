@@ -283,10 +283,12 @@ onUnmounted(() => {
 .tr-metadata dt { color: #64748b; margin-bottom: 3px; font-size: 12px; }
 .tr-plain-list { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 8px; font-size: 13px; }
 .tr-dup { border-top: 1px solid #e2e8f0; padding-top: 10px; }
+.tr-dup .tr-btn { white-space: normal; text-align: left; justify-content: flex-start; }
 @media (max-width: 700px) {
   .tr-card { padding: 17px; }
   .tr-input { font-size: 16px; }
   .tr-actions .tr-btn { flex: 1; }
+  .tr-dup .tr-actions .tr-btn { flex: 1 1 auto; max-width: 100%; }
   .tr-metadata { grid-template-columns: minmax(0,1fr); }
 }
 </style>
