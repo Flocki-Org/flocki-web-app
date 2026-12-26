@@ -56,6 +56,11 @@ const router = createRouter({
           component: () => import('@/views/TelegramSettings.vue'),
         },
         {
+          path: 'settings/integrations/trello',
+          name: 'trello-settings',
+          component: () => import('@/views/TrelloSettings.vue'),
+        },
+        {
           path: 'settings/notifications',
           name: 'notification-rules',
           component: () => import('@/views/NotificationRulesView.vue'),

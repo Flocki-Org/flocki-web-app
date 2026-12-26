@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import slackMark from '@/assets/slack-mark.svg'
 import telegramMark from '@/assets/telegram-mark.svg'
+import trelloMark from '@/assets/trello-mark.svg'
 
 import { computed } from 'vue'
 import { useNavigationMenu } from '@/composables/useNavigationMenu'
@@ -21,6 +22,12 @@ const integrations = [
     icon: telegramMark,
     route: 'telegram-settings',
     description: 'Connect a church Telegram bot, link people, and map groups for notifications.',
+  },
+  {
+    name: 'Trello',
+    icon: trelloMark,
+    route: 'trello-settings',
+    description: 'Connect church Trello accounts and map ministry task boards.',
   },
 ] as const
 </script>

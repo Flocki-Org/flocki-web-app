@@ -38,6 +38,8 @@ it('preserves a legacy Slack callback and known signed links on the original dem
   const church = 'https://citychurch.flocki.cloud'
   for (const path of [
     '/settings/integrations/slack?code=synthetic&state=demo',
+    '/settings/integrations/trello?code=synthetic&state=demo',
+    '/api/integrations/trello/callback?code=synthetic&state=demo',
     '/accept-invite#token=synthetic&mode=reset',
     '/roster-reply#accept.synthetic',
     '/unsubscribe#synthetic',
@@ -57,6 +59,10 @@ it('keeps ordinary legacy navigation, malformed callbacks and injected hosts on 
     '/settings/integrations/slack?state=demo',
     '/settings/integrations/slack?code=a&code=b&state=c',
     '/settings/integrations/slack?code=a&state=b&state=c',
+    '/settings/integrations/trello',
+    '/settings/integrations/trello?code=synthetic',
+    '/settings/integrations/trello?state=demo',
+    '/api/integrations/trello/callback?code=a&code=b&state=c',
     '//evil.example/accept-invite#token=synthetic',
   ]) {
     expect(legacyDemoLink(new URL(old + path))).toBeNull()

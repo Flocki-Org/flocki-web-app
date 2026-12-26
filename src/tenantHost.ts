@@ -24,13 +24,16 @@ export function churchSlugFromHost(hostname = window.location.hostname) {
 export function legacyDemoLink(location: Pick<Location, 'hostname' | 'pathname' | 'search' | 'hash'>) {
   if (location.hostname.toLowerCase() !== LEGACY_DEMO_HOST) return null
   const query = new URLSearchParams(location.search)
-  const slackCallback = location.pathname === '/settings/integrations/slack' &&
+  const oauthCallback = (path: string) => location.pathname === path &&
     query.getAll('code').length === 1 && !!query.get('code') &&
     query.getAll('state').length === 1 && !!query.get('state')
+  const slackCallback = oauthCallback('/settings/integrations/slack')
+  const trelloCallback = oauthCallback('/settings/integrations/trello') ||
+    oauthCallback('/api/integrations/trello/callback')
   const oldSignedLink = (
     ['/accept-invite', '/unsubscribe', '/roster-reply'].includes(location.pathname) && !!location.hash
   ) || /^\/notifications\/activity\/[^/]+$/.test(location.pathname)
-  if (!slackCallback && !oldSignedLink) return null
+  if (!slackCallback && !trelloCallback && !oldSignedLink) return null
   const target = new URL(LEGACY_DEMO_ORIGIN)
   target.pathname = location.pathname
   target.search = location.search
