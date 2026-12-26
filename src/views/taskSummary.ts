@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import type { Card, Flow } from '@/api/peopleFlows'
+import type { TrelloTaskLink } from '@/trelloTaskStatus'
 
 export type MinistryAssignment = {
   id: number
@@ -8,6 +9,7 @@ export type MinistryAssignment = {
   ministry: string
   column: string
   due: string | null
+  trello?: TrelloTaskLink | null
 }
 export type Summary = { flows: Flow[]; flowTasks: Card[]; ministryTasks: MinistryAssignment[] }
 export const taskCount = ref<number>()

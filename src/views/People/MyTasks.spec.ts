@@ -51,6 +51,7 @@ it("combines sources, filters shared work, and refreshes after a ministry move",
   const view = mount(PeopleFlows, { global: { provide: { axios: { get, put } }, stubs: { RouterLink: true } } })
   await flushPromises()
   expect(view.findAll(".taskItem")).toHaveLength(2)
+  expect(view.text()).not.toContain("Open in Trello")
   expect(view.get(".totals strong").text()).toBe("1")
   await view.get('[aria-label="Assignment"]').setValue("shared")
   expect(view.findAll(".taskItem")).toHaveLength(1)
@@ -64,6 +65,34 @@ it("combines sources, filters shared work, and refreshes after a ministry move",
   await flushPromises()
   expect(put).toHaveBeenCalledWith("/ministry-tasks/3/cards/7", { columnId: 2, version: 4 })
   expect(view.findAll(".taskItem")).toHaveLength(0)
+  view.unmount()
+})
+
+it("shows Trello status on mapped My Tasks rows and leaves local-only tasks unmarked", async () => {
+  const mapped = {
+    id: 7, title: "Replace switch", ministryId: 3, ministry: "Maintenance", column: "Review", due: null,
+    trello: { status: "conflict", url: "https://trello.com/c/cardSwitch" },
+  }
+  const pending = {
+    id: 8, title: "Queue lights", ministryId: 3, ministry: "Maintenance", column: "Review", due: null,
+    trello: { status: "pending" },
+  }
+  const local = { id: 9, title: "Local only", ministryId: 3, ministry: "Maintenance", column: "Waiting", due: null }
+  const get = vi.fn(async (url: string) => {
+    if (url === "/my-tasks") return { data: { flows: [], flowTasks: [], ministryTasks: [mapped, pending, local] } }
+    return { data: [] }
+  })
+  const view = mount(PeopleFlows, { global: { provide: { axios: { get } }, stubs: { RouterLink: true } } })
+  await flushPromises()
+  const rows = view.findAll(".taskItem")
+  expect(rows).toHaveLength(3)
+  const row = (title: string) => rows.find(item => item.text().includes(title))!
+  expect(row("Replace switch").text()).toContain("Trello conflict")
+  expect(row("Replace switch").get("a.trello-open").attributes("href")).toBe("https://trello.com/c/cardSwitch")
+  expect(row("Queue lights").text()).toContain("Trello sync pending")
+  expect(row("Queue lights").find("a.trello-open").exists()).toBe(false)
+  expect(row("Local only").text()).not.toContain("Trello")
+  expect(row("Local only").text()).not.toContain("Open in Trello")
   view.unmount()
 })
 
