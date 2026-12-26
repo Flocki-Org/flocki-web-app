@@ -3,6 +3,8 @@ import { createPinia } from 'pinia'
 import { createORM } from 'pinia-orm'
 import { expect, it, vi } from 'vitest'
 import PersonView from './PersonView.vue'
+import SlackPersonLink from '@/components/people/SlackPersonLink.vue'
+import TelegramPersonLink from '@/components/people/TelegramPersonLink.vue'
 import { emptyField } from '@/components/people/customFields'
 
 const { hasPermission, routeParams } = vi.hoisted(() => ({
@@ -18,11 +20,11 @@ vi.mock('vue-router', () => ({
   onBeforeRouteUpdate: vi.fn(),
 }))
 
-async function render(canViewFlows: boolean, status = 'visitor', custom = false) {
+async function render(canViewFlows: boolean, status = 'visitor', custom = false, manageSlack = false) {
   const id = Number(routeParams.id) + 1
   routeParams.id = String(id)
   hasPermission.mockImplementation((key: string) =>
-    key === 'people.view' || (canViewFlows && key === 'people_flows.view') || (custom && key === 'custom_fields.view'))
+    key === 'people.view' || (canViewFlows && key === 'people_flows.view') || (custom && key === 'custom_fields.view') || (manageSlack && key === 'integrations.manage'))
   const get = vi.fn(async (path: string) => {
     if (path === `/people/${id}`) {
       return { data: { id, firstName: 'Alexandra', lastName: 'Nkosi', lifecycleStatus: status } }
@@ -45,7 +47,7 @@ async function render(canViewFlows: boolean, status = 'visitor', custom = false)
     global: {
       plugins: [createPinia().use(createORM())],
       provide: { axios: { get } },
-      stubs: { RouterLink: RouterLinkStub, PersonAvatar: true, PersonEditor: true, ImageCropperUploader: true, Dialog: true, TelegramPersonLink: true },
+      stubs: { RouterLink: RouterLinkStub, PersonAvatar: true, PersonEditor: true, ImageCropperUploader: true, Dialog: true, TelegramPersonLink: true, SlackPersonLink: true },
     },
   })
   await flushPromises()
@@ -77,7 +79,7 @@ it.each([[false, 'visitor'], [true, 'archived']] as const)(
 it('shows the original profile first and exposes each permitted custom section as a top-level tab', async () => {
   const {view,get,id} = await render(true, 'visitor', true)
   const tabs = view.get('[role="tablist"]')
-  expect(tabs.findAll('[role="tab"]').map(tab=>tab.text())).toEqual(['Profile','Serving preferences','Training'])
+  expect(tabs.findAll('[role="tab"]').map(tab=>tab.text())).toEqual(['Profile','Serving preferences','Training','Communications'])
   expect(tabs.findAll('[role="tab"]')[0]?.attributes('aria-selected')).toBe('true')
   expect(view.get('.app-detail-grid').isVisible()).toBe(true)
   expect(view.get('.app-detail-aside').text()).toContain('Active flows')
@@ -97,8 +99,34 @@ it('shows the original profile first and exposes each permitted custom section a
 
 it('does not request or display custom tabs without permission', async () => {
   const {view,get,id} = await render(false)
-  expect(view.find('[role="tablist"]').exists()).toBe(false)
+  expect(view.get('[role="tablist"]').findAll('[role="tab"]').map(tab=>tab.text())).toEqual(['Profile','Communications'])
   expect(get).not.toHaveBeenCalledWith(`/people/${id}/custom-fields/profile`)
   expect(view.get('.app-detail-grid').isVisible()).toBe(true)
+  view.unmount()
+})
+
+
+it('moves Telegram into Communications without moving active People Flows', async () => {
+  const {view} = await render(true)
+  expect(view.find('telegram-person-link-stub').exists()).toBe(false)
+  expect(view.get('.app-detail-aside').text()).toContain('Active flows')
+  const tabs = view.get('[role="tablist"]')
+  await tabs.findAll('[role="tab"]').find(tab=>tab.text()==='Communications')!.trigger('click')
+  expect(view.get('[id$="-communications-panel"]').find('telegram-person-link-stub').exists()).toBe(true)
+  expect(view.get('[id$="-main-panel"]').attributes('style')).toContain('display: none')
+  expect(view.find('slack-person-link-stub').exists()).toBe(false)
+  await tabs.findAll('[role="tab"]')[0]!.trigger('click')
+  expect(view.get('[id$="-main-panel"]').attributes('style')).not.toContain('display: none')
+  view.unmount()
+})
+
+
+it('shows the Slack and Telegram cards together for an integration administrator', async () => {
+  const {view,id} = await render(true, 'visitor', false, true)
+  expect(view.find('slack-person-link-stub').exists()).toBe(false)
+  await view.get('[role="tablist"]').findAll('[role="tab"]').find(tab=>tab.text()==='Communications')!.trigger('click')
+  const panel = view.get('[id$="-communications-panel"]')
+  expect(panel.getComponent(SlackPersonLink).props('personId')).toBe(id)
+  expect(panel.getComponent(TelegramPersonLink).props('personId')).toBe(id)
   view.unmount()
 })
