@@ -31,3 +31,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for testing and coverage, [deployment](do
 ## Architecture
 
 [Church organisation and software access](docs/organisation-and-access.md)
+
+## Application monitoring (Sentry)
+
+Set `VITE_SENTRY_DSN` in the Vite build environment (or in an ignored
+`.env.local` for development) to turn monitoring on. Optionally set
+`VITE_SENTRY_ENVIRONMENT` and `VITE_SENTRY_RELEASE`. Tracing samples 100% in
+development and 10% elsewhere. Vue exceptions are collected across the entry
+points; error messages, component props, tenant URLs, user identity, cookies,
+request bodies, breadcrumbs, raw logs and session replay are not sent.
+The production release should use the deployment commit SHA; upload source maps
+through a build-only Sentry auth token before enabling production monitoring.

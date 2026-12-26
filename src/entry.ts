@@ -1,6 +1,9 @@
+import { initMonitoring } from './monitoring'
 import { legacyDemoLink, shouldShowApexLanding } from '@/tenantHost'
 import { leaveUnknownTenant, loadTenantBootstrap } from '@/tenantBootstrap'
 import { showStartupLoading, showStartupError } from './startupLoading'
+
+initMonitoring()
 
 async function start() {
   const legacyLink = legacyDemoLink(window.location)

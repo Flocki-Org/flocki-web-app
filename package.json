@@ -23,6 +23,7 @@
     "@fontsource-variable/newsreader": "^5.3.1",
     "@fontsource-variable/plus-jakarta-sans": "^5.3.1",
     "@headlessui/vue": "^1.7.23",
+    "@sentry/vue": "^11.29.0",
     "@websanova/vue-auth": "^4.2.1",
     "axios": "^1.21.0",
     "cropperjs": "^1.7.0",
