@@ -5,6 +5,7 @@ import AvatarBadge from '@/components/AvatarBadge.vue'
 import { shortDateTime, humanDate } from '@/utils/dates'
 import Icon from '../People/FlowIcon.vue'
 import { closeDialog, messageOf, showDialog, type Board, type Card, type TaskComment } from './ministryTasks'
+import TrelloTaskStatus from './TrelloTaskStatus.vue'
 
 const props = defineProps<{ board: Board; card?: Card; columnId: number }>()
 const emit = defineEmits<{ saved: [card: Card, message: string]; close: [] }>()
@@ -155,6 +156,7 @@ onMounted(() => {
         <span v-if="current.dueOn" class="row"><Icon name="clock" />Due {{ humanDate(current.dueOn) }}</span>
       </div>
       <p v-if="current.description" class="description">{{ current.description }}</p>
+      <TrelloTaskStatus v-if="current.trello" class="trello-dialog-status" :trello="current.trello" />
       <div class="row split controls">
         <label v-if="board.canMove">Column
           <select :value="current.columnId" :disabled="busy" @change="move($event.target as HTMLSelectElement)">
@@ -208,6 +210,7 @@ select { margin-top: 6px; }
 .summary { color: #556b81; font-size: 13px; }
 .description, article p { white-space: pre-wrap; color: #324b64; }
 .description { margin-top: 16px; }
+.trello-dialog-status { display: flex; margin-top: 14px; }
 .controls { margin-top: 18px; }
 .controls label { align-items: center; }
 .controls select { width: auto; max-width: 15rem; margin: 0; }

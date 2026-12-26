@@ -6,6 +6,7 @@ import { taskOwner, sharedReminder, type Card } from '@/api/peopleFlows'
 import { dueGroups, dueGroup, type MinistryAssignment, type Summary } from './taskSummary'
 import MinistryTaskDialog from './Ministries/MinistryTaskDialog.vue'
 import type { Board, Card as MinistryCard } from './Ministries/ministryTasks'
+import TrelloTaskStatus from './Ministries/TrelloTaskStatus.vue'
 import Icon from './People/FlowIcon.vue'
 
 const props = defineProps<Summary & { progress: boolean }>()
@@ -110,6 +111,7 @@ function reset() {
           </div>
           <h3>{{ row.title }}</h3>
           <p class="excerpt">{{ row.detail }}</p>
+          <TrelloTaskStatus v-if="row.ministry?.trello" :trello="row.ministry.trello" />
           <strong v-if="row.shared" class="shared">{{ row.owner }}</strong>
         </div>
         <div class="actions">

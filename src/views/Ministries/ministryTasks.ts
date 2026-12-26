@@ -1,4 +1,6 @@
 export type Column = { id: number; name: string; position: number; marksCompleted: boolean }
+import type { TrelloTaskLink } from '@/trelloTaskStatus'
+
 export type Card = {
   id: number
   columnId: number
@@ -9,6 +11,7 @@ export type Card = {
   dueOn: string | null
   position: number
   version: number
+  trello?: TrelloTaskLink | null
 }
 export type Person = { id: number; name: string }
 export type TaskComment = { id: number; author: string; body: string; at: string }

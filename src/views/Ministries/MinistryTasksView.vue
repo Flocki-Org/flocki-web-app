@@ -12,6 +12,8 @@ import Icon from '../People/FlowIcon.vue'
 import FlowToast from '../People/FlowToast.vue'
 import MinistryTaskDialog from './MinistryTaskDialog.vue'
 import { closeDialog, messageOf, showDialog, type Board, type Card, type Column } from './ministryTasks'
+import TrelloTaskStatus from './TrelloTaskStatus.vue'
+import { trelloCardUrl } from '@/trelloTaskStatus'
 
 const axios = inject<AxiosInstance>('axios')!
 const route = useRoute()
@@ -237,21 +239,26 @@ async function saveColumn() {
               </Menu>
             </header>
             <p v-if="!cards.length" class="empty">{{ search.trim() ? 'No matches' : 'No tasks yet' }}</p>
-            <button v-for="card in cards" :key="card.id" class="surface card" :class="{ dragging: dragging?.id === card.id }"
-              :draggable="board.canMove && !busy" :disabled="busy"
-              @dragstart="startDrag($event,card)" @dragend="endDrag" @click="task = {columnId: column.id, card}">
-              <strong>{{ card.title }}</strong>
-              <span v-if="!compact && card.description" class="preview">{{ card.description }}</span>
-              <span class="meta">
-                <span class="owner" :title="card.assigneeName || 'Unassigned'">
-                  <AvatarBadge v-if="card.assigneeName" class="avatar" :name="card.assigneeName" :identity="card.assigneePersonId" />
-                  <span :class="{ 'sr-only': compact }">{{ card.assigneeName || 'Unassigned' }}</span>
+            <div v-for="card in cards" :key="card.id" class="card-wrap">
+              <button class="surface card" :class="{ dragging: dragging?.id === card.id }"
+                :draggable="board.canMove && !busy" :disabled="busy"
+                @dragstart="startDrag($event,card)" @dragend="endDrag" @click="task = {columnId: column.id, card}">
+                <strong>{{ card.title }}</strong>
+                <span v-if="!compact && card.description" class="preview">{{ card.description }}</span>
+                <TrelloTaskStatus v-if="card.trello" :trello="card.trello" :show-link="false" />
+                <span class="meta">
+                  <span class="owner" :title="card.assigneeName || 'Unassigned'">
+                    <AvatarBadge v-if="card.assigneeName" class="avatar" :name="card.assigneeName" :identity="card.assigneePersonId" />
+                    <span :class="{ 'sr-only': compact }">{{ card.assigneeName || 'Unassigned' }}</span>
+                  </span>
+                  <time v-if="card.dueOn" :datetime="card.dueOn" :title="'Due ' + card.dueOn">
+                    <Icon name="clock" /><span class="sr-only">Due </span>{{ dayjs(card.dueOn).format('D MMM') }}
+                  </time>
                 </span>
-                <time v-if="card.dueOn" :datetime="card.dueOn" :title="'Due ' + card.dueOn">
-                  <Icon name="clock" /><span class="sr-only">Due </span>{{ dayjs(card.dueOn).format('D MMM') }}
-                </time>
-              </span>
-            </button>
+              </button>
+              <a v-if="trelloCardUrl(card.trello?.url)" class="trello-card-link" :href="trelloCardUrl(card.trello?.url)!"
+                target="_blank" rel="noopener noreferrer">Open in Trello</a>
+            </div>
             <button v-if="board.canManage" class="link add" :disabled="busy" :aria-label="'Add task to ' + column.name"
               @click="task = { columnId: column.id }"><Icon name="plus" />Add task</button>
           </section>

@@ -205,6 +205,58 @@ it('creates and renames a column without affecting its cards', async () => {
   view.unmount()
 })
 
+it('shows Trello status on mapped cards and the dialog without warning on local-only tasks', async () => {
+  const board: Board = {
+    ministryId: 4, name: 'Music', canManage: true, canMove: true,
+    columns: [{ id: 1, name: 'To Do', position: 0, marksCompleted: false }, { id: 2, name: 'Waiting', position: 1, marksCompleted: false }],
+    cards: [
+      { ...card, trello: { status: 'synced', url: 'https://trello.com/c/cardHymn' } },
+      { ...card, id: 10, title: 'Queue lights', trello: { status: 'pending' } },
+      { ...card, id: 11, title: 'Title clash', trello: { status: 'conflict', url: 'https://trello.com/c/cardClash' } },
+      { ...card, id: 12, title: 'Create failed', trello: { status: 'failed', url: 'https://trello.com/c/cardFail' } },
+      { ...card, id: 13, title: 'Moved out', columnId: 2, trello: { status: 'outside_scope', url: 'https://trello.com/c/cardOut' } },
+      { ...card, id: 14, title: 'Local only', columnId: 2 },
+    ],
+    people: [{ id: 5, name: 'Jo Smith' }],
+  }
+  const get = vi.fn(async (url: string) => {
+    if (url === '/departments/4') return { data: { tasksEnabled: true } }
+    if (url === '/ministry-tasks/4') return { data: board }
+    if (url.endsWith('/comments')) return { data: [] }
+    return { data: [] }
+  })
+  const router = createRouter({ history: createMemoryHistory(), routes: [
+    { name: 'ministry', path: '/ministries/:id', component: { template: '<div />' } },
+    { name: 'ministry-tasks', path: '/ministries/:ministryId/tasks', component: MinistryTasksView },
+  ] })
+  await router.push('/ministries/4/tasks')
+  const view = mount(MinistryTasksView, {
+    attachTo: document.body, global: { plugins: [router], provide: { axios: { get, put: vi.fn(), post: vi.fn() } } },
+  })
+  await flushPromises()
+  const cards = view.findAll('.card')
+  expect(cards[0]!.text()).toContain('Synced with Trello')
+  expect(cards[0]!.text()).not.toContain('Open in Trello')
+  expect(view.get('a.trello-card-link').attributes('href')).toBe('https://trello.com/c/cardHymn')
+  expect(cards[1]!.text()).toContain('Trello sync pending')
+  expect(cards[1]!.element.parentElement?.querySelector('a.trello-card-link')).toBeNull()
+  expect(cards[2]!.text()).toContain('Trello conflict')
+  expect(cards[3]!.text()).toContain('Trello sync failed')
+  expect(cards[4]!.text()).toContain('Outside Trello scope')
+  expect(cards[5]!.text()).not.toContain('Trello')
+  expect(cards[5]!.text()).not.toContain('Open in Trello')
+  expect(new Set(view.findAll('.trello-status').map(node => node.attributes('data-status')))).toEqual(
+    new Set(['synced', 'pending', 'conflict', 'failed', 'outside_scope']),
+  )
+  await cards[0]!.trigger('click')
+  await flushPromises()
+  const dialog = view.get('dialog')
+  expect(dialog.text()).toContain('Synced with Trello')
+  expect(dialog.get('a.trello-open').attributes('href')).toBe('https://trello.com/c/cardHymn')
+  expect(dialog.get('a.trello-open').text()).toBe('Open in Trello')
+  view.unmount()
+})
+
 it('lets managers toggle completion without renaming the column', async () => {
   const { view, put } = await setup(true)
   const done = view.get('[aria-label="Done"]')

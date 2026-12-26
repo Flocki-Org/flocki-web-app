@@ -58,6 +58,18 @@
 }
 .options button { width: 100%; border: 0; justify-content: flex-start; }
 .options .active { background: #edf6fc; color: var(--brand); }
+.card-wrap { margin-bottom: 10px; }
+.card-wrap .card { margin-bottom: 0; }
+.trello-card-link {
+  display: inline-flex;
+  margin: 4px 2px 0;
+  color: #076b98;
+  font-size: 12px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.trello-card-link:hover { text-decoration: underline; }
+.dense .card-wrap { margin-bottom: 6px; }
 button.card {
   display: grid;
   justify-content: stretch;
@@ -90,6 +102,7 @@ button.card:hover:not(:disabled) { border-color: #97bcd4; background: white; box
 time { gap: 4px; flex: none; }
 time svg { width: 15px; height: 15px; }
 .dense .card { grid-template-columns: 1fr auto; padding: 9px 11px; margin-bottom: 6px; gap: 8px; }
+.card .trello-status { grid-column: 1 / -1; }
 .dense strong { font-size: 14px; }
 .dense .meta { flex-direction: row-reverse; margin: 0; }
 .add.link { width: 100%; justify-content: flex-start; color: #48617a; }
