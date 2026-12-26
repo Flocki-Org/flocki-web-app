@@ -49,3 +49,17 @@ it('uses the API’s field casing for a nested roster batch and restores the sha
   })
   expect(response.data).toEqual([{ assigneeName: 'Team A', serviceOriginalDate: '2026-12-27', groupId: 8, state: 'draft' }])
 })
+
+it('preserves the report wire contract and opaque dotted field keys', async () => {
+  const client = await api()
+  const definition = { schema_version: 1, dataset: 'people', group_by: 'person.membership',
+    filters: { logic: 'all', children: [{ field: 'person.custom.7', op: 'all_of', value: ['a'] }] } }
+  const payload = { definition, run_token: 'preview-token' }
+  const result = { as_of: '2026-12-26T12:00:00Z', next_offset: null, run_token: 'preview-token',
+    rows: [{ key: 7, cells: { 'person.membership': 'Member', 'person.custom.7': ['a'] }, link: '/people/7' }] }
+  const response = await client.post('/reports/run', payload, { adapter: async config => {
+    expect(JSON.parse(config.data)).toEqual(payload)
+    return { data: result, status: 200, statusText: 'OK', headers: {}, config }
+  } })
+  expect(response.data).toEqual(result)
+})

@@ -23,10 +23,14 @@ const transformData = (data: unknown, func: (key: string) => string): unknown =>
   return data
 }
 
+// Reporting uses an explicitly versioned snake_case wire contract, including
+// opaque dotted result-cell keys. The generic converter would corrupt both.
+const isReportPath = (path: string) => path === '/reports' || path.startsWith('/reports/')
+
 axios.defaults.baseURL = resolveApiBaseUrl()
 
 axios.interceptors.request.use((config) => {
-  if (config.data) {
+  if (config.data && !isReportPath(apiPath(config.url))) {
     config.data = transformData(config.data, snakeCase)
   }
 
@@ -37,7 +41,7 @@ axios.interceptors.response.use((response) => {
   if (response.data) {
     const path = apiPath(response.config.url)
     // Slack directory keys are opaque IDs and role/group keys include a colon.
-    if (!path.startsWith("/integrations/slack")) response.data = transformData(response.data, camelCase)
+    if (!path.startsWith("/integrations/slack") && !isReportPath(path)) response.data = transformData(response.data, camelCase)
     // Derive the scope only from the bearer that the API accepted for this
     // identity, never from the token belonging to whatever login comes next.
     if (['/auth/me', '/auth/me/profile', '/auth/me/avatar'].includes(path) && isPlainObject(response.data)) {
