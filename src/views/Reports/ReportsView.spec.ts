@@ -18,7 +18,7 @@ it('runs an editable template, changes a typed filter and saves its definition',
   }:{id:1,title:'People waiting for follow-up',definition,description:'',revision:1,favourite:false,available:true,payload}}))
   const wrapper=mount(ReportsView,{global:{provide:{axios:{get,post}},stubs:{RouterLink:true}}})
   await flushPromises()
-  await wrapper.findAll('button').find(b=>b.text()==='Use template')!.trigger('click')
+  await wrapper.get('.report-template-row').trigger('click')
   await wrapper.get('input[aria-label="Filter value"]').setValue(18)
   await wrapper.findAll('button').find(b=>b.text()==='Run report')!.trigger('click')
   await flushPromises()
@@ -37,7 +37,7 @@ it('requires explicit attendance scope instead of silently guessing a series',as
   const get=vi.fn(async(path:string)=>({data:path==='/reports/catalogue'?mock:[]}))
   const wrapper=mount(ReportsView,{global:{provide:{axios:{get,post:vi.fn()}},stubs:{RouterLink:true}}})
   await flushPromises()
-  await wrapper.findAll('button').find(b=>b.text()==='Use template')!.trigger('click')
+  await wrapper.get('.report-template-row').trigger('click')
   const run=wrapper.findAll('button').find(b=>b.text()==='Run report')!
   expect(run.attributes('disabled')).toBeDefined()
   const picker=wrapper.findAll('select').find(s=>s.text().includes('Sunday Service'))!
@@ -55,7 +55,7 @@ it('supports multi-select custom fields, labels and grouped results',async()=>{
     rows:[{key:1,cells:{'person.name':'Demo Person',[custom.key]:['a','b']},link:null}],summary:{field:fields[0],groups:[{value:'Demo Person',count:1}],truncated:false},next_offset:null,warnings:[]}}))
   const wrapper=mount(ReportsView,{global:{provide:{axios:{get,post}},stubs:{RouterLink:true}}})
   await flushPromises()
-  await wrapper.findAll('button').find(b=>b.text()==='Use template')!.trigger('click')
+  await wrapper.get('.report-template-row').trigger('click')
   await wrapper.get('select[aria-label="Filter values"]').setValue(['a','b'])
   await wrapper.findAll('button').find(b=>b.text()==='Run report')!.trigger('click')
   await flushPromises()
@@ -105,10 +105,69 @@ it('shows attendance trend across pages, keeping recorded zero distinct from mis
   ]}}))
   const w=mount(ReportsView,{global:{provide:{axios:{get,post}},stubs:{RouterLink:true}}})
   await flushPromises()
-  await w.findAll('button').find(b=>b.text()==='Use template')!.trigger('click')
+  await w.get('.report-template-row').trigger('click')
   await w.findAll('button').find(b=>b.text()==='Run report')!.trigger('click')
   await flushPromises()
   expect(w.findAll('.trend-meeting')).toHaveLength(2)
   expect(w.findAll('.trend-zero')).toHaveLength(2)
   expect(w.findAll('.trend-unknown')).toHaveLength(2)
+})
+
+it('groups available templates by purpose, searches titles and descriptions, and keeps saved-report search independent',async()=>{
+  const mock:Catalogue={...catalogue,templates:[
+    ...catalogue.templates,
+    {key:'first-time-visitors',title:'First-time visitors needing follow-up',description:'Verified first visits',definition:{...definition,dataset:'visitors'}},
+    {key:'sunday-follow-up',title:'Sunday attendance follow-up',description:'Missing named attendance',definition:{...definition,dataset:'attendance'}},
+    {key:'stuck-task',title:'Tasks stuck in progress',description:'Open tasks more than 14 days old',definition:{...definition,dataset:'tasks'}},
+    {key:'directory',title:'People directory',description:'Choose profile fields',definition:{...definition,dataset:'people'}},
+    {key:'future-report',title:'Future report',description:'A newly introduced report',definition:{...definition,dataset:'future'}},
+  ]}
+  const get=vi.fn(async(path:string)=>({data:path==='/reports/catalogue'?mock:[{id:1,title:'Saved flow report',description:'Saved report',definition,available:true,revision:1,favourite:false,updated_at:'2026-12-26'}]}))
+  const w=mount(ReportsView,{global:{provide:{axios:{get}},stubs:{RouterLink:true}}})
+  await flushPromises()
+  await w.get('input[aria-label="Search saved reports"]').setValue('missing')
+  await w.findAll('button').find(b=>b.text()==='Templates')!.trigger('click')
+  expect(w.findAll('.report-template-heading').map(h=>h.text())).toEqual(['Pastoral care','Attendance','Ministry tasks','People & groups','Other reports'])
+  expect(w.findAll('.report-template-row')).toHaveLength(6)
+  expect(w.get('.report-template-group').text()).toContain('First-time visitors needing follow-up')
+  expect(w.text()).not.toContain('Use template')
+  const search=w.get('input[aria-label="Search templates"]')
+  await search.setValue('  NAMED attendance  ')
+  expect(w.findAll('.report-template-row').map(b=>b.attributes('aria-label'))).toEqual(['Sunday attendance follow-up'])
+  await search.setValue('stuck in progress')
+  expect(w.findAll('.report-template-row').map(b=>b.attributes('aria-label'))).toEqual(['Tasks stuck in progress'])
+  await search.setValue('pastoral care')
+  expect(w.findAll('.report-template-row')).toHaveLength(2)
+  await search.setValue('nothing matched')
+  expect(w.findAll('.report-template-row')).toHaveLength(0)
+  expect(w.text()).toContain('No templates match your search.')
+  await w.findAll('button').find(b=>b.text().startsWith('My reports'))!.trigger('click')
+  expect((w.get('input[aria-label="Search saved reports"]').element as HTMLInputElement).value).toBe('missing')
+  expect(w.text()).toContain('No matching reports.')
+  w.unmount()
+})
+
+it('explains the report type, updates its help on change and restores the selection if cancelled',async()=>{
+  const people={key:'people',label:'People',grain:'One row per person',defaults:['person.name'],fields:[
+    {key:'person.name',label:'Name',type:'text' as const,operators:['eq']},
+  ]}
+  const mock:Catalogue={...catalogue,datasets:[...catalogue.datasets,people]}
+  const get=vi.fn(async(path:string)=>({data:path==='/reports/catalogue'?mock:[]}))
+  const confirm=vi.spyOn(window,'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true)
+  const w=mount(ReportsView,{global:{provide:{axios:{get}},stubs:{RouterLink:true}}})
+  try{
+    await flushPromises()
+    await w.get('button[aria-label="People waiting for follow-up"]').trigger('click')
+    const select=w.get('#report-type')
+    expect(w.get('label[for="report-type"]').text()).toBe('Report type')
+    expect(select.attributes('aria-describedby')).toBe('report-type-help')
+    expect(w.get('#report-type-help').text()).toContain('People Flow enrolments')
+    await select.setValue('people')
+    expect((select.element as HTMLSelectElement).value).toBe('flows')
+    expect(w.get('#report-type-help').text()).toContain('People Flow enrolments')
+    await select.setValue('people')
+    expect((select.element as HTMLSelectElement).value).toBe('people')
+    expect(w.get('#report-type-help').text()).toContain('Find individual people')
+    expect(w.text()).toContain('Name')
+  }finally{confirm.mockRestore();w.unmount()}
 })
