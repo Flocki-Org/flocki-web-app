@@ -1,3 +1,4 @@
+import { monitorVueApp } from './monitoring'
 import { refreshAccessIdentity, setAccessIdentity, type AccessIdentity } from '@/accessSession'
 import { createAuth } from '@websanova/vue-auth'
 import driverHttpAxios from '@websanova/vue-auth/dist/drivers/http/axios.1.x.esm.js'
@@ -52,7 +53,7 @@ const auth = createAuth({
 })
 
 const pinia = createPinia().use(createORM())
-const app = createApp(App)
+const app = monitorVueApp(createApp(App))
 
 app.config.globalProperties.$filters = filters
 app.use(pinia)

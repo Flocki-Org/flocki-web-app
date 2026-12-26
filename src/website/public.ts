@@ -1,3 +1,4 @@
+import { monitorVueApp } from '@/monitoring'
 import { createApp } from 'vue'
 import { apiUrl } from '@/apiOrigin'
 import { showStartupLoading, showStartupError } from '@/startupLoading'
@@ -44,7 +45,7 @@ async function openWebsite() {
     meta.content = site.description || page.body.slice(0, 160)
     document.head.append(meta)
     if (site.logo) document.querySelector<HTMLLinkElement>('link[rel=icon]')!.href = image(site.logo)
-    createApp(ChurchSite, { data, slug, image }).mount(root)
+    monitorVueApp(createApp(ChurchSite, { data, slug, image })).mount(root)
     document.getElementById(location.hash.slice(1))?.scrollIntoView()
   } catch {
     applyPublicRobotsPolicy(undefined)
