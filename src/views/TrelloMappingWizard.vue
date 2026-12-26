@@ -180,7 +180,7 @@ async function createDraft() {
 
 async function saveDirectionIfNeeded() {
   if (!workspace.value || workspace.value.direction === direction.value) return
-  const updated = await trelloApi.updateMapping(workspace.value.id, direction.value)
+  const updated = await trelloApi.updateMapping(workspace.value.id, { direction: direction.value })
   workspace.value = { ...workspace.value, ...updated }
 }
 

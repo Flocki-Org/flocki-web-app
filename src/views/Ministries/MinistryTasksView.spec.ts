@@ -54,6 +54,7 @@ it('shows task details and lets a member move a card without editing it', async 
   const { view, put } = await setup()
   expect(view.findAll('h2').map(h => h.text())).toEqual(['To Do', 'In Progress', 'Done'])
   expect(view.text()).not.toContain('Add task')
+  expect(view.text()).not.toContain('Open in Trello')
   expect(view.find('.actions').exists()).toBe(false)
   await view.get('button.card').trigger('click')
   await flushPromises()

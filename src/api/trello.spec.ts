@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { classifyTrelloHealth, connectionLabel, trelloError, type TrelloConnection } from './trello'
+import { classifyTrelloHealth, connectionLabel, formatConflictValue, mappingStatusLabel, trelloError, type TrelloConnection } from './trello'
 
 const connected: TrelloConnection = {
   id: 'conn-1', status: 'connected', manage: true, memberId: 'member-1', username: 'church',
@@ -24,5 +24,7 @@ describe('classifyTrelloHealth', () => {
     expect(classifyTrelloHealth({ ...connected, status: 'paused', paused: true }).message).toContain('paused')
     expect(classifyTrelloHealth(connected).kind).toBe('ok')
     expect(connectionLabel({ ...connected, status: 'reauthorisation_required' })).toBe('Reconnect required')
+    expect(mappingStatusLabel('importing')).toBe('Importing')
+    expect(formatConflictValue(null)).toBe('—')
   })
 })

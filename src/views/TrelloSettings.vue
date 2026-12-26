@@ -4,19 +4,27 @@ import { useRoute, useRouter } from 'vue-router'
 import { axios } from '@/axios'
 import trelloMark from '@/assets/trello-mark.svg'
 import TrelloMappingWizard from '@/views/TrelloMappingWizard.vue'
+import TrelloPeopleMapping from '@/views/TrelloPeopleMapping.vue'
+import TrelloPreviewActivate from '@/views/TrelloPreviewActivate.vue'
+import TrelloConflicts from '@/views/TrelloConflicts.vue'
+import TrelloHistory from '@/views/TrelloHistory.vue'
 import {
+  CONFLICT_POLICY_LABELS,
   classifyTrelloHealth,
   connectionLabel,
   connectionTone,
+  mappingStatusLabel,
   trelloApi,
   trelloError,
   type TrelloBoardMapping,
+  type TrelloConflictPolicy,
   type TrelloConnection,
   type TrelloStatus,
+  type TrelloSyncJob,
 } from '@/api/trello'
 import { DIRECTION_LABELS } from '@/trelloMapping'
 
-type Tab = 'Connection' | 'Board mapping'
+type Tab = 'Connection' | 'Board mapping' | 'Conflicts' | 'History'
 type MinistryOption = { id: number; name: string }
 
 const route = useRoute()
@@ -36,6 +44,8 @@ const mappingLoading = ref(false)
 const ministries = ref<MinistryOption[]>([])
 const wizardOpen = ref(false)
 const editingMappingId = ref<string | null>(null)
+const peopleMappingId = ref<string | null>(null)
+const previewMapping = ref<TrelloBoardMapping | null>(null)
 
 const canManage = computed(() => Boolean(state.value?.manage))
 const connections = computed(() => state.value?.connections ?? [])
@@ -48,6 +58,7 @@ const setupSteps = computed(() => [
   { label: 'Connect Trello', done: liveConnections.value.some(item => item.status !== 'pending') },
   { label: 'Map a board', done: mappings.value.length > 0 },
   { label: 'Map columns', done: mappings.value.some(item => item.columns.length > 0) },
+  { label: 'Activate sync', done: mappings.value.some(item => item.status === 'active' || item.status === 'paused') },
 ])
 const ministryName = (id: number) => ministries.value.find(item => item.id === id)?.name || `Ministry ${id}`
 const connectionName = (connection: TrelloConnection) =>
@@ -211,9 +222,33 @@ function unlink(mapping: TrelloBoardMapping) {
   })
 }
 
+function rememberJob(job: TrelloSyncJob) {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem('trello-jobs') || '[]') as Array<{ id: string; mappingId: string; kind: string }>
+    const nextJobs = [{ id: job.id, mappingId: job.mappingId, kind: job.kind }, ...stored.filter(item => item.id !== job.id)].slice(0, 20)
+    sessionStorage.setItem('trello-jobs', JSON.stringify(nextJobs))
+  } catch { /* Storage may be disabled. */ }
+}
+
 function openWizard(mappingId: string | null = null) {
+  peopleMappingId.value = null
+  previewMapping.value = null
   editingMappingId.value = mappingId
   wizardOpen.value = true
+  tab.value = 'Board mapping'
+}
+
+function openPeople(mapping: TrelloBoardMapping) {
+  wizardOpen.value = false
+  previewMapping.value = null
+  peopleMappingId.value = mapping.id
+  tab.value = 'Board mapping'
+}
+
+function openPreview(mapping: TrelloBoardMapping) {
+  wizardOpen.value = false
+  peopleMappingId.value = null
+  previewMapping.value = mapping
   tab.value = 'Board mapping'
 }
 
@@ -221,14 +256,62 @@ async function onWizardSaved() {
   wizardOpen.value = false
   editingMappingId.value = null
   await loadMappings()
-  notice.value = 'Board mapping saved.'
+  notice.value = 'Board mapping saved. Confirm people, then preview and activate.'
+}
+
+async function onPeopleSaved() {
+  peopleMappingId.value = null
+  notice.value = 'People mappings confirmed.'
+}
+
+async function onActivated() {
+  previewMapping.value = null
+  await loadMappings()
+  notice.value = 'Mapping activation finished.'
+}
+
+function pauseMapping(mapping: TrelloBoardMapping) {
+  return run(async () => {
+    await trelloApi.pauseMapping(mapping.id)
+    await loadMappings()
+    notice.value = 'Board mapping paused.'
+  })
+}
+
+function resumeMapping(mapping: TrelloBoardMapping) {
+  return run(async () => {
+    await trelloApi.resumeMapping(mapping.id)
+    await loadMappings()
+    notice.value = 'Board mapping resumed.'
+  })
+}
+
+function reconcile(mapping: TrelloBoardMapping, full = false) {
+  return run(async () => {
+    const job = await trelloApi.reconcile(mapping.id, full)
+    rememberJob(job)
+    notice.value = full ? 'Full reconciliation queued.' : 'Incremental reconciliation queued.'
+  })
+}
+
+function changeConflictPolicy(mapping: TrelloBoardMapping, policy: string) {
+  return run(async () => {
+    await trelloApi.updateMapping(mapping.id, { conflictPolicy: policy as TrelloConflictPolicy })
+    await loadMappings()
+    notice.value = 'Conflict policy saved.'
+  })
 }
 
 async function openTab(name: Tab) {
   tab.value = name
   notice.value = ''
   actionError.value = ''
-  if (name === 'Board mapping') await Promise.all([loadMappings(), loadMinistries()])
+  wizardOpen.value = false
+  peopleMappingId.value = null
+  previewMapping.value = null
+  if (name === 'Board mapping' || name === 'Conflicts' || name === 'History') {
+    await Promise.all([loadMappings(), loadMinistries()])
+  }
 }
 
 function refreshExternal() {
@@ -297,7 +380,7 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
         </div>
 
         <nav v-if="canManage" class="tr-tabs" aria-label="Trello settings">
-          <button v-for="name in (['Connection', 'Board mapping'] as Tab[])" :key="name" type="button"
+          <button v-for="name in (['Connection', 'Board mapping', 'Conflicts', 'History'] as Tab[])" :key="name" type="button"
             :aria-pressed="tab === name" :class="{ 'tr-tab-active': tab === name }" @click="openTab(name)">
             <span>{{ name }}</span>
           </button>
@@ -390,6 +473,18 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
             @close="wizardOpen = false"
             @saved="onWizardSaved"
           />
+          <TrelloPeopleMapping
+            v-else-if="peopleMappingId"
+            :mapping-id="peopleMappingId"
+            @close="peopleMappingId = null"
+            @saved="onPeopleSaved"
+          />
+          <TrelloPreviewActivate
+            v-else-if="previewMapping"
+            :mapping="previewMapping"
+            @close="previewMapping = null"
+            @activated="onActivated"
+          />
           <div v-else class="app-panel tr-card">
             <div class="tr-section-header">
               <div>
@@ -411,15 +506,39 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
                 <div class="tr-list-icon"><img :src="trelloMark" alt="" width="25" height="25" /></div>
                 <div class="tr-list-main">
                   <p class="font-semibold text-slate-800 break-words">{{ ministryName(mapping.ministryId) }} → {{ mapping.trelloBoardName || mapping.trelloBoardId }}</p>
-                  <p class="tr-help">{{ DIRECTION_LABELS[mapping.direction] }} · {{ mapping.columns.length }} mapped {{ mapping.columns.length === 1 ? 'list' : 'lists' }} · {{ mapping.status }}</p>
+                  <p class="tr-help">{{ DIRECTION_LABELS[mapping.direction] }} · {{ mapping.columns.length }} mapped {{ mapping.columns.length === 1 ? 'list' : 'lists' }} · {{ mappingStatusLabel(mapping.status) }}</p>
+                  <label class="tr-help" :for="'conflict-policy-' + mapping.id">Conflict policy</label>
+                  <select
+                    :id="'conflict-policy-' + mapping.id"
+                    class="app-field tr-input tr-policy"
+                    :value="mapping.conflictPolicy || 'manual'"
+                    :disabled="busy"
+                    @change="changeConflictPolicy(mapping, ($event.target as HTMLSelectElement).value)"
+                  >
+                    <option v-for="(label, value) in CONFLICT_POLICY_LABELS" :key="value" :value="value">{{ label }}</option>
+                  </select>
                 </div>
                 <div class="tr-list-actions">
                   <button type="button" class="tr-btn tr-small" :disabled="busy" @click="openWizard(mapping.id)">Edit mapping</button>
+                  <button type="button" class="tr-btn tr-small" :disabled="busy" @click="openPeople(mapping)">People</button>
+                  <button v-if="mapping.status === 'draft' || mapping.status === 'importing'" type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="openPreview(mapping)">Preview and activate</button>
+                  <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="pauseMapping(mapping)">Pause mapping</button>
+                  <button v-if="mapping.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="resumeMapping(mapping)">Resume mapping</button>
+                  <button v-if="mapping.status === 'active' || mapping.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping)">Reconcile</button>
+                  <button v-if="mapping.status === 'active' || mapping.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping, true)">Full reconcile</button>
                   <button type="button" class="tr-btn tr-small tr-danger" :disabled="busy" @click="unlink(mapping)">Unlink</button>
                 </div>
               </li>
             </ul>
           </div>
+        </section>
+
+        <section v-if="canManage && tab === 'Conflicts'" class="tr-stack" :aria-busy="busy || mappingLoading">
+          <TrelloConflicts :mappings="mappings" />
+        </section>
+
+        <section v-if="canManage && tab === 'History'" class="tr-stack" :aria-busy="busy || mappingLoading">
+          <TrelloHistory :mappings="mappings" />
         </section>
       </template>
     </div>
@@ -466,6 +585,7 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
 .tr-form { display: flex; flex-direction: column; gap: 8px; margin-top: 20px; min-width: 0; }
 .tr-label { font-size: 13px; color: #334155; font-weight: 650; }
 .tr-input { min-height: 43px; min-width: 0; max-width: 100%; border-radius: 8px; font-size: 14px; }
+.tr-policy { margin-top: 6px; max-width: 220px; }
 .tr-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .tr-btn { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; flex: none; padding: 8px 14px; background: white; color: #334155; border-radius: 8px; border: 1px solid #dbe2ea; font-size: 13px; font-weight: 650; text-decoration: none; cursor: pointer; }
 .tr-btn:hover:not(:disabled) { background: #f8fafc; border-color: #94a3b8; color: #1e293b; }

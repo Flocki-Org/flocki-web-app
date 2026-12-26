@@ -6,7 +6,9 @@ const api = vi.hoisted(() => ({
   status: vi.fn(), authorize: vi.fn(), completeCallback: vi.fn(), reauthorise: vi.fn(), refresh: vi.fn(),
   revoke: vi.fn(), pause: vi.fn(), resume: vi.fn(), disconnect: vi.fn(), boards: vi.fn(), lists: vi.fn(),
   mappings: vi.fn(), createMapping: vi.fn(), mapping: vi.fn(), updateMapping: vi.fn(), deleteMapping: vi.fn(),
-  saveColumns: vi.fn(),
+  saveColumns: vi.fn(), members: vi.fn(), saveMembers: vi.fn(), preview: vi.fn(), activate: vi.fn(),
+  reconcile: vi.fn(), pauseMapping: vi.fn(), resumeMapping: vi.fn(), job: vi.fn(), conflicts: vi.fn(),
+  resolveConflict: vi.fn(), queueStatus: vi.fn(),
 }))
 const http = vi.hoisted(() => ({ get: vi.fn() }))
 const route = vi.hoisted(() => ({ query: {} as Record<string, string> }))
@@ -39,6 +41,11 @@ beforeEach(() => {
   route.query = {}
   api.status.mockResolvedValue(disconnected)
   api.mappings.mockResolvedValue([])
+  api.conflicts.mockResolvedValue([])
+  api.queueStatus.mockResolvedValue({
+    outboxPending: 0, inboxPending: 0, outboxDead: 0, inboxDead: 0,
+    oldestOutboxAgeSeconds: 0, oldestInboxAgeSeconds: 0, hasPending: false,
+  })
   http.get.mockResolvedValue({ data: [{ id: 4, name: 'Music', tasksEnabled: true, active: true }] })
   sessionStorage.clear()
 })
@@ -109,5 +116,61 @@ it('opens the mapping tab and lists saved board mappings', async () => {
   await flushPromises()
   expect(view.text()).toContain('Music → Ops')
   expect(view.text()).toContain('Bidirectional')
+  expect(view.text()).toContain('People')
+  expect(view.text()).toContain('Preview and activate')
+  view.unmount()
+})
+
+it('opens people mapping without applying name suggestions', async () => {
+  api.status.mockResolvedValue({ configured: true, manage: true, connections: [church] })
+  api.mappings.mockResolvedValue([{
+    id: 'map-1', connectionId: 'conn-1', ministryId: 4, trelloBoardId: 'board-1',
+    trelloBoardName: 'Ops', trelloOrganizationId: 'org-1', direction: 'bidirectional',
+    mappingRevision: 2, status: 'draft', columns: [],
+  }])
+  api.members.mockResolvedValue({
+    mappingId: 'map-1',
+    people: [{ id: 5, name: 'Jo Smith' }],
+    members: [{ id: 'mem-1', username: 'jo', fullName: 'Jo Smith' }],
+    mappings: [],
+    suggestions: [],
+    unmappedPeople: [{ id: 5, name: 'Jo Smith' }],
+    unmappedMembers: [{ id: 'mem-1', username: 'jo', fullName: 'Jo Smith' }],
+  })
+  const view = await render()
+  await view.findAll('button').find(button => button.text() === 'Board mapping')!.trigger('click')
+  await flushPromises()
+  await view.findAll('button').find(button => button.text() === 'People')!.trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('Names and emails are never matched automatically')
+  expect(view.text()).toContain('The API returned 0 suggestions')
+  expect((view.get('#trello-person-5').element as HTMLSelectElement).value).toBe('')
+  view.unmount()
+})
+
+it('lists conflicts and queue health from the current API', async () => {
+  api.status.mockResolvedValue({ configured: true, manage: true, connections: [church] })
+  api.mappings.mockResolvedValue([{
+    id: 'map-1', connectionId: 'conn-1', ministryId: 4, trelloBoardId: 'board-1',
+    trelloBoardName: 'Ops', trelloOrganizationId: 'org-1', direction: 'bidirectional',
+    mappingRevision: 2, status: 'active', columns: [],
+  }])
+  api.conflicts.mockResolvedValue([{
+    id: 'conf-1', taskMappingId: 'link-1', field: 'title', baseline: 'Hymn',
+    localValue: 'Hymn night', externalValue: 'Hymn evening', localVersion: 3, status: 'open',
+  }])
+  api.queueStatus.mockResolvedValue({
+    outboxPending: 2, inboxPending: 1, outboxDead: 0, inboxDead: 0,
+    oldestOutboxAgeSeconds: 12, oldestInboxAgeSeconds: 4, hasPending: true,
+  })
+  const view = await render()
+  await view.findAll('button').find(button => button.text() === 'Conflicts')!.trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('Hymn night')
+  expect(view.text()).toContain('Keep Flocki')
+  await view.findAll('button').find(button => button.text() === 'History')!.trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('Outbox pending')
+  expect(view.text()).toContain('2')
   view.unmount()
 })

@@ -51,6 +51,7 @@ it("combines sources, filters shared work, and refreshes after a ministry move",
   const view = mount(PeopleFlows, { global: { provide: { axios: { get, put } }, stubs: { RouterLink: true } } })
   await flushPromises()
   expect(view.findAll(".taskItem")).toHaveLength(2)
+  expect(view.text()).not.toContain("Open in Trello")
   expect(view.get(".totals strong").text()).toBe("1")
   await view.get('[aria-label="Assignment"]').setValue("shared")
   expect(view.findAll(".taskItem")).toHaveLength(1)
