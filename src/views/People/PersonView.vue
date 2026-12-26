@@ -4,6 +4,7 @@ import CustomFieldProfile from '@/components/people/CustomFieldProfile.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import MapPreference from '@/components/people/MapPreference.vue'
 import TelegramPersonLink from '@/components/people/TelegramPersonLink.vue'
+import SlackPersonLink from '@/components/people/SlackPersonLink.vue'
 import { accessIdentity, hasPermission } from '@/accessSession'
 
 import type { AxiosInstance } from 'axios'
@@ -225,6 +226,7 @@ const householdOf = () => person.value?.households?.[0] ?? null
 const ownPersonId = computed(() => accessIdentity.value?.person?.id ?? accessIdentity.value?.user.personId ?? null)
 const viewingOwnProfile = computed(() => Boolean(person.value?.id && ownPersonId.value && Number(ownPersonId.value) === Number(person.value.id)))
 const canManageTelegram = computed(() => hasPermission('people.edit') || hasPermission('integrations.manage'))
+const canViewSlack = computed(() => viewingOwnProfile.value || hasPermission('integrations.manage'))
 
 const openAddMember = () => {
   pickedMember.value = null
@@ -376,7 +378,7 @@ const handleImageUploadFailed = () => {
         </ul>
       </div>
     </div>
-    <CustomFieldProfile page-tabs :person-id="person?.id" :enabled="Boolean(person?.id && (accessIdentity?.superadmin || hasPermission('custom_fields.view')))" :key="person?.id">
+    <CustomFieldProfile page-tabs :communications="Boolean(person?.id && person.lifecycleStatus !== 'archived')" :person-id="person?.id" :enabled="Boolean(person?.id && (accessIdentity?.superadmin || hasPermission('custom_fields.view')))" :key="person?.id">
     <div class="app-detail-grid">
       <div class="app-detail-primary order-2 lg:order-1">
         <div class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_6px_rgba(0,0,0,0.1)]">
@@ -579,13 +581,6 @@ const handleImageUploadFailed = () => {
           :key="person.id"
           :person-id="Number(person.id)"
         />
-        <TelegramPersonLink
-          v-if="person?.id && person.lifecycleStatus !== 'archived'"
-          :key="'telegram-' + person.id"
-          :person-id="Number(person.id)"
-          :self-service="viewingOwnProfile"
-          :can-manage="canManageTelegram"
-        />
         <div v-if="person" class="rounded-lg bg-white relative overflow-hidden shadow-[0_1px_3px_rgba(0,0,0,0.1)] hover:shadow-[0_2px_6px_rgba(0,0,0,0.1)]">
           <div class="flex items-center gap-2 app-panel-pad py-6 sm:py-8">
             <router-link v-if="person.households?.[0]" class="grow" :to="{name: 'household', params: {id: person.households[0].id} }">
@@ -668,6 +663,18 @@ const handleImageUploadFailed = () => {
         </div>
       </div>
     </div>
+    <template #communications>
+      <div class="grid gap-5 lg:grid-cols-2">
+        <SlackPersonLink v-if="person?.id && canViewSlack" :person-id="Number(person.id)" :key="'slack-' + person.id" />
+        <TelegramPersonLink
+          v-if="person?.id && person.lifecycleStatus !== 'archived'"
+          :key="'telegram-' + person.id"
+          :person-id="Number(person.id)"
+          :self-service="viewingOwnProfile"
+          :can-manage="canManageTelegram"
+        />
+      </div>
+    </template>
     </CustomFieldProfile>
   </div>
   <!-- Profile Image View -->

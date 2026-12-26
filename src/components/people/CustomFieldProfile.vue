@@ -3,19 +3,23 @@ import { computed, inject, nextTick, onUnmounted, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 import { axios as defaultAxios } from '@/axios'
 import { formatAnswer, errorMessage, type Answer, type FieldProfile } from './customFields'
-const props = withDefaults(defineProps<{ personId?: number | null; own?: boolean; pageTabs?: boolean; enabled?: boolean }>(), { enabled: true })
+const props = withDefaults(defineProps<{ personId?: number | null; own?: boolean; pageTabs?: boolean; enabled?: boolean; communications?: boolean }>(), { enabled: true })
 const api = inject<AxiosInstance>('axios', defaultAxios)
 const path = computed(() => props.own ? '/auth/me/custom-fields' : '/people/' + props.personId + '/custom-fields/profile')
 const profile = ref<FieldProfile | null>(null)
 const selected = ref<number | null>(null)
 const mainActive = ref(true)
+const communicationsActive = ref(false)
+const communicationsVisited = ref(false)
 const tabList = ref<HTMLElement | null>(null)
 const tabPrefix = computed(() => 'person-profile-' + (props.personId ?? 'own'))
 const mainTabId = computed(() => tabPrefix.value + '-main-tab')
 const mainPanelId = computed(() => tabPrefix.value + '-main-panel')
 const customPanelId = computed(() => tabPrefix.value + '-custom-panel')
+const commTabId = computed(() => tabPrefix.value + '-communications-tab')
+const commPanelId = computed(() => tabPrefix.value + '-communications-panel')
 const customTabId = (id: number | null) => tabPrefix.value + '-tab-' + (id ?? 'legacy')
-const hasTabs = computed(() => Boolean(profile.value?.sections.length))
+const hasTabs = computed(() => Boolean(props.communications || profile.value?.sections.length))
 const editing = ref(false)
 const changes = ref<Record<number, unknown>>({})
 const failure = ref('')
@@ -28,6 +32,8 @@ async function load() {
   editing.value = false
   saving.value = false
   mainActive.value = true
+  communicationsActive.value = false
+  communicationsVisited.value = false
   profile.value = null
   changes.value = {}
   loading.value = true
@@ -44,6 +50,7 @@ async function load() {
 }
 watch([path, () => props.enabled], load, { immediate: true })
 onUnmounted(() => { generation++ })
+watch(() => props.communications, allowed => { if (!allowed) { communicationsVisited.value = false; if (communicationsActive.value) switchMain() } })
 function startEdit() {
   changes.value = {}
   editing.value = true
@@ -53,14 +60,22 @@ function switchTab(id: number | null) {
   if (editing.value || saving.value) return
   selected.value = id
   mainActive.value = false
+  communicationsActive.value = false
   changes.value = {}
   failure.value = ''
 }
 function switchMain() {
   if (editing.value || saving.value) return
   mainActive.value = true
+  communicationsActive.value = false
   changes.value = {}
   failure.value = ''
+}
+function switchCommunications() {
+  if (editing.value || saving.value || !props.communications) return
+  mainActive.value = false
+  communicationsActive.value = true
+  communicationsVisited.value = true
 }
 async function navigateTabs(event: KeyboardEvent) {
   if (editing.value || saving.value || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return
@@ -113,7 +128,8 @@ function inputType(field: Answer) {
   <div v-if="pageTabs && (hasTabs || loading || failure)" :class="own ? 'mb-5' : 'app-page-section mb-5'">
     <nav v-if="hasTabs" ref="tabList" role="tablist" aria-label="Person profile tabs" class="flex gap-1 overflow-x-auto border-b border-gray-200 bg-white rounded-t-lg px-2 sm:px-3" @keydown="navigateTabs">
       <button :id="mainTabId" type="button" role="tab" :aria-selected="mainActive" :aria-controls="mainPanelId" :tabindex="mainActive ? 0 : -1" :disabled="editing || saving" class="shrink-0 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600" :class="mainActive ? 'border-sky-600 text-sky-800' : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-900'" @click="switchMain">Profile</button>
-      <button v-for="tab in profile?.sections" :id="customTabId(tab.id)" :key="tab.id ?? 'legacy'" type="button" role="tab" :aria-selected="!mainActive && section?.id === tab.id" :aria-controls="customPanelId" :tabindex="!mainActive && section?.id === tab.id ? 0 : -1" :disabled="editing || saving" class="shrink-0 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600 disabled:opacity-60" :class="!mainActive && section?.id === tab.id ? 'border-sky-600 text-sky-800' : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-900'" @click="switchTab(tab.id)">{{ tab.name }}</button>
+      <button v-for="tab in profile?.sections" :id="customTabId(tab.id)" :key="tab.id ?? 'legacy'" type="button" role="tab" :aria-selected="!mainActive && !communicationsActive && section?.id === tab.id" :aria-controls="customPanelId" :tabindex="!mainActive && !communicationsActive && section?.id === tab.id ? 0 : -1" :disabled="editing || saving" class="shrink-0 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600 disabled:opacity-60" :class="!mainActive && !communicationsActive && section?.id === tab.id ? 'border-sky-600 text-sky-800' : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-900'" @click="switchTab(tab.id)">{{ tab.name }}</button>
+      <button v-if="communications" :id="commTabId" type="button" role="tab" :aria-selected="communicationsActive" :aria-controls="commPanelId" :tabindex="communicationsActive ? 0 : -1" :disabled="editing || saving" class="shrink-0 whitespace-nowrap border-b-2 px-4 py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-sky-600 disabled:opacity-60" :class="communicationsActive ? 'border-sky-600 text-sky-800' : 'border-transparent text-gray-600 hover:bg-gray-50 hover:text-gray-900'" @click="switchCommunications">Communications</button>
     </nav>
     <p v-else-if="loading" role="status" class="text-xs text-gray-500">Loading profile tabs…</p>
     <p v-if="editing" class="mt-2 text-xs text-gray-500">Save or cancel your changes before switching tabs.</p>
@@ -122,7 +138,7 @@ function inputType(field: Answer) {
   <div v-if="pageTabs" v-show="mainActive" :id="mainPanelId" :role="hasTabs ? 'tabpanel' : undefined" :aria-labelledby="hasTabs ? mainTabId : undefined">
     <slot />
   </div>
-  <div v-if="!pageTabs || !mainActive" :class="pageTabs && !own ? 'app-page-section' : undefined">
+  <div v-if="!pageTabs || (!mainActive && !communicationsActive)" :class="pageTabs && !own ? 'app-page-section' : undefined">
   <section v-if="loading || failure || profile?.sections.length" :id="pageTabs ? customPanelId : undefined" :role="pageTabs ? 'tabpanel' : undefined" :aria-labelledby="pageTabs && section ? customTabId(section.id) : undefined" class="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
     <header class="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-slate-100">
       <div><h2 class="text-base font-semibold text-slate-800">{{ pageTabs ? section?.name : own ? 'My additional details' : 'Custom details' }}</h2><p class="text-sm text-slate-500 mt-1">Information specific to your church</p></div>
@@ -156,6 +172,9 @@ function inputType(field: Answer) {
       </form>
     </div>
   </section>
+  </div>
+  <div v-if="pageTabs && communications && communicationsVisited" v-show="communicationsActive" :id="commPanelId" role="tabpanel" :aria-labelledby="commTabId" :class="own ? undefined : 'app-page-section'">
+    <slot name="communications" />
   </div>
   </div>
 </template>

@@ -5,6 +5,7 @@ import ProfileAvatar from '@/components/ProfileAvatar.vue'
 import { accessIdentity, hasPermission, setAccessIdentity, type AccessIdentity } from '@/accessSession'
 import { axios } from '@/axios'
 import TelegramPersonLink from '@/components/people/TelegramPersonLink.vue'
+import SlackPersonLink from '@/components/people/SlackPersonLink.vue'
 
 const fileInput = ref<HTMLInputElement | null>(null)
 const editing = reactive({ firstName: '', lastName: '', mobileNumber: '' })
@@ -98,7 +99,7 @@ function removePhoto() {
         <p class="mt-2 text-sm text-slate-600">Manage your personal details and see your access in Flocki.</p>
       </header>
 
-      <CustomFieldProfile own page-tabs :enabled="Boolean(ownPersonId)" :key="ownPersonId">
+      <CustomFieldProfile own page-tabs :communications="Boolean(ownPersonId)" :enabled="Boolean(ownPersonId)" :key="ownPersonId">
       <div v-if="current" class="grid gap-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         <div class="min-w-0 space-y-5">
           <section class="rounded-xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="photo-title">
@@ -140,12 +141,6 @@ function removePhoto() {
               </p>
             </div>
           </form>
-          <TelegramPersonLink
-            v-if="ownPersonId"
-            :person-id="Number(ownPersonId)"
-            self-service
-            :can-manage="canManageTelegram"
-          />
         </div>
 
         <aside class="self-start rounded-xl border border-slate-200 bg-white p-5 sm:p-6" aria-labelledby="access-title">
@@ -167,6 +162,17 @@ function removePhoto() {
         </aside>
       </div>
       <p v-else class="text-sm text-slate-500" role="status">Loading your profile…</p>
+      <template #communications>
+        <div class="grid gap-5 lg:grid-cols-2">
+          <SlackPersonLink v-if="ownPersonId" :person-id="Number(ownPersonId)" />
+          <TelegramPersonLink
+            v-if="ownPersonId"
+            :person-id="Number(ownPersonId)"
+            self-service
+            :can-manage="canManageTelegram"
+          />
+        </div>
+      </template>
       </CustomFieldProfile>
     </main>
   </div>
