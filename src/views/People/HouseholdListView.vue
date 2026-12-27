@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref,computed,inject } from 'vue'
+import { ref,shallowRef,computed,inject } from 'vue'
 import { useRouter } from 'vue-router'
 import type { AxiosInstance } from 'axios'
 import type Household from '@/models/Household'
@@ -22,7 +22,7 @@ const area = computed(()=>hasPermission('addresses.view'))
 const profiles = computed(()=>hasPermission('people.view'))
 const canCreate = computed(()=>profiles.value && area.value && hasPermission('households.create') &&
   hasPermission('addresses.create') && hasPermission('addresses.edit'))
-const rows = ref<Household[]>([])
+const rows = shallowRef<Household[]>([])
 const search = ref('')
 const size = ref('')
 const applied = ref({search:'',size:''})
