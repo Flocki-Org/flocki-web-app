@@ -94,3 +94,26 @@ jobs:
           name: my-assignments-screenshots
           path: My-Assignments-*.png
           retention-days: 3
+      - name: Check all-people layout at three widths
+        if: contains(github.head_ref, 'all-people')
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/all-people-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:5173/tests/all-people.html
+          curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
+          for variant in 1440,950 960,1040 390,1630 1280,950?assign 1160,850?category; do
+            size=${variant%%\?*}
+            page="$url"
+            if [[ "$variant" == *\?* ]]; then page="$url?${variant#*\?}"; fi
+            chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
+            $chrome --screenshot="All-People-${size%,*}.png" "$page"
+            $chrome --dump-dom "$page" > /tmp/all-people-dom
+            grep -q 'data-test="passed"' /tmp/all-people-dom || { tail -c 2000 /tmp/all-people-dom; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.head_ref, 'all-people')
+        with:
+          name: all-people-screenshots
+          path: All-People-*.png
+          retention-days: 3
