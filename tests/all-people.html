@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>All People layout</title>
+<style>body{background:#f5f6f8}#people-list.app-page{margin-left:0}</style></head>
+<body><div id="app"></div>
+<script type="module">
+import {createApp} from 'vue'
+import {createRouter,createMemoryHistory} from 'vue-router'
+import {createPinia} from 'pinia'
+import {createORM} from 'pinia-orm'
+import {filters} from '/src/utils/dates'
+import People from '/src/views/People/PeopleListView.vue'
+import {setAccessIdentity} from '/src/accessSession.ts'
+import '/src/assets/base.css'
+const params=new URLSearchParams(location.search)
+const items=['Naledi Smith','Mark Peters','Ruth Adams','Thabo Jacobs','Lydia Williams','Michael Dube','Sarah Naidoo','James Martin','Amanda Brown','David Pillay'].map((name,i)=>({
+ id:i+1,firstName:name.split(' ')[0],lastName:name.split(' ')[1],email:name.split(' ')[0].toLowerCase()+'@example.org',
+ mobileNumber:'082 555 010'+i,lifecycleStatus:['member','visitor','regular_attender','member',null][i%5],registeredDate:'2026-12-'+(21-i),categories:[]
+}))
+const router=createRouter({history:createMemoryHistory(),routes:[
+ {path:'/',name:'people',component:People},{path:'/person/:id',name:'person',component:People},
+ {path:'/settings',name:'people-settings',component:People}]})
+setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:[],superadmin:true})
+const app=createApp(People)
+app.use(router).use(createPinia().use(createORM()))
+app.config.globalProperties.$filters=filters
+app.provide('axios',{get:async path=>({data:path==='/people'?{items,page:1,size:10,total:64}:[]})})
+await router.isReady()
+app.mount('#app')
+const check=()=>{
+ const rows=[...document.querySelectorAll('tbody tr,ul[aria-label="People"] li')]
+ if(rows.length!==10 || document.documentElement.scrollWidth>innerWidth)return
+ if(!document.body.innerText.includes('Naledi'))return
+ if(params.has('assign') && !document.querySelector('.bulk-actions')){
+   rows.slice(0,2).forEach(row=>row.querySelector('input').click())
+   return
+ }
+ if(params.has('category') && !document.querySelector('[role=dialog]')){
+   document.querySelector('.app-page-header button').click()
+   return
+ }
+ if(params.has('category') && !document.body.innerText.includes('New category name'))return
+ document.body.dataset.test='passed'
+}
+new ResizeObserver(check).observe(document.body)
+setTimeout(check,500)
+setTimeout(check,1500)
+</script></body></html>
