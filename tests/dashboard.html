@@ -1,0 +1,54 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard layout regression</title>
+<style>body{background:#f5f6f8}.app-page.dashboard{margin-left:0}</style>
+<div id="app"></div>
+<script type="module">
+import {createApp,h} from 'vue'
+import dayjs from 'dayjs'
+import {RouterLink} from 'vue-router'
+import Dashboard from '/src/views/DashboardView.vue'
+import {setAccessIdentity} from '/src/accessSession.ts'
+import {eventsApi} from '/src/api/events.ts'
+import '/src/assets/base.css'
+
+const date = n => dayjs().add(n,'day').format('YYYY-MM-DD')
+const events = ['Olive Bible Study','Vine Bible Study','Cedar Bible Study','Fig Bible Study','Worship team practice','Sunday Service'].map((title,i)=>({
+  title, date:date(1+Math.floor(i/2)), startTime:i>3?'09:00':'19:00', endTime:i>3?'10:00':'21:00',
+  seriesId:i+1, originalDate:date(1+Math.floor(i/2)), key:String(i)
+}))
+eventsApi.occurrences=async()=>events
+eventsApi.upcomingServices=async()=>[events[5]]
+const labels={this_week:'This week',services_to_plan:'Services to plan',people_overview:'People at a glance',birthdays:'Birthdays',anniversaries:'Anniversaries',groups_overview:'Groups at a glance',contact_gaps:'Contact details'}
+const data={
+  '/dashboard/layout':{widgets:Object.keys(labels).map(id=>({id,visible:true})), catalogue:Object.entries(labels).map(([id,label])=>({id,label}))},
+  '/dashboard/summary':{peopleTotal:64,peopleNewLast30Days:7,groupsActive:8,groupMembershipsActive:46,peopleWithoutEmail:2,peopleWithoutMobile:3,
+    peopleByStatus:['member','regular_attendee','visitor','unknown'].map((status,i)=>({status,count:[42,14,6,2][i]}))},
+  '/people/upcoming-birthdays':['Naledi Smith','Mark Peters','Thabo Jacobs'].map((name,i)=>({id:i+1,firstName:name.split(' ')[0],lastName:name.split(' ')[1],dateOfBirth:date(i*2)})),
+  '/people/upcoming-anniversaries':[],
+  '/my-tasks':{flowTasks:[{overdue:true},{}],ministryTasks:[{due:date(-1)},{}]},
+  '/ministry-rosters/mine':{count:3}
+}
+setAccessIdentity({user:{id:5,personId:2},roles:[],grants:['events.view','services.view','services.edit','dashboard.view','people.view','groups.view'].map(permission=>({permission,scope:'global'}))})
+const app=createApp(Dashboard)
+app.provide('axios',{get:async url=>({data:data[url]})})
+RouterLink.setup=(_props,{slots})=>()=>h('a',slots.default?.())
+app.component('RouterLink',RouterLink)
+app.mount('#app')
+const check=()=>{
+  const cards=[...document.querySelectorAll('.dashboard-columns.measured > section')]
+  if(cards.length!==6) return
+  const boxes=cards.map(c=>c.getBoundingClientRect())
+  const expected=innerWidth>=1500?3:innerWidth>=900?2:1
+  if(new Set(boxes.map(b=>b.x)).size!==expected) return
+  if(document.documentElement.scrollWidth>innerWidth) return
+  for(const [i,b] of boxes.entries()){
+    const prev=boxes.slice(0,i).filter(a=>a.x===b.x).pop()
+    if(prev && (b.top-prev.bottom<15 || b.top-prev.bottom>21))return
+  }
+  document.body.dataset.test='passed'
+}
+new ResizeObserver(check).observe(document.body)
+setTimeout(check, 1500)
+</script>
