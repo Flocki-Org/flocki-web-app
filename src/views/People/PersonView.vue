@@ -45,6 +45,7 @@ const uploadProfileImage = ref(false)
 const householdCropUrl = ref('')
 const croppedImage = ref<string | null>(null);
 const uploadProfileImageFailed = ref(false);
+const profileImageError = ref('Uploading of image failed');
 const uploadProfileImageSuccess = ref(false);
 const editSection = ref<'basic' | 'church' | 'address' | 'emergency' | null>(null)
 const menuOpen = ref(false)
@@ -307,7 +308,8 @@ const removeHouseholdMember = async (memberId: number, name: string) => {
   }
 }
 
-const handleImageUploadFailed = () => {
+const handleImageUploadFailed = (stage?: string) => {
+  profileImageError.value = stage === 'load' ? "Couldn't open the household photo. Please try again." : 'Uploading of image failed';
   uploadProfileImage.value = false;
   setTimeout(() => {
     uploadProfileImageFailed.value = false;
@@ -323,7 +325,7 @@ const handleImageUploadFailed = () => {
   <Toaster message="Couldn't retrieve the user. Please try again later." type="error" :show="showLoadingError" @close="showLoadingError = false"></Toaster>
   <Toaster message="Saved." type="success" :show="savedNotice" @close="savedNotice = false"></Toaster>
   <Toaster :message="actionError" type="error" :show="Boolean(actionError)" @close="actionError = ''"></Toaster>
-  <Toaster message="Uploading of image failed" type="error" :show="uploadProfileImageFailed" @close="uploadProfileImageFailed = false"></Toaster>
+  <Toaster :message="profileImageError" type="error" :show="uploadProfileImageFailed" @close="uploadProfileImageFailed = false"></Toaster>
   <Toaster message="New Profile Image Uploaded" type="success" :show="uploadProfileImageSuccess" @close="uploadProfileImageSuccess = false" ></Toaster>
 
   <LoadingIndicator v-if="isLoadingPerson" label="Loading person…" />
