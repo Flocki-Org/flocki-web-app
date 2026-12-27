@@ -117,3 +117,36 @@ it('drops outstanding responses when grants are revoked and handles a user with 
   expect(get.mock.calls.map(call => call[0])).not.toContain('/dashboard/summary')
   view.unmount()
 })
+
+it('measures each card independently and disconnects on unmount', async () => {
+  signIn(['dashboard.view', 'people.view', 'groups.view'])
+  const observe = vi.fn()
+  const disconnect = vi.fn()
+  let measure = () => {}
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(callback: () => void) { measure = callback }
+    observe = observe
+    disconnect = disconnect
+  })
+  try {
+    const get = vi.fn().mockResolvedValueOnce({ data: layoutFor('people_overview', 'groups_overview') })
+      .mockResolvedValue({ data: { peopleTotal: 35, groupsActive: 4 } })
+    const view = render(get)
+    await flushPromises()
+    const grid = view.get('.dashboard-columns').element as HTMLElement
+    grid.style.setProperty('--row-step', '4px')
+    grid.style.columnGap = '16px'
+    const cards = Array.from(grid.children) as HTMLElement[]
+    expect(cards).toHaveLength(2)
+    cards.forEach((card, i) => {
+      expect(observe).toHaveBeenCalledWith(card, { box: 'border-box' })
+      card.getBoundingClientRect = () => ({ height: i ? 100 : 301 } as DOMRect)
+    })
+    measure()
+    expect(cards.map(card => card.style.getPropertyValue('--rows'))).toEqual(['80', '29'])
+    view.unmount()
+    expect(disconnect).toHaveBeenCalled()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

@@ -4,7 +4,7 @@ import { sectionIcons } from '@/components/SectionIconData'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
-import { computed, inject, ref, watch } from 'vue'
+import { computed, inject, ref, watch, watchPostEffect } from 'vue'
 import { eventsApi, type Occurrence, type SongUsage } from '@/api/events'
 import Button from '@/components/Forms/Button.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
@@ -283,6 +283,31 @@ const personName = (person: Record<string, any>) =>
   [person.preferredName || person.firstName, person.lastName].filter(Boolean).join(' ')
 
 const statusLabel = (status: string) => status.replaceAll('_', ' ')
+
+const dashboardGrid = ref<HTMLElement>()
+watchPostEffect((onCleanup) => {
+  const grid = dashboardGrid.value
+  const cardsVisible = visibleWidgets.value
+  if (!grid || editing.value || cardsVisible.length < 2 || typeof ResizeObserver === 'undefined') return
+
+  // Keep the DOM in saved order. Grid auto-placement fills the first free column.
+  const cards = Array.from(grid.children) as HTMLElement[]
+  const observer = new ResizeObserver(() => {
+    const styles = getComputedStyle(grid)
+    const step = parseFloat(styles.getPropertyValue('--row-step'))
+    if (!step) return
+    const gap = parseFloat(styles.columnGap)
+    const spans = cards.map(card => Math.ceil((card.getBoundingClientRect().height + gap) / step))
+    cards.forEach((card, i) => card.style.setProperty('--rows', String(spans[i])))
+    grid.classList.add('measured')
+  })
+  cards.forEach(card => observer.observe(card, { box: 'border-box' }))
+  onCleanup(() => {
+    observer.disconnect()
+    grid.classList.remove('measured')
+    cards.forEach(card => card.style.removeProperty('--rows'))
+  })
+})
 </script>
 
 <template>
@@ -335,7 +360,7 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
       <p v-if="eligible.length">All cards are hidden. Select Arrange to show them again.</p>
       <p v-else>Use the shortcuts above to open your work.</p>
     </div>
-    <div v-else class="app-page-section grid items-start gap-4 pb-10" :class="{ 'lg:grid-cols-2': !editing && visibleWidgets.length > 1 }">
+    <div v-else ref="dashboardGrid" class="app-page-section grid items-start gap-4 pb-10" :class="{ 'dashboard-columns lg:grid-cols-2': !editing && visibleWidgets.length > 1 }">
       <section v-for="(widget, index) in visibleWidgets" :key="widget.id" class="app-panel min-w-0">
         <header class="flex flex-wrap items-center gap-x-2.5 gap-y-2 border-b border-gray-100 px-4 py-3">
           <span class="grid h-9 w-9 shrink-0 place-items-center rounded-lg" :class="iconFor(widget.id).color" aria-hidden="true" data-widget-icon>
@@ -437,3 +462,21 @@ const statusLabel = (status: string) => status.replaceAll('_', ' ')
     </div>
   </div>
 </template>
+
+<style scoped>
+.dashboard-columns {
+  --row-step: 4px;
+}
+
+@media (min-width: 64rem) {
+
+  .dashboard-columns.measured {
+    grid-auto-rows: var(--row-step);
+    row-gap: 0;
+  }
+
+  .dashboard-columns.measured > section {
+    grid-row-end: span var(--rows);
+  }
+}
+</style>
