@@ -328,13 +328,13 @@ const metrics = computed(() => [
   { label:'Services to plan', count:states.value.services_to_plan === 'ready' ? services.value.length : undefined, to:'#card-services_to_plan', hint:'Next 30 days', icon:'services_to_plan' },
 ].filter(m => m.count !== undefined))
 const attention = computed(() => [
-  { label:'Overdue ministry tasks', count:overdue.value, to:'/my-tasks', action:'Review' },
-  { label:'Overdue follow-ups', count:followUps.value, to:'/my-tasks', action:'Review' },
-  { label:'Duties with declines · next 30 days', count:declined.value, to:'/ministry-rosters', action:'Find cover' },
-  { label:'Unfinished plans', count:states.value.services_to_plan === 'ready' ? services.value.length : 0, to:'#card-services_to_plan', action:'Plan' },
+  { label:'Overdue ministry tasks', count:overdue.value, to:'/my-tasks' },
+  { label:'Overdue follow-ups', count:followUps.value, to:'/my-tasks' },
+  { label:'Duties with declines · next 30 days', count:declined.value, to:'/ministry-rosters' },
+  { label:'Unfinished plans', count:states.value.services_to_plan === 'ready' ? services.value.length : 0, to:'#card-services_to_plan' },
   ...pinned.value.filter(r => prefs.value.alerts.includes(r.id)).map(r => {
     const result = reportRows.value[r.id]
-    return { label:r.title, count:result && result !== 'failed' ? result.rows.length : 0, to:reportLink(r.id), action:'Review', more:!!(result && result !== 'failed' && result.next_offset != null) }
+    return { label:r.title, count:result && result !== 'failed' ? result.rows.length : 0, to:reportLink(r.id), more:!!(result && result !== 'failed' && result.next_offset != null) }
   })
 ].filter(a => a.count > 0))
 const parties = computed(() => visibleWidgets.value.filter(w => ['birthdays','anniversaries'].includes(w.id)))
@@ -490,7 +490,7 @@ watchPostEffect((onCleanup) => {
         <strong>Needs attention</strong>
         <component v-for="item in attention" :key="item.label + JSON.stringify(item.to)" :is="typeof item.to === 'string' && item.to.startsWith('#') ? 'button' : RouterLink"
           :to="item.to" @click="typeof item.to === 'string' && reveal(item.to)">
-          <b>{{ item.count }}{{ 'more' in item && item.more ? '+' : '' }}</b>{{ item.label }}<span>{{ item.action }} →</span>
+          <b>{{ item.count }}{{ 'more' in item && item.more ? '+' : '' }}</b><span>{{ item.label }}</span>
         </component>
       </div>
       <p v-if="unavailable.length" class="text-sm text-slate-500 mt-2">Unavailable for now · {{ unavailable.join(', ') }} <button class="app-link-btn" @click="load">Retry</button></p>
@@ -686,9 +686,11 @@ watchPostEffect((onCleanup) => {
 .metric-icon {display:grid;place-items:center;border-radius:9px;width:32px;height:32px;flex-shrink:0}
 small {display:block;color:#65758a;font-size:12px;font-weight:400}
 .attention {padding:12px 16px;font-size:14px}
-.attention > :is(a,button) {width:100%;padding:7px 0}
+.attention > :is(a,button) {width:fit-content;max-width:100%;padding:7px 0}
 .attention b {background:#fff1db;color:#9b450a;border-radius:6px;padding:2px 7px}
-.attention span,section > header > a {margin-left:auto;color:#08689c;font-size:13px;white-space:nowrap}
+.attention span {color:#08689c;text-decoration:underline;text-decoration-color:#9bc6de;text-underline-offset:3px;overflow-wrap:anywhere}
+.attention :is(a,button):hover span {text-decoration-color:currentColor}
+section > header > a {margin-left:auto;color:#08689c;font-size:13px;white-space:nowrap}
 section > header {padding:9px 14px;border-bottom:1px solid #eef1f5;flex-wrap:wrap}
 section > header h2 {font-size:15px;flex:1 1 auto;overflow-wrap:anywhere}
 section > header button[aria-expanded] {color:#52657b;font-size:18px;min-width:32px;height:32px;border-radius:7px}
