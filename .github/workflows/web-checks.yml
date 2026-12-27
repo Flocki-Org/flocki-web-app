@@ -117,3 +117,23 @@ jobs:
           name: all-people-screenshots
           path: All-People-*.png
           retention-days: 3
+      - name: Check households layout at three widths
+        if: contains(github.head_ref, 'households')
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/households-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:5173/tests/households.html
+          curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
+          for size in 1440,1220 960,1260 390,2120; do
+            chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
+            $chrome --screenshot="Households-${size%,*}.png" "$url"
+            $chrome --dump-dom "$url" > /tmp/households-dom
+            grep -q 'data-test="passed"' /tmp/households-dom || { tail -c 2000 /tmp/households-dom; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.head_ref, 'households')
+        with:
+          name: households-screenshots
+          path: Households-*.png
+          retention-days: 3
