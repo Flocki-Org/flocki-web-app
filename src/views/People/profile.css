@@ -1,0 +1,24 @@
+.profile-page .app-page-header {flex-wrap:nowrap;gap:12px;margin-bottom:20px}
+.profile-page h1 {font-size:clamp(21px,2vw,28px);line-height:1.2;color:#172538;letter-spacing:-.025em;overflow-wrap:anywhere}
+.profile-page .app-detail-grid {gap:18px;align-items:flex-start}
+.profile-page .app-detail-primary,.profile-page .app-detail-aside {min-width:0;gap:16px}
+.profile-card {width:100%;background:white;border:1px solid #e3e8ef;border-radius:12px;box-shadow:0 1px 3px #142d4808;overflow-wrap:anywhere}
+.profile-card .app-panel-pad {padding-inline:18px}
+.profile-card > .profile-heading {display:flex;align-items:center;gap:10px;padding:13px 18px;border-bottom:1px solid #edf1f5;margin-bottom:0;min-height:56px}
+.profile-heading h2 {font-size:16px;line-height:1.35;color:#203249;font-weight:600}
+.profile-heading button {flex-shrink:0}
+.profile-heading + :is(.address,p,div.app-panel-pad) {padding-top:15px}
+.profile-card table {table-layout:fixed}
+.profile-card tr + tr {border-top:1px solid #eff2f6}
+.profile-card td {padding:11px 18px;color:#233348;vertical-align:top}
+.profile-card td:first-child {width:34%;padding-right:0;color:#64748b}
+.profile-card .profile-contact {color:#0369a1;text-decoration:none}
+.profile-card .profile-contact:hover {text-decoration:underline}
+.profile-member {display:flex;align-items:center;gap:12px;padding:13px 18px;font-size:14px}
+.profile-member + .profile-member {border-top:1px solid #edf1f5}
+@media(max-width:640px){
+  .profile-page .app-page-header {gap:8px}
+  .profile-card td,.profile-card > .profile-heading,.profile-member {padding:12px 14px}
+  .profile-card td:first-child {width:36%;font-size:13px}
+  .profile-member {gap:8px}
+}

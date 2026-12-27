@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profile layout checks</title>
+<style>body{background:#f5f6f8}#app .app-page{margin-left:0}</style></head>
+<body><div id="app"></div>
+<script type="module">
+import {createApp,h} from 'vue'
+import {createRouter,createMemoryHistory,RouterView} from 'vue-router'
+import {createPinia} from 'pinia'
+import {createORM} from 'pinia-orm'
+import {setAccessIdentity} from '/src/accessSession.ts'
+import {filters} from '/src/utils/dates'
+import Person from '/src/views/People/PersonView.vue'
+import Household from '/src/views/People/HouseholdView.vue'
+import '/src/assets/base.css'
+const people=['Michael','Naledi','Sipho','Grace'].map((firstName,i)=>({
+  firstName,lastName:'Dube',id:i+1,...(i<2?{mobileNumber:'010 555 010'+i,email:firstName.toLowerCase()+'@example.org'}:{})
+}))
+setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:[{permission:'addresses.view',scope:'global'}],superadmin:false})
+const address={id:4,streetNumber:'12',street:'Rose Street',suburb:'Halfway Gardens',city:'Midrand',postalCode:'1686',province:'Gauteng',country:'South Africa'}
+const home={id:11,address,leader:people[0],people,notes:'Please arrange visits by phone. The entrance is on Rose Street.'}
+const profile={...people[1],households:[home],lifecycleStatus:'member',gender:'Female',maritalStatus:'Married',
+  dateOfBirth:'1990-07-21',memberSince:'2021-03-01',baptismStatus:'baptised',categories:[{id:1,name:'Volunteer'}],
+  emergencyContacts:[{name:'Michael Dube',relationshipLabel:'spouse',phone:people[0].mobileNumber}],biography:'Helps with the welcome team on Sundays.'}
+const router=createRouter({history:createMemoryHistory(),routes:[
+  {path:'/people/:id',name:'person',component:Person},{path:'/households/:id',name:'household',component:Household},
+  {path:'/people',name:'people',component:Person},{path:'/households',name:'households',component:Household}]})
+const app=createApp({render:()=>h(RouterView)})
+app.config.globalProperties.$filters=filters
+app.use(createPinia().use(createORM()))
+app.provide('axios',{get:async path=>({data:path==='/households/11'?home:path==='/people/2'?profile:[]})})
+const family=location.search.includes('Household')
+await router.push(family?'/households/11':'/people/2')
+app.use(router)
+await router.isReady()
+app.mount('#app')
+function check(){
+  if(!document.querySelector('.profile-card') || document.documentElement.scrollWidth>innerWidth)return
+  if(family){
+    if(document.querySelectorAll('.profile-member').length!==4)return
+    const menu=document.querySelector('details')
+    menu.querySelector('summary').click()
+    if(!menu.open || document.querySelector(".profile-member span.bg-teal-50").offsetHeight>36 || !document.body.innerText.includes('Make leader'))return
+    menu.querySelector('summary').click()
+  }else if(!document.querySelector('a[href="mailto:naledi@example.org"]') || !document.body.innerText.includes('Church Life'))return
+  document.body.dataset.test='passed'
+}
+setTimeout(check,1000)
+</script></body></html>
