@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import './profile.css'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { computed, inject, ref } from 'vue'
@@ -29,7 +30,6 @@ const household = ref<Household | null>(null)
 const actionError = ref('')
 const savedNotice = ref(false)
 
-const dropdownVisible = ref(false)
 const householdImageViewVisible = ref(false)
 const uploadHouseholdImage = ref(false)
 const uploadHouseholdImageFailed = ref(false)
@@ -217,7 +217,6 @@ const personName = (person: { preferredName?: string | null; firstName?: string 
   return [first, person.lastName].filter(Boolean).join(' ')
 }
 
-const toggleDropdown = () => { dropdownVisible.value = !dropdownVisible.value }
 const viewHouseholdImage = () => { householdImageViewVisible.value = true }
 const closeHouseholdImageView = () => { householdImageViewVisible.value = false }
 const viewUploadHouseholdImage = () => { uploadHouseholdImage.value = true }
@@ -232,6 +231,14 @@ const handleImageUploadFailed = () => {
   uploadHouseholdImage.value = false
   uploadHouseholdImageFailed.value = true
 }
+function closeActions(event: Event) {
+  const panel = (event.currentTarget as HTMLElement).closest('details')
+  if (panel) panel.open = false
+}
+
+function leaveActions(event: FocusEvent) {
+  if (event.relatedTarget && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) closeActions(event)
+}
 </script>
 
 <template>
@@ -241,9 +248,9 @@ const handleImageUploadFailed = () => {
   <Toaster message="Household saved" type="success" :show="savedNotice" @close="savedNotice = false" />
 
   <LoadingIndicator v-if="isLoadingHousehold" label="Loading household…" />
-  <div v-else class="app-page">
+  <div v-else class="app-page profile-page">
     <div class="app-page-header">
-      <router-link class="inline-flex shrink-0 text-gray-600 no-underline transition-all hover:text-sky-500" :to="{ name: 'households' }" aria-label="Back to households">
+      <router-link class="grid size-9 shrink-0 place-items-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-sky-700" :to="{ name: 'households' }" aria-label="Back to households">
         <svg style="width:24px;height:24px" viewBox="0 0 24 24">
           <path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" />
         </svg>
@@ -254,36 +261,65 @@ const handleImageUploadFailed = () => {
         </h1>
         <p v-if="household?.leader" class="text-sm text-gray-500">Led by {{ personName(household.leader) }}</p>
       </div>
-      <button type="button" class="app-link-btn" @click="openEdit">Edit</button>
+      <button type="button" class="app-action-secondary" @click="openEdit">Edit</button>
     </div>
 
     <p v-if="actionError" class="mx-main-lr mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{{ actionError }}</p>
 
     <div v-if="household" class="app-detail-grid">
-      <div class="app-detail-primary order-2 lg:order-1 lg:w-1/2">
-        <section class="rounded-xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-          <div class="flex items-center gap-3 app-panel-pad py-6">
-            <h2 class="grow text-gray-700">People</h2>
+      <div class="app-detail-primary">
+        <section class="profile-card">
+          <div class="profile-heading">
+            <h2 class="grow text-gray-700">Members <span class="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-800">{{ household.people?.length || 0 }}</span></h2>
             <button type="button" class="app-link-btn" @click="addingMember = true; pickedMember = null; memberError = ''">Add person</button>
           </div>
-          <ul class="flex flex-row flex-wrap gap-3 app-panel-pad pb-6">
-            <li v-for="member in household.people" :key="member.id" class="flex w-40 shrink-0 flex-col items-center rounded-xl border border-gray-100 bg-gray-50 px-3 py-4 text-center">
+          <ul>
+            <li v-for="member in household.people" :key="member.id" class="profile-member">
               <UserProfilePopup :person="member" :include-name="false">
-                <PersonAvatar :person="member" size="xl" />
+                <PersonAvatar :person="member" size="md" />
               </UserProfilePopup>
-              <router-link class="mt-2 text-sm font-medium text-gray-800 no-underline hover:text-sky-600" :to="{ name: 'person', params: { id: member.id } }">{{ personName(member) }}</router-link>
-              <p v-if="member.id === household.leader?.id" class="mt-1 text-xs font-medium text-sky-600">Leader</p>
-              <div v-else class="mt-2 flex flex-col gap-1">
-                <button type="button" class="text-xs text-sky-600 hover:text-sky-800" @click="promoteMember(member.id, personName(member))">Make leader</button>
-                <button type="button" class="text-xs text-gray-400 hover:text-red-600" @click="removeMember(member.id, personName(member))">Remove</button>
+              <div class="min-w-0 grow">
+                <router-link class="font-semibold text-gray-800 no-underline hover:text-sky-700" :to="{ name: 'person', params: { id: member.id } }">{{ personName(member) }}</router-link>
+                <div class="flex flex-wrap gap-x-4 text-sm">
+                  <a v-if="member.mobileNumber" class="profile-contact" :href="'tel:' + member.mobileNumber">{{ member.mobileNumber }}</a>
+                  <a v-if="member.email" class="profile-contact" :href="'mailto:' + member.email">{{ member.email }}</a>
+                </div>
               </div>
+              <span v-if="member.id === household.leader?.id" class="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">Leader</span>
+              <details v-else name="member-actions" class="relative shrink-0" @keydown.esc="closeActions" @focusout="leaveActions">
+                <summary :aria-label="'Actions for ' + personName(member)">•••</summary>
+                <div class="absolute right-0 z-10 mt-1 grid w-40 rounded-lg border border-gray-200 bg-white p-1 shadow-lg" @click="closeActions">
+                  <button type="button" class="rounded px-3 py-2 text-left hover:bg-gray-50" @click="promoteMember(member.id, personName(member))">Make leader</button>
+                  <button type="button" class="rounded px-3 py-2 text-left text-red-700 hover:bg-red-50" @click="removeMember(member.id, personName(member))">Remove</button>
+                </div>
+              </details>
             </li>
           </ul>
-          <p v-if="household.notes" class="app-panel-pad pb-6 text-sm whitespace-pre-wrap text-gray-600">{{ household.notes }}</p>
+          <p v-if="!household.people?.length" class="px-4 py-4 text-sm text-gray-500">No members yet.</p>
+        </section>
+        <section v-if="household.notes" class="profile-card">
+          <div class="profile-heading"><h2>Notes</h2></div>
+          <p class="app-panel-pad pb-6 text-sm whitespace-pre-wrap text-gray-600">{{ household.notes }}</p>
         </section>
 
-        <section v-if="hasPermission('addresses.view')" class="rounded-xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-          <div class="flex items-center gap-3 app-panel-pad py-6">
+      </div>
+
+      <aside class="app-detail-aside">
+        <section class="profile-card">
+          <div class="profile-heading">
+            <h2 class="grow">Household photo</h2>
+            <button type="button" class="app-link-btn" @click="viewUploadHouseholdImage">{{ household.householdImage ? 'Change' : 'Upload' }}</button>
+          </div>
+          <button v-if="household.householdImage" type="button" class="block w-full p-3" aria-label="View photo" @click="viewHouseholdImage">
+            <CachedImage class="max-h-96 w-full rounded-lg object-contain" :src="getHouseholdImageUrl(household)" alt="Household photo" />
+          </button>
+          <button v-else type="button" class="flex w-full items-center gap-3 p-4 text-sm text-gray-500" @click="viewUploadHouseholdImage">
+            <AvatarBadge :name="household.leader?.lastName || household.name" :identity="'household:' + household.id" class="h-12 w-12 text-lg" />
+            Add a household photo
+          </button>
+        </section>
+        <section v-if="hasPermission('addresses.view')" class="profile-card">
+          <div class="profile-heading">
             <h2 class="grow text-gray-700">Address</h2>
             <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-md border border-gray-300 text-gray-400 hover:bg-gray-50" v-if="hasPermission('addresses.edit')" aria-label="Edit address" @click="openEdit">
               <svg style="width:16px;height:16px" viewBox="0 0 24 24"><path fill="currentColor" d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z" /></svg>
@@ -294,22 +330,6 @@ const handleImageUploadFailed = () => {
           </div>
           <p v-else class="app-panel-pad pb-6 text-sm text-gray-400">No address yet.</p>
         </section>
-      </div>
-
-      <aside class="app-detail-aside order-1 lg:order-2 lg:w-1/2">
-        <div class="overflow-hidden rounded-xl bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]">
-          <button type="button" class="block w-full p-3" @click="toggleDropdown">
-            <CachedImage v-if="household.householdImage" class="max-h-[70vh] w-full rounded-lg object-contain" :src="getHouseholdImageUrl(household)" alt="" />
-            <AvatarBadge v-else :name="household.leader?.lastName || household.name" :identity="'household:' + household.id" class="mx-auto my-5 h-24 w-24 text-4xl" />
-          </button>
-          <div class="flex items-center justify-between gap-3 px-4 py-3">
-            <p class="text-sm text-gray-500">Household photo</p>
-            <button type="button" class="text-sm text-sky-600 hover:text-sky-800" @click="viewUploadHouseholdImage">Change</button>
-          </div>
-          <div v-if="dropdownVisible" class="border-t border-gray-100">
-            <button v-if="household.householdImage" type="button" class="block w-full px-4 py-2 text-left text-sm hover:bg-gray-50" @click="viewHouseholdImage">View photo</button>
-          </div>
-        </div>
       </aside>
     </div>
   </div>

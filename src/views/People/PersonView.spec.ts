@@ -27,7 +27,7 @@ async function render(canViewFlows: boolean, status = 'visitor', custom = false,
     key === 'people.view' || (canViewFlows && key === 'people_flows.view') || (custom && key === 'custom_fields.view') || (manageSlack && key === 'integrations.manage'))
   const get = vi.fn(async (path: string) => {
     if (path === `/people/${id}`) {
-      return { data: { id, firstName: 'Alexandra', lastName: 'Nkosi', lifecycleStatus: status } }
+      return { data: { id, firstName: 'Alexandra', lastName: 'Nkosi', email: 'alex@example.org', mobileNumber: '0123456789', lifecycleStatus: status } }
     }
     if (path === `/people/${id}/custom-fields/profile`) {
       return { data: { revision: 'sample', sections: [
@@ -128,5 +128,17 @@ it('shows the Slack and Telegram cards together for an integration administrator
   const panel = view.get('[id$="-communications-panel"]')
   expect(panel.getComponent(SlackPersonLink).props('personId')).toBe(id)
   expect(panel.getComponent(TelegramPersonLink).props('personId')).toBe(id)
+  view.unmount()
+})
+
+it('links profile contact details and keeps the profile and action menus exclusive', async () => {
+  const { view } = await render(false)
+  expect(view.get('a[href="mailto:alex@example.org"]').text()).toBe('alex@example.org')
+  expect(view.get('a[href="tel:0123456789"]').text()).toBe('0123456789')
+  await view.get('[aria-label="Profile photo"]').trigger('click')
+  expect(view.text()).toContain('Choose Profile Image')
+  await view.get('[aria-label="Person actions"]').trigger('click')
+  expect(view.text()).not.toContain('Choose Profile Image')
+  expect(view.text()).toContain('Archive person')
   view.unmount()
 })
