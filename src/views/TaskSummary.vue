@@ -94,6 +94,10 @@ function reset() {
       </button>
     </div>
     <div class="filters">
+      <select class="mobile-period" v-model="period" aria-label="Filter by due date">
+        <option value="">All due dates ({{ matching.length }})</option>
+        <option v-for="label in dueGroups" :key="label" :value="label">{{ label }} ({{ matching.filter(row => row.period === label).length }})</option>
+      </select>
       <label class="lookup"><Icon name="search" /><input v-model="search" type="search" aria-label="Search tasks" placeholder="Search tasks, people or boards" /></label>
       <select v-model="assignment" aria-label="Assignment">
         <option value="">All assignments</option><option value="mine">Assigned to me</option>
@@ -167,6 +171,7 @@ h1 .count {font-size:14px;background:#e0f2fe;color:#075985}
 .upcoming {--ink:#116b65;--tint:#def6ee}
 .undated {--ink:#526579;--tint:#edf1f6}
 .totals strong,.totals span,.deadline span {color:var(--ink,#075985);background:var(--tint,#e0f2fe);padding:2px 8px;font-size:12px;border-radius:7px;font-weight:600}
+.mobile-period {display:none}
 .filters {padding:13px 16px;flex-wrap:wrap}
 .filters select,.lookup input[type=search] {min-height:40px;border-color:#d9e1ea;margin:0;padding:8px 10px;font-size:14px}
 .filters select {width:fit-content;max-width:240px;padding-right:8px}
@@ -194,7 +199,7 @@ h3 {font-size:15px;letter-spacing:-.012em;font-weight:600;color:#192c43}
 .actions .details {color:var(--brand);background:transparent;border-color:transparent;padding-inline:4px}
 .empty {justify-content:center;padding:40px 16px}
 @container (min-width:1100px) {
-  .taskItem {grid-template-columns:minmax(0,1.7fr) minmax(145px,1fr) 115px 310px}
+  .taskItem {grid-template-columns:minmax(0,1.7fr) minmax(145px,1fr) 115px 350px}
 }
 @container (max-width:1099px) {
   .actions {flex-direction:column;align-items:flex-end}
@@ -217,9 +222,9 @@ h3 {font-size:15px;letter-spacing:-.012em;font-weight:600;color:#192c43}
   .actions {grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between}
   .actions button {min-height:40px}
   .deadline {grid-row:2;align-self:center}
-  .totals {gap:6px;padding:10px;justify-content:flex-start}
-  .totals button {background:#f5f7fa;border:1px solid transparent;border-radius:8px;min-height:36px;padding:6px 8px;gap:5px}
-  .totals button[aria-pressed=true] {background:#eef8ff;border-color:#7cbfe4}
+  .totals {display:none}
+  .filters .mobile-period {display:block;flex-basis:100%;order:1}
+  .filters .link {order:2}
   .filters select {font-size:13px}
   .lookup input[type=search] {font-size:16px}
   h1 {font-size:24px}
