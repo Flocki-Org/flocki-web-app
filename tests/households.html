@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Household directory check</title>
+<style>body{background:#f5f6f8}main.app-page{margin-left:0}</style></head>
+<body><div id="app"></div>
+<script type="module">
+import {createApp} from 'vue'
+import {createRouter,createMemoryHistory} from 'vue-router'
+import {setAccessIdentity} from '/src/accessSession.ts'
+import Directory from '/src/views/People/HouseholdListView.vue'
+import '/src/assets/base.css'
+const items=[
+ ['Adams','Ruth Eric Noah Leah','Glen Austin','Midrand'],
+ ['Dube','Michael Naledi Sipho','Halfway Gardens','Midrand'],
+ ['Jacobs','Thabo Linda','Noordwyk','Midrand'],
+ ['Martin','James Olivia Ben Sophie Emma','Highveld','Centurion'],
+ ['Naidoo','Sarah','Carlswald','Midrand'],
+ ['Peters','Mark Louise','Edenburg','Sandton'],
+ ['Smith','Ann Tom Zoe','Glen Austin','Midrand'],
+ ['Williams','Lydia Chris','Vorna Valley','Midrand'],
+ ['Brown','Alex Kate Jade Adam','Wierda Park','Centurion'],
+ ['Wilson','Grace','Kyalami','Midrand'],
+].map(([lastName,names,suburb,city],i)=>{
+ const people=names.split(' ').map((firstName,j)=>({id:(i+1)*10+j,firstName,lastName}))
+ return {id:i+1,name:i===2?'Jacobs family':null,people,leader:people[0],address:{suburb,city}}
+})
+const router=createRouter({history:createMemoryHistory(),routes:[
+ {path:'/',name:'households',component:Directory},{path:'/person/:id',name:'person',component:Directory},
+ {path:'/household/:id',name:'household',component:Directory}]})
+setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:[],superadmin:true})
+const app=createApp(Directory)
+app.use(router)
+app.provide('axios',{get:async()=>({data:{items,page:1,size:10,total:32}})})
+await router.isReady()
+app.mount('#app')
+function check(){
+ const buttons=document.querySelectorAll('.members')
+ if(buttons.length!==10 || document.documentElement.scrollWidth>innerWidth)return
+ if(!document.querySelector('.roster')){buttons[1].click();return}
+ if(!document.body.innerText.includes('Naledi Dube') || !document.body.innerText.includes('Jacobs family'))return
+ document.body.dataset.test='passed'
+}
+new ResizeObserver(check).observe(document.body)
+setTimeout(check,500)
+setTimeout(check,1500)
+</script></body></html>
