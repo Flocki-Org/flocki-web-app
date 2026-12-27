@@ -101,3 +101,22 @@ it("uses calendar dates for all four due groups", async () => {
   expect(["2026-12-20", "2026-12-21", "2026-12-22", null].map(due => dueGroup(due, "2026-12-21")))
     .toEqual(["Overdue", "Due today", "Upcoming", "No due date"])
 })
+
+it('combines search with deadline filters and restores all tasks on reset', async () => {
+  const get = vi.fn().mockResolvedValue({data:{flows:[],flowTasks:[],ministryTasks:[
+    {id:1,title:'Setup',ministryId:1,ministry:'Hospitality',column:'Review',due:'2020-01-01'},
+    {id:2,title:'Buy supplies',ministryId:1,ministry:'Hospitality',column:'To do',due:null},
+    {id:3,title:'Check sound',ministryId:2,ministry:'Worship',column:'Review',due:null},
+  ]}})
+  const view = mount(PeopleFlows, { global: { provide: { axios: { get } }, stubs: { RouterLink: true } } })
+  await flushPromises()
+  await view.get('[aria-label="Search tasks"]').setValue(' HOSPITAlity ')
+  expect(view.findAll('article')).toHaveLength(2)
+  await view.get('.totals .late').trigger('click')
+  expect(view.findAll('article')).toHaveLength(1)
+  expect(view.get('article').text()).toContain('Setup')
+  await view.get('.filters button').trigger('click')
+  expect(view.findAll('article')).toHaveLength(3)
+  expect(get).toHaveBeenCalledTimes(1)
+  view.unmount()
+})

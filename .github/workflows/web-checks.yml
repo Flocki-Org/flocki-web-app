@@ -54,3 +54,23 @@ jobs:
           name: dashboard-screenshots
           path: Dashboard-*.png
           retention-days: 3
+      - name: Check my-tasks layout at three widths
+        if: contains(github.head_ref, 'my-tasks')
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/my-tasks-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:5173/tests/my-tasks.html
+          curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
+          for size in 1440,990 960,1120 390,1680; do
+            chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
+            $chrome --screenshot="My-Tasks-${size%,*}.png" "$url"
+            $chrome --dump-dom "$url" > /tmp/my-tasks-dom
+            grep -q 'data-test="passed"' /tmp/my-tasks-dom || { tail -c 2000 /tmp/my-tasks-dom; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.head_ref, 'my-tasks')
+        with:
+          name: my-tasks-screenshots
+          path: My-Tasks-*.png
+          retention-days: 3
