@@ -6,6 +6,7 @@
 <div id="app"></div>
 <script type="module">
 import {createApp,h} from 'vue'
+import { filters } from '/src/utils/dates'
 import dayjs from 'dayjs'
 import {RouterLink} from 'vue-router'
 import Dashboard from '/src/views/DashboardView.vue'
@@ -24,7 +25,7 @@ const labels={this_week:'This week',services_to_plan:'Services to plan',people_o
 const data={
   '/dashboard/layout':{widgets:Object.keys(labels).map(id=>({id,visible:true})), catalogue:Object.entries(labels).map(([id,label])=>({id,label}))},
   '/dashboard/summary':{peopleTotal:64,peopleNewLast30Days:7,groupsActive:8,groupMembershipsActive:46,peopleWithoutEmail:2,peopleWithoutMobile:3,
-    peopleByStatus:['member','regular_attendee','visitor','unknown'].map((status,i)=>({status,count:[42,14,6,2][i]}))},
+    peopleByStatus:['member','regular_attender','visitor','unknown'].map((status,i)=>({status,count:[42,14,6,2][i]}))},
   '/people/upcoming-birthdays':['Naledi Smith','Mark Peters','Thabo Jacobs'].map((name,i)=>({id:i+1,firstName:name.split(' ')[0],lastName:name.split(' ')[1],dateOfBirth:date(i*2)})),
   '/people/upcoming-anniversaries':[],
   '/my-tasks':{flowTasks:[{overdue:true},{}],ministryTasks:[{due:date(-1)},{}]},
@@ -32,13 +33,14 @@ const data={
 }
 setAccessIdentity({user:{id:5,personId:2},roles:[],grants:['events.view','services.view','services.edit','dashboard.view','people.view','groups.view'].map(permission=>({permission,scope:'global'}))})
 const app=createApp(Dashboard)
+app.config.globalProperties.$filters=filters
 app.provide('axios',{get:async url=>({data:data[url]})})
 RouterLink.setup=(_props,{slots})=>()=>h('a',slots.default?.())
 app.component('RouterLink',RouterLink)
 app.mount('#app')
 const check=()=>{
   const cards=[...document.querySelectorAll('.dashboard-columns.measured > section')]
-  if(cards.length!==6) return
+  if(cards.length!==6 || document.body.innerText.includes('Loading') || !document.body.innerText.includes('Naledi Smith') || !document.body.innerText.includes('46 active memberships')) return
   const boxes=cards.map(c=>c.getBoundingClientRect())
   const expected=innerWidth>=1500?3:innerWidth>=900?2:1
   if(new Set(boxes.map(b=>b.x)).size!==expected) return
