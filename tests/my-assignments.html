@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Assignments responsive check</title>
+<style>body{background:#f5f6f8}main.app-page{margin-left:0}</style></head>
+<body><div id="app"></div>
+<script type="module">
+import {createApp} from 'vue'
+import {createRouter,createMemoryHistory} from 'vue-router'
+import MyAssignments from '/src/views/Ministries/MyAssignments.vue'
+import {rostersApi} from '/src/api/rosters.ts'
+import '/src/assets/base.css'
+const rows=[
+  ['03','08:00','Piano','Worship','Team A',null,'Please arrive 15 minutes early for sound check.'],
+  ['06','19:00','Host','Bible studies','Olive Group','accepted'],
+  ['10','08:30','Welcome team','Hospitality','Team B',null],
+  ['17','09:00','Scripture reading','Bible reading',null,'tentative'],
+  ['24','09:00','Sound desk','Audio & visual','Team A','declined']
+]
+rostersApi.mine=async()=>({start:'2027-01-01',end:'2027-01-30',linked:true,absences:[{id:1,start:'2027-01-19T08:00',finish:'2027-01-22T17:00'}],
+  assignments:rows.map(([d,time,label,ministry,team,response,note],i)=>({id:i+1,date:'2027-01-'+d,time,label,ministry,team,response,note,
+  ...(i!==1?{seriesId:1,originalDate:'2027-01-'+d,service:'Sunday Service'}:{})}))})
+const router=createRouter({history:createMemoryHistory(),routes:[
+  {name:'my-assignments',path:'/',component:MyAssignments},
+  {name:'service-plan',path:'/plan/:seriesId/:date',component:MyAssignments}
+]})
+const app=createApp(MyAssignments)
+app.use(router)
+await router.isReady()
+app.mount('#app')
+function check(){
+ const rows=[...document.querySelectorAll('li')]
+ if(rows.length!==5 || document.documentElement.scrollWidth>innerWidth || rows.some(row=>row.scrollWidth>row.clientWidth+1))return
+ if(!document.body.innerText.includes('Piano') || !document.body.innerText.includes('Tentatively accept'))return
+ document.body.dataset.test='passed'
+}
+new ResizeObserver(check).observe(document.body)
+setTimeout(check,1000)
+</script></body></html>
