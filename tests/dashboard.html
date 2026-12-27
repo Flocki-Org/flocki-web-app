@@ -40,7 +40,7 @@ app.component('RouterLink',RouterLink)
 app.mount('#app')
 const check=()=>{
   const cards=[...document.querySelectorAll('.dashboard-columns.measured > section')]
-  if(cards.length!==6 || document.body.innerText.includes('Loading') || !document.body.innerText.includes('Naledi Smith') || !document.body.innerText.includes('46 active memberships')) return
+  if(cards.length!==6 || document.body.innerText.includes('Loading') || !document.body.innerText.includes('Naledi Smith') || !document.body.innerText.includes('46 memberships')) return
   const boxes=cards.map(c=>c.getBoundingClientRect())
   const expected=innerWidth>=1500?3:innerWidth>=900?2:1
   if(new Set(boxes.map(b=>b.x)).size!==expected) return
