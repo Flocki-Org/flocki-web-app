@@ -252,7 +252,7 @@ async function exportCsv() {
 </script>
 
 <template>
-  <div :class="$slots.location ? 'map-tools' : 'flex min-w-0 flex-col gap-2 border-b border-gray-100 px-4 py-3 sm:px-6'">
+  <div :class="$slots.location ? 'map-tools' : 'directory-tools flex min-w-0 flex-col gap-2 border-b border-gray-100 px-4 py-3 sm:px-6'">
     <form class="flex min-w-0 flex-wrap items-center gap-2" role="search" @submit.prevent="applySearch">
       <label class="min-w-0 grow basis-36">
         <span class="sr-only">Search people</span>
@@ -262,7 +262,7 @@ async function exportCsv() {
         <span class="sr-only">Filter by status</span>
         <select :value="settings.status" class="app-field" @change="editSettings({ status: ($event.target as HTMLSelectElement).value })">
           <option value="">All statuses</option>
-          <option value="unknown">Uncategorised</option>
+          <option value="unknown">No status</option>
           <option value="visitor">Visitors</option>
           <option value="regular_attender">Regular attenders</option>
           <option value="member">Members</option>
@@ -281,14 +281,14 @@ async function exportCsv() {
     </form>
     <div class="flex flex-wrap items-center gap-2" aria-label="Directory tools">
       <button type="button" class="directory-button" @click="openFilters">
-        <svg v-if="$slots.location" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
           <path d="M3 7h3m6 0h9M3 17h9m6 0h3"/><circle cx="9" cy="7" r="3"/><circle cx="15" cy="17" r="3"/>
         </svg>
         Filters<span v-if="advancedFilterCount" class="ml-1 rounded-full bg-sky-100 px-1.5 text-sky-800">{{ advancedFilterCount }}</span>
       </button>
       <button v-if="!extended" type="button" class="directory-button" @click="openColumns">Columns</button>
       <button type="button" class="directory-button" @click="openViews">
-        <svg v-if="$slots.location" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
           <path d="M5 4a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v17l-7-5-7 5z"/>
         </svg>
         Saved views
