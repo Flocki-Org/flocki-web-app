@@ -27,7 +27,7 @@ const data={
   '/dashboard/summary':{peopleTotal:64,peopleNewLast30Days:7,groupsActive:8,groupMembershipsActive:46,peopleWithoutEmail:2,peopleWithoutMobile:3,
     peopleByStatus:['member','regular_attender','visitor','unknown'].map((status,i)=>({status,count:[42,14,6,2][i]}))},
   '/people/upcoming-birthdays':['Naledi Smith','Mark Peters','Thabo Jacobs'].map((name,i)=>({id:i+1,firstName:name.split(' ')[0],lastName:name.split(' ')[1],dateOfBirth:date(i*2)})),
-  '/people/upcoming-anniversaries':[],
+  '/people/upcoming-anniversaries':[{id:8,firstName:'Ruth',lastName:'Adams',marriageDate:date(1)}],
   '/my-tasks':{flowTasks:[{overdue:true},{}],ministryTasks:[{due:date(-1)},{}]},
   '/ministry-rosters/mine':{count:3}
 }
@@ -40,7 +40,7 @@ app.component('RouterLink',RouterLink)
 app.mount('#app')
 const check=()=>{
   const cards=[...document.querySelectorAll('.dashboard-columns.measured > section')]
-  if(cards.length!==6 || document.body.innerText.includes('Loading') || !document.body.innerText.includes('Naledi Smith') || !document.body.innerText.includes('46 memberships')) return
+  if(cards.length!==6 || document.body.innerText.includes('Loading') || !document.body.innerText.includes('Naledi Smith') || !document.body.innerText.includes('Ruth Adams') || !document.body.innerText.includes('46 memberships')) return
   const boxes=cards.map(c=>c.getBoundingClientRect())
   const expected=innerWidth>=1500?3:innerWidth>=900?2:1
   if(new Set(boxes.map(b=>b.x)).size!==expected) return
