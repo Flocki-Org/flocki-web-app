@@ -8,7 +8,8 @@ import { useRepo } from 'pinia-orm'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
 import PeopleDirectoryControls from '@/components/people/PeopleDirectoryControls.vue'
 import PeopleMergeDialog from '@/components/people/PeopleMergeDialog.vue'
-import { accessIdentity } from '@/accessSession'
+import CategoryDialog from '@/components/people/CategoryDialog.vue'
+import { accessIdentity, hasPermission } from '@/accessSession'
 import { directoryColumns, directoryQuery, initialDirectorySettings, type DirectoryColumn } from '@/components/people/peopleDirectory'
 import UserProfilePopup from '../../components/people/UserProfilePopup.vue';
 
@@ -61,12 +62,10 @@ watch(() => JSON.stringify(directoryQuery(directorySettings.value)), () => {
 })
 const actionError = ref('')
 const actionNotice = ref('')
-const showTag = ref(false)
+const categoryTargets = ref<number[] | null>(null)
 const showMerge = ref(false)
 const mergeCandidates = ref<{ id: number; firstName: string; lastName: string; preferredName: string | null }[]>([])
 const showHousehold = ref(false)
-const categories = ref<{ id: number; name: string }[]>([])
-const tagCategoryId = ref<number | ''>('')
 const householdName = ref('')
 const householdLeaderId = ref<number | ''>('')
 const working = ref(false)
@@ -183,38 +182,18 @@ const archiveSelected = async () => {
   }
 }
 
-const openTag = async () => {
-  if (!requireSelection()) return
-  if (categories.value.length === 0) {
-    const response = await axios.get('/people/categories')
-    categories.value = response.data || []
+function categorySaved(message: string) {
+  if (categoryTargets.value?.length) {
+    selectedIds.value = []
+    loadPeople(page.value, perPage.value)
   }
-  if (categories.value.length === 0) {
-    actionError.value = 'Add a category before tagging people.'
-    return
-  }
-  tagCategoryId.value = categories.value[0].id
-  showTag.value = true
+  categoryTargets.value = null
+  actionNotice.value = message
 }
-
-const applyTag = async () => {
-  if (!tagCategoryId.value) return
-  working.value = true
-  try {
-    await Promise.all(selectedIds.value.map(async (id) => {
-      const response = await axios.get(`/people/${id}`)
-      const categoryId = Number(tagCategoryId.value)
-      const ids = (response.data.categories || []).map((category: { id: number }) => category.id)
-      if (!ids.includes(categoryId)) ids.push(categoryId)
-      await axios.patch(`/people/${id}`, { id, categoryIds: ids })
-    }))
-    showTag.value = false
-    actionNotice.value = 'Category added.'
-  } catch {
-    actionError.value = "Couldn't tag the selected people."
-  } finally {
-    working.value = false
-  }
+function categoryPartial(remaining: number[]) {
+  categoryTargets.value = remaining
+  selectedIds.value = [...remaining]
+  loadPeople(page.value, perPage.value)
 }
 
 const openHousehold = () => {
@@ -272,9 +251,14 @@ const createPerson = () => {
   <Toaster :message="actionNotice" type="success" :show="Boolean(actionNotice)" @close="actionNotice = ''"></Toaster>
   <div class="app-page" id="people-list">
     <div class="app-page-header">
-      <h1 class="grow min-w-0">All People</h1>
+      <h1 class="grow min-w-0">All People <span v-if="!isLoadingPeople && !loadFailed" class="directory-total">{{ total }}</span></h1>
+      <button type="button" class="app-action-secondary" @click="categoryTargets = []">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+          <path d="M3 4h10l8 8-9 9-9-9z" stroke-linejoin="round"/><circle cx="8" cy="9" r="1.4"/>
+        </svg>Categories
+      </button>
       <router-link v-if="accessIdentity?.superadmin" :to="{ name: 'people-settings' }" class="app-action-secondary">Custom fields</router-link>
-      <Button @click="toggleAddPersonDialog(true)">
+      <Button class="add-person" v-if="hasPermission('people.create')" @click="toggleAddPersonDialog(true)">
         <svg class="mr-2" style="width:16px;height:16px" viewBox="0 0 24 24">
           <path fill="currentColor" d="M15,4A4,4 0 0,0 11,8A4,4 0 0,0 15,12A4,4 0 0,0 19,8A4,4 0 0,0 15,4M15,5.9C16.16,5.9 17.1,6.84 17.1,8C17.1,9.16 16.16,10.1 15,10.1A2.1,2.1 0 0,1 12.9,8A2.1,2.1 0 0,1 15,5.9M4,7V10H1V12H4V15H6V12H9V10H6V7H4M15,13C12.33,13 7,14.33 7,17V20H23V17C23,14.33 17.67,13 15,13M15,14.9C17.97,14.9 21.1,16.36 21.1,17V18.1H8.9V17C8.9,16.36 12,14.9 15,14.9Z"></path>
         </svg>Add person
@@ -283,22 +267,14 @@ const createPerson = () => {
     <div class="app-page-section">
       <div ref="resultsPanel" class="app-panel">
         <PeopleDirectoryControls v-model:settings="directorySettings" @notice="actionNotice = $event" @error="actionError = $event" />
-        <div v-if="!isLoadingPeople && !loadFailed && people.length" class="flex flex-wrap gap-2 border-b border-gray-100 px-4 py-2 sm:px-6">
-          <div class="flex grow flex-wrap gap-1.5">
-            <button type="button" class="app-toolbar-btn" aria-label="Archive selected" @click="archiveSelected">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z"></path></svg>
-            </button>
-            <button v-if="mayMerge" type="button" class="app-toolbar-btn disabled:opacity-50" aria-label="Review duplicate profiles"
-              :disabled="!canMergeSelected" :title="canMergeSelected ? 'Review duplicate profiles' : 'Select exactly two profiles on this page'" @click="openMerge">
-              <svg class="h-4 w-4 rotate-90" viewBox="0 0 24 24"><path fill="currentColor" d="M17,20.41L18.41,19L15,15.59L13.59,17M7.5,8H11V13.59L5.59,19L7,20.41L13,14.41V8H16.5L12,3.5"></path></svg>
-            </button>
-            <button type="button" class="app-toolbar-btn" aria-label="Tag selected" @click="openTag">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M16,17H5V7H16L19.55,12M17.63,5.84C17.27,5.33 16.67,5 16,5H5A2,2 0 0,0 3,7V17A2,2 0 0,0 5,19H16C16.67,19 17.27,18.66 17.63,18.15L22,12L17.63,5.84Z"></path></svg>
-            </button>
-            <button type="button" class="app-toolbar-btn" aria-label="Create household" @click="openHousehold">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M12 5.69L17 10.19V18H15V12H9V18H7V10.19L12 5.69M12 3L2 12H5V20H11V14H13V20H19V12H22"></path></svg>
-            </button>
-          </div>
+        <div v-if="selectedIds.length" class="bulk-actions" role="group" aria-label="Selected people">
+          <strong aria-live="polite">{{ selectedIds.length }} selected</strong>
+          <button v-if="hasPermission('people.edit')" type="button" :disabled="working" @click="categoryTargets = [...selectedIds]">Assign category</button>
+          <button v-if="hasPermission('households.create')" type="button" :disabled="working" @click="openHousehold">Create household</button>
+          <button v-if="mayMerge" type="button" aria-label="Review duplicate profiles" :disabled="working || !canMergeSelected"
+            :title="canMergeSelected ? 'Review duplicate profiles' : 'Select exactly two profiles on this page'" @click="openMerge">Review duplicates</button>
+          <button v-if="hasPermission('people.delete')" type="button" class="archive" :disabled="working" @click="archiveSelected">Archive selected</button>
+          <button type="button" class="clear" :disabled="working" @click="selectedIds = []">Clear selection</button>
         </div>
         <LoadingIndicator v-if="isLoadingPeople" label="Loading people…" />
         <div v-else-if="loadFailed" class="app-empty-state" role="alert">
@@ -315,11 +291,11 @@ const createPerson = () => {
         <div v-else-if="!showDesktopTable" class="people-results-compact">
           <label class="flex min-h-11 items-center gap-2.5 border-b border-gray-100 px-4 text-sm text-gray-600">
             <input type="checkbox" class="size-4 shrink-0 accent-sky-600"
-              :checked="allOnPageSelected" @change="togglePage(($event.target as HTMLInputElement).checked)">
+              :indeterminate="!allOnPageSelected && selectedPeople.length > 0" :checked="allOnPageSelected" @change="togglePage(($event.target as HTMLInputElement).checked)">
             Select all on this page
           </label>
           <ul role="list" aria-label="People" class="divide-y divide-gray-100">
-            <li v-for="person in people" :key="person.id" class="flex items-start px-3 py-2">
+            <li v-for="person in people" :key="person.id" :class="{ chosen: selectedIds.includes(person.id) }" class="flex items-start px-3 py-2">
               <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center">
                 <span class="sr-only">Select {{ person.displayName }}</span>
                 <input type="checkbox" class="size-4 accent-sky-600"
@@ -331,14 +307,17 @@ const createPerson = () => {
               >
                 <PersonAvatar :person="person" />
                 <div class="min-w-0 flex-1">
-                  <span class="block wrap-anywhere text-sm font-semibold leading-5 text-gray-900">{{ person.displayName }}</span>
+                  <span class="flex flex-wrap items-center gap-1.5 text-sm font-semibold leading-5 text-gray-900">
+                    <span class="wrap-anywhere">{{ person.displayName }}</span>
+                    <span v-if="person.lifecycleStatus" class="person-status" :data-status="person.lifecycleStatus">{{ displayStatus(person.lifecycleStatus) }}</span>
+                  </span>
                   <p v-if="person.preferredName && person.preferredName !== person.firstName" class="wrap-anywhere text-xs text-gray-500">
                     {{ person.firstName }}
                   </p>
                   <p v-if="person.email || person.mobileNumber || person.lifecycleStatus" class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600">
-                    <span v-if="person.lifecycleStatus" class="rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-700">{{ displayStatus(person.lifecycleStatus) }}</span>
                     <span v-if="person.email" class="min-w-0 wrap-anywhere">{{ person.email }}</span>
                     <span v-if="person.mobileNumber">{{ person.mobileNumber }}</span>
+                    <span v-if="directorySettings.columns.includes('categories') && person.categories.length" class="w-full text-sky-800">{{ columnText(person, 'categories') }}</span>
                   </p>
                 </div>
                 <svg aria-hidden="true" class="mt-0.5 size-4 shrink-0 text-gray-400" viewBox="0 0 20 20" fill="none">
@@ -359,7 +338,7 @@ const createPerson = () => {
               <tr>
                 <th>
                   <div class="flex items-center justify-center">
-                    <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" :checked="allOnPageSelected" aria-label="Select all" @change="togglePage(($event.target as HTMLInputElement).checked)">
+                    <input class="size-4 cursor-pointer accent-sky-700" type="checkbox" :indeterminate="!allOnPageSelected && selectedPeople.length > 0" :checked="allOnPageSelected" aria-label="Select all" @change="togglePage(($event.target as HTMLInputElement).checked)">
                   </div>
                 </th>
                 <th v-for="column in activeColumns" :key="column.key">{{ column.label }}</th>
@@ -367,10 +346,10 @@ const createPerson = () => {
               </tr>
             </thead>
             <tbody>
-              <tr class="group" v-for="person in people" :key="person.id">
+              <tr class="group" v-for="person in people" :key="person.id" :class="{ chosen: selectedIds.includes(person.id) }">
                 <td class="w-12">
                   <div class="flex items-center justify-center">
-                    <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" :checked="selectedIds.includes(person.id)" :aria-label="`Select ${person.displayName}`" @change="togglePerson(person.id, ($event.target as HTMLInputElement).checked)">
+                    <input class="size-4 cursor-pointer accent-sky-700" type="checkbox" :checked="selectedIds.includes(person.id)" :aria-label="`Select ${person.displayName}`" @change="togglePerson(person.id, ($event.target as HTMLInputElement).checked)">
                   </div>
                 </td>
                 <td v-for="column in activeColumns" :key="column.key" class="truncate leading-none text-gray-600"
@@ -389,11 +368,14 @@ const createPerson = () => {
                     </template>
                   </UserProfilePopup>
                   <span v-else-if="column.key === 'lifecycleStatus' && person.lifecycleStatus"
-                    class="block max-w-full truncate rounded-full bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-700">{{ columnText(person, column.key) }}</span>
-                  <template v-else>{{ columnText(person, column.key) }}</template>
+                    class="person-status" :data-status="person.lifecycleStatus">{{ columnText(person, column.key) }}</span>
+                  <span v-else-if="column.key === 'categories' && person.categories.length" class="category-list">
+                    <span v-for="c in person.categories" :key="c.id">{{ c.name }}</span>
+                  </span>
+                  <template v-else>{{ columnText(person, column.key) || '—' }}</template>
                 </td>
                 <td class="w-12 text-right">
-                  <router-link class="invisible text-xs font-medium text-sky-700 no-underline group-hover:visible" :to="{ name: 'person', params: { id: person.id } }">Edit</router-link>
+                  <router-link :aria-label="'Open ' + person.displayName" class="profile-link" :to="{ name: 'person', params: { id: person.id } }"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></router-link>
                 </td>
               </tr>
             </tbody>
@@ -432,20 +414,8 @@ const createPerson = () => {
     </template>
   </Dialog>
   <PeopleMergeDialog :show="showMerge" :people="mergeCandidates" @close="closeMerge" @merged="onMerged" />
-  <Dialog :show="showTag" title="Add a category" :is-form="true" @close="showTag = false" @submit="applyTag">
-    <label class="block text-sm">
-      <span class="app-label">Category</span>
-      <select v-model="tagCategoryId" class="app-field">
-        <option v-for="category in categories" :key="category.id" :value="category.id">{{ category.name }}</option>
-      </select>
-    </label>
-    <template #controls>
-      <div class="flex items-center">
-        <div class="grow"><Button stealth @click="showTag = false">Cancel</Button></div>
-        <Button type="submit" :show-loader="working">Add</Button>
-      </div>
-    </template>
-  </Dialog>
+  <CategoryDialog v-if="categoryTargets" :ids="categoryTargets" @close="categoryTargets = null"
+    @saved="categorySaved" @partial="categoryPartial" />
   <Dialog :show="showHousehold" title="Create household" :is-form="true" @close="showHousehold = false" @submit="createHousehold">
     <div class="space-y-3">
       <label class="block text-sm"><span class="app-label">Name</span><input v-model="householdName" class="app-field" /></label>
@@ -464,3 +434,52 @@ const createPerson = () => {
     </template>
   </Dialog>
 </template>
+
+<style scoped>
+.directory-total {display:inline-block;vertical-align:middle;padding:3px 10px;background:#e3f3ff;color:#096796;font-size:14px;font-weight:600;letter-spacing:0;line-height:1.45;border-radius:18px}
+#people-list .app-panel {container-type:inline-size}
+#people-list :deep(.directory-button) {color:#344960;border-radius:8px;gap:5px}
+#people-list :deep([role=search] button) {background:#edf7ff;border-color:#d6eaf9;color:#075985}
+#people-list :deep([role=search] button:hover) {background:#dcedfa}
+.bulk-actions {display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 18px;background:#eff8ff;color:#075985;font-size:13px;border-bottom:1px solid #dbeaf7}
+.bulk-actions strong {margin-right:6px}
+.bulk-actions button,.profile-link {display:inline-flex;align-items:center;justify-content:center;border-radius:7px;min-height:34px;font-weight:600}
+.bulk-actions button {background:white;color:#215471;padding:6px 11px;border:1px solid #cfe2ef}
+.bulk-actions .archive {color:#a63530}
+.bulk-actions .clear {background:transparent;border-color:transparent;margin-left:auto}
+.bulk-actions button:hover:not(:disabled),.profile-link:hover {background:#e2f0fb}
+.bulk-actions button:disabled {opacity:.5;cursor:default}
+.profile-link {width:30px;color:#557087}
+#people-list th {background:#f7f9fc;color:#52657c;font-weight:600;font-size:12px;text-transform:none;letter-spacing:0}
+#people-list td {font-size:14px;height:58px;border-color:#edf1f5}
+#people-list tr:hover td {background:#f7fbff}
+#people-list .chosen td,#people-list li.chosen {background:#edf7ff}
+.person-status,.category-list span {display:inline-block;max-width:100%;font-size:12px;font-weight:500;border-radius:6px;padding:3px 8px;background:#eff2f6;color:#52657c;line-height:1.45;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
+.person-status[data-status=member] {background:#def6ed;color:#13634e}
+.person-status[data-status=visitor] {background:#f1ebff;color:#68469c}
+.person-status[data-status=regular_attender] {background:#e4efff;color:#1d5998}
+.category-list {display:flex;flex-wrap:wrap;gap:4px;padding:5px 0}
+@container (min-width:1120px) {
+  #people-list :deep(.directory-tools) {flex-direction:row;align-items:center;gap:10px}
+  #people-list :deep(.directory-tools form) {flex:1}
+}
+@container (max-width:620px) {
+  .bulk-actions {padding:12px;gap:6px}
+  .bulk-actions strong {flex:1}
+  .bulk-actions .clear {order:-1;margin:0}
+  .bulk-actions strong {order:-2}
+  .bulk-actions button {min-height:40px;font-size:12px}
+  #people-list :deep([aria-label="Directory tools"] button) {flex:1 1 42%;margin-left:0}
+  #people-list :deep(.directory-tools form label:first-child) {flex-basis:100%}
+  #people-list :deep(.directory-tools form select) {width:100%}
+  #people-list :deep(.directory-tools form label:nth-child(2)) {flex:1}
+}
+@media(max-width:640px) {
+  #people-list .app-page-header h1 {order:-2;flex:1 1 162px}
+  #people-list .app-page-header .add-person {order:-1}
+  #people-list .app-page-header .app-action-secondary {flex:1 1 130px}
+  #people-list .app-page-header {display:flex;flex-wrap:wrap}
+  #people-list .people-results-compact p span:not(.person-status) {flex-basis:100%}
+  #people-list .app-page-header {gap:8px}
+}
+</style>

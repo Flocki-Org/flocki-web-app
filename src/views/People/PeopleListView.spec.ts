@@ -27,7 +27,7 @@ const DialogStub = defineComponent({
   </section>`,
 })
 
-function render() {
+function render(options: {empty?:boolean} = {}) {
   let onResize: (entries: ResizeObserverEntry[]) => void
   class TestResizeObserver implements ResizeObserver {
     constructor(callback: ResizeObserverCallback) { onResize = entries => callback(entries, this) }
@@ -38,19 +38,21 @@ function render() {
   vi.stubGlobal('ResizeObserver', TestResizeObserver)
 
   const get = vi.fn(async (path: string, _options?: unknown) => {
-    if (path === '/people/categories') return { data: [{ id: 3, name: 'Visitors' }] }
+    if (path === '/people/categories') return { data: options.empty ? [] : [{ id: 3, name: 'Visitors' }] }
+    if (path === '/people/41' || path === '/people/42') return {data:{categories:[{id:9,name:'Existing'}]}}
     if (path === '/people/directory/views') return { data: [{ id: 7, name: 'Visitors only', settings: {
       search: '', status: 'visitor', filters: { categoryId: 3 }, columns: ['firstName', 'categories'],
     } }] }
     return { data: { items: people, page: 1, size: 10, total: 21 } }
   })
   const post = vi.fn()
+  const patch = vi.fn()
   const put = vi.fn()
   const remove = vi.fn()
   const view = mount(PeopleListView, {
     global: {
       plugins: [createPinia().use(createORM())],
-      provide: { axios: { get, post, put, delete: remove } },
+      provide: { axios: { get, post, put, patch, delete: remove } },
       stubs: { RouterLink: RouterLinkStub, PersonAvatar: true, UserProfilePopup: true, Dialog: DialogStub },
     },
   })
@@ -58,7 +60,7 @@ function render() {
     onResize([{ contentRect: { width } } as ResizeObserverEntry])
     await flushPromises()
   }
-  return { view, get, post, put, remove, setWidth }
+  return { view, get, post, put, patch, remove, setWidth }
 }
 
 it('gives the compact row a full preferred name and contact details without losing the profile link or desktop table', async () => {
@@ -197,7 +199,7 @@ it('only opens merge review for a superadmin with exactly two visible profiles a
   expect(view.find(`button${selector}`).exists()).toBe(false)
   setAccessIdentity({ user: { id: 9, email: 'admin@example.org', firstName: '', lastName: '' }, roles: [], grants: [], superadmin: true })
   await flushPromises()
-  expect(view.get<HTMLButtonElement>(`button${selector}`).element.disabled).toBe(true)
+  expect(view.find(`button${selector}`).exists()).toBe(false)
   const compact = view.get('[aria-label="People"]')
   await compact.findAll<HTMLInputElement>('input')[0]!.setValue(true)
   expect(view.get<HTMLButtonElement>(`button${selector}`).element.disabled).toBe(true)
@@ -221,5 +223,85 @@ it('renders Custom fields as a full-size secondary navigation action for superad
   expect(link?.props('to')).toEqual({ name: 'people-settings' })
   expect(link?.classes()).toContain('app-action-secondary')
   expect(link?.classes()).not.toContain('app-toolbar-btn')
+  view.unmount()
+})
+
+function directoryUser(...permissions: string[]) {
+  setAccessIdentity({user:{id:9,email:'test@example.org',firstName:'Ann',lastName:'Smith'},
+    roles:[], grants:permissions.map(permission=>({permission,scope:'global'})),superadmin:false})
+}
+
+it('creates the first category without requiring a selection', async () => {
+  directoryUser('people.view','people.create')
+  const { view, post, patch } = render({empty:true})
+  await flushPromises()
+  await view.findAll('button').find(b=>b.text()==='Categories')!.trigger('click')
+  await flushPromises()
+  const panel = view.get('[aria-label="People categories"]')
+  expect(panel.text()).toContain('No categories yet')
+  await panel.get('input').setValue('  Newcomers  ')
+  post.mockResolvedValueOnce({data:{id:7,name:'Newcomers'}})
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  expect(post).toHaveBeenCalledWith('/people/categories',{name:'Newcomers'})
+  expect(patch).not.toHaveBeenCalled()
+  view.unmount()
+})
+
+it('creates and assigns a category without replacing existing assignments', async () => {
+  directoryUser('people.view','people.create','people.edit')
+  const { view, post, patch } = render()
+  await flushPromises()
+  await view.get('[aria-label="People"] input').setValue(true)
+  await view.findAll('button').find(b=>b.text()==='Assign category')!.trigger('click')
+  await flushPromises()
+  const panel = view.get('[aria-label="Assign category"]')
+  await panel.get('.app-link-btn').trigger('click')
+  await panel.get('input').setValue(' visitors ')
+  expect(panel.get('[role=alert]').text()).toContain('already exists')
+  await panel.get('input').setValue('Hosts')
+  post.mockResolvedValueOnce({data:{id:7,name:'Hosts'}})
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  expect(patch).toHaveBeenCalledWith('/people/41',{id:41,categoryIds:[9,7]})
+  expect(view.find('.bulk-actions').exists()).toBe(false)
+  view.unmount()
+})
+
+it('allows assigning existing categories without offering creation to editors', async () => {
+  directoryUser('people.view','people.edit')
+  const { view, post, patch } = render()
+  await flushPromises()
+  await view.get('[aria-label="People"] input').setValue(true)
+  await view.get('.bulk-actions button').trigger('click')
+  await flushPromises()
+  const panel = view.get('[aria-label="Assign category"]')
+  expect(panel.find('input').exists()).toBe(false)
+  await panel.get('select').setValue(3)
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  expect(post).not.toHaveBeenCalled()
+  expect(patch).toHaveBeenCalledWith('/people/41',{id:41,categoryIds:[9,3]})
+  view.unmount()
+})
+
+it('only retries failed profiles and does not recreate the category', async () => {
+  directoryUser('people.view','people.create','people.edit')
+  const { view, post, patch } = render({empty:true})
+  await flushPromises()
+  await view.get('.people-results-compact input').setValue(true)
+  await view.get('.bulk-actions button').trigger('click')
+  await flushPromises()
+  const panel = view.get('[aria-label="Assign category"]')
+  await panel.get('input').setValue('Volunteers')
+  post.mockResolvedValueOnce({data:{id:10,name:'Volunteers'}})
+  patch.mockResolvedValueOnce({}).mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce({})
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  expect(panel.get('[role=alert]').text()).toContain('1 profile')
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  expect(post).toHaveBeenCalledTimes(1)
+  expect(patch.mock.calls.map(call => call[0])).toEqual(['/people/41','/people/42','/people/42'])
   view.unmount()
 })
