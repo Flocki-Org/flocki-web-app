@@ -18,6 +18,10 @@ const failure = ref('')
 const source = ref('')
 const assignment = ref('')
 const period = ref('')
+const search = ref('')
+const query = computed(() => search.value.trim().toLowerCase())
+const tones = ['late', 'today', 'upcoming', 'undated'] as const
+const tone = (label: string) => tones[dueGroups.findIndex(group => group === label)]
 const items = computed(() => {
   const today = dayjs().format('YYYY-MM-DD')
   const rows = [
@@ -28,7 +32,7 @@ const items = computed(() => {
       return {
         key: 'flow-' + card.id, flow: card, ministry: null, due: card.due,
         source: 'flow-' + card.flow, name: flow?.name || 'People Flow',
-        title: card.name + ' · ' + step?.name, detail: step?.instructions,
+        title: [card.name, step?.name].filter(Boolean).join(' · '), detail: step?.instructions,
         shared: owner.shared, owner: owner.label,
         to: { name: 'people-flows', params: { flowId: card.flow }, query: { card: card.id } },
       }
@@ -46,6 +50,7 @@ const items = computed(() => {
 const sources = computed(() => new Map(items.value.map(row =>
   [row.source, (row.flow ? 'People Flow · ' : 'Ministry · ') + row.name] as const)))
 const matching = computed(() => items.value.filter(row =>
+  (!query.value || [row.title, row.name, row.detail, row.owner].join(' ').toLowerCase().includes(query.value)) &&
   (!source.value || row.source === source.value) &&
   (!assignment.value || row.shared === (assignment.value === 'shared'))))
 const sections = computed(() => [false, true].map(shared => ({
@@ -69,7 +74,7 @@ async function openMinistry(task: MinistryAssignment) {
   }
 }
 function reset() {
-  period.value = source.value = assignment.value = failure.value = ''
+  search.value = period.value = source.value = assignment.value = failure.value = ''
 }
 </script>
 
@@ -77,15 +82,19 @@ function reset() {
   <div class="summary">
     <header class="row split">
       <h1>My Tasks <span class="count">{{ items.length }}</span></h1>
-      <button class="link" @click="failure = ''; emit('refresh')">Refresh</button>
+      <button class="refresh" @click="failure = ''; emit('refresh')">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>Refresh</button>
     </header>
+    <div class="controls">
     <div class="totals" role="group" aria-label="Filter by due date">
-      <button v-for="label in dueGroups" :key="label" :aria-pressed="period === label"
+      <button :aria-pressed="!period" @click="period = ''">All tasks <span>{{ matching.length }}</span></button>
+      <button v-for="label in dueGroups" :class="tone(label)" :key="label" :aria-pressed="period === label"
         @click="period = period === label ? '' : label">
-        {{ label }}<strong :class="{ late: label === 'Overdue' }">{{ matching.filter(row => row.period === label).length }}</strong>
+        {{ label }}<strong>{{ matching.filter(row => row.period === label).length }}</strong>
       </button>
     </div>
-    <div class="row filters">
+    <div class="filters">
+      <label class="lookup"><Icon name="search" /><input v-model="search" type="search" aria-label="Search tasks" placeholder="Search tasks, people or boards" /></label>
       <select v-model="assignment" aria-label="Assignment">
         <option value="">All assignments</option><option value="mine">Assigned to me</option>
         <option value="shared">Shared with my groups</option>
@@ -95,36 +104,45 @@ function reset() {
         <option v-if="source && !sources.has(source)" :value="source">Board with no tasks</option>
         <option v-for="[id, label] in sources" :key="id" :value="id">{{ label }}</option>
       </select>
-      <button v-if="period || source || assignment" class="link" @click="reset">Clear filters</button>
+      <button v-if="period || source || assignment || search" class="link" @click="reset">Clear filters</button>
+    </div>
     </div>
     <p v-if="failure" role="alert">{{ failure }}</p>
-    <p v-if="!sections.length" role="status" class="surface">{{ items.length ? 'No tasks match these filters.' : 'You have no outstanding tasks.' }}</p>
+    <p v-if="!sections.length" role="status" class="surface empty"><Icon name="check" />{{ items.length ? 'No tasks match these filters.' : 'You have no outstanding tasks.' }}</p>
     <section v-for="section in sections" :key="section.title">
-      <h2>{{ section.title }} <span class="count">{{ section.rows.length }}</span></h2>
-      <p v-if="section.rows[0]?.shared">{{ sharedReminder }}</p>
-      <article v-for="row in section.rows" :key="row.key" class="surface taskItem"
-        @click="row.flow ? emit('open', row.flow) : openMinistry(row.ministry!)">
-        <div class="body">
-          <div class="row meta">
-            {{ row.flow ? 'People Flow' : 'Ministry' }}
+      <div class="sectionTitle">
+        <h2>{{ section.title }} <span class="count">{{ section.rows.length }}</span></h2>
+        <p v-if="section.rows[0]?.shared">{{ sharedReminder }}</p>
+      </div>
+      <div class="taskList">
+        <article v-for="row in section.rows" :key="row.key" class="taskItem"
+          @click="row.flow ? emit('open', row.flow) : openMinistry(row.ministry!)">
+          <div class="body">
+            <span class="kind" :class="{flow:row.flow}" aria-hidden="true"><Icon :name="row.flow ? 'flow' : 'group'" /></span>
+            <div>
+              <h3>{{ row.title }}</h3>
+              <p v-if="row.detail" class="excerpt" :title="row.detail">{{ row.detail }}</p>
+              <span v-if="row.shared" class="shared">{{ row.owner }}</span>
+              <TrelloTaskStatus v-if="row.ministry?.trello" :trello="row.ministry.trello" />
+            </div>
+          </div>
+          <div class="board">
+            <small>{{ row.flow ? 'People Flow' : 'Ministry' }}</small>
             <RouterLink :to="row.to" @click.stop>{{ row.name }}</RouterLink>
           </div>
-          <h3>{{ row.title }}</h3>
-          <p class="excerpt">{{ row.detail }}</p>
-          <TrelloTaskStatus v-if="row.ministry?.trello" :trello="row.ministry.trello" />
-          <strong v-if="row.shared" class="shared">{{ row.owner }}</strong>
-        </div>
-        <div class="actions">
-          <span :class="{late: row.period === 'Overdue'}">{{ row.period }}{{ row.due && row.period !== 'Due today' ? ' · ' + dayjs(row.due).format('D MMM YYYY') : '' }}</span>
-          <div class="row" @click.stop>
-            <button v-if="row.flow" class="link" @click="emit('open', row.flow)">Details &amp; comments</button>
+          <div class="deadline" :class="tone(row.period)">
+            <span>{{ row.period }}</span>
+            <time v-if="row.due" :datetime="row.due">{{ dayjs(row.due).format('D MMM YYYY') }}</time>
+          </div>
+          <div class="actions" @click.stop>
+            <button v-if="row.flow" class="details" @click="emit('open', row.flow)">Details &amp; comments</button>
             <button v-if="row.flow && progress" class="primary" @click="emit('complete', row.flow)">
               <Icon name="check" />Complete task
             </button>
-            <button v-if="row.ministry" class="primary" :disabled="opening" @click="openMinistry(row.ministry)">Open task</button>
+            <button v-if="row.ministry" :disabled="opening" @click="openMinistry(row.ministry)">Open task</button>
           </div>
-        </div>
-      </article>
+        </article>
+      </div>
     </section>
     <MinistryTaskDialog v-if="selected" :board="selected.board" :card="selected.card"
       :column-id="selected.card.columnId" @close="selected = undefined" @saved="emit('refresh')" />
@@ -133,28 +151,77 @@ function reset() {
 
 <style scoped src="./People/flows.css"></style>
 <style scoped>
-.summary { max-width: 1120px; margin: auto; }
-.totals { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; margin: 18px 0; }
-.totals button { display: grid; justify-items: start; justify-content: start; padding: 14px 18px; border-color: #dce6ee; border-radius: 14px; }
-.totals strong { font-size: 26px; }
-.totals [aria-pressed=true] { background: #e3f3fc; border-color: var(--brand); }
-.late { color: #b33225; font-weight: 650; }
-.filters select { width: auto; max-width: 100%; }
-section { margin-top: 28px; }
-h2 { font-size: 19px; margin-bottom: 8px; }
-.taskItem { display:flex; align-items:center; justify-content:space-between; gap:16px; margin:10px 0; padding:16px 20px; cursor:pointer; }
-.taskItem:hover { border-color:#94b5c8; }
-.meta, .actions, .shared { font-size:13px; color:#506982; }
-.actions { display:grid; justify-items:end; gap:8px; flex:none; }
-.shared { color:#7252a0; }
-h3 { margin:5px 0; }
-.excerpt { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-@media(max-width:850px) {
-  .totals { grid-template-columns:repeat(2,1fr); gap:8px; }
-  .totals button { padding:10px; display:flex; justify-content:space-between; }
-  .totals strong { font-size:21px; }
-  .taskItem { display:grid; grid-template-columns: minmax(0,1fr); gap:10px; padding:14px; }
-  .actions { justify-items:start; }
-  .actions .row { gap:4px; }
+.summary {container-type:inline-size;max-width:1400px;margin:auto;color:#18283c;font-size:14px;line-height:1.5;overflow-wrap:anywhere;--brand:#076b98}
+h1 {font-size:27px;letter-spacing:-.035em;font-weight:700;line-height:1.3}
+.count {padding:2px 9px;background:#e7edf4;color:#42576c;vertical-align:middle;margin-left:4px}
+h1 .count {font-size:14px;background:#e0f2fe;color:#075985}
+.controls,.taskList,.empty {border-radius:13px;background:white;border:1px solid #e0e6ee;box-shadow:0 1px 2px #102a4306}
+.controls {margin:20px 0}
+.totals,.filters,.actions,.body,.lookup,.sectionTitle,.empty {display:flex;align-items:center;gap:10px}
+.totals {gap:20px;padding:0 18px;border-bottom:1px solid #e7edf3;flex-wrap:wrap;row-gap:0}
+.totals button {border:none;border-radius:0;border-bottom:2px solid transparent;padding:14px 2px 12px;font-size:14px;color:#53667c}
+.totals button[aria-pressed=true] {border-bottom-color:var(--brand);color:var(--brand)}
+.totals button:hover:not(:disabled) {background:transparent;color:var(--brand)}
+.late {--ink:#ac3327;--tint:#ffedeb}
+.today {--ink:#915000;--tint:#fff3d6}
+.upcoming {--ink:#116b65;--tint:#def6ee}
+.undated {--ink:#526579;--tint:#edf1f6}
+.totals strong,.totals span,.deadline span {color:var(--ink,#075985);background:var(--tint,#e0f2fe);padding:2px 8px;font-size:12px;border-radius:7px;font-weight:600}
+.filters {padding:13px 16px;flex-wrap:wrap}
+.filters select,.lookup input[type=search] {min-height:40px;border-color:#d9e1ea;margin:0;padding:8px 10px;font-size:14px}
+.filters select {width:fit-content;max-width:240px;padding-right:8px}
+.lookup {flex:1 1 245px;position:relative;color:#6b8195}
+.lookup svg {position:absolute;left:12px;pointer-events:none}
+.lookup input[type=search] {padding-left:38px}
+.sectionTitle {flex-wrap:wrap;gap:4px 16px;margin:24px 0 10px}
+.sectionTitle p {font-size:13px}
+h2 {font-size:17px}
+.taskItem {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(130px,1fr) 112px minmax(156px,auto);align-items:center;gap:18px;padding:15px 18px;cursor:pointer}
+.taskItem + .taskItem {border-top:1px solid #edf1f5}
+.taskItem:first-child {border-radius:13px 13px 0 0}
+.taskItem:last-child {border-radius:0 0 13px 13px}
+.taskItem:hover,.taskItem:focus-within {background:#f7fbfe}
+.kind {flex:none;display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:#e6f0fe;color:#1965b6}
+.kind.flow {background:#e0f6f0;color:#08756a}
+h3 {font-size:15px;letter-spacing:-.012em;font-weight:600;color:#192c43}
+.excerpt,.shared,.board,.deadline time {font-size:13px;margin-top:3px}
+.excerpt {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.board small,.deadline time,.shared {display:block;color:#607387}
+.board a {font-weight:500}
+.deadline span {display:inline-block}
+.actions {justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.actions button,.refresh {font-size:13px;min-height:36px;padding:7px 12px}
+.actions .details {color:var(--brand);background:transparent;border-color:transparent;padding-inline:4px}
+.empty {justify-content:center;padding:40px 16px}
+@container (min-width:1100px) {
+  .taskItem {grid-template-columns:minmax(0,1.7fr) minmax(145px,1fr) 115px 310px}
+}
+@container (max-width:1099px) {
+  .actions {flex-direction:column;align-items:flex-end}
+}
+@container (max-width:810px) {
+  .taskItem {grid-template-columns:1fr auto;gap:10px 12px;padding:15px}
+  .deadline {grid-column:2;grid-row:1;text-align:right;align-self:start}
+  .board {padding-left:44px}
+  .actions {grid-column:2}
+  .totals {gap:0 13px;padding:0 12px}
+  .totals button {font-size:13px}
+  .filters {padding:12px}
+  .filters select {flex:1 1 120px;max-width:100%}
+  .lookup {flex-basis:100%}
+}
+@container (max-width:600px) {
+  .taskItem {grid-template-columns:minmax(0,1fr) auto;gap:10px}
+  .body {grid-column:1/-1;align-items:start}
+  .board {padding-left:0;margin:0}
+  .actions {grid-column:1/-1;flex-direction:row;align-items:center;justify-content:space-between}
+  .actions button {min-height:40px}
+  .deadline {grid-row:2;align-self:center}
+  .totals {gap:6px;padding:10px;justify-content:flex-start}
+  .totals button {background:#f5f7fa;border:1px solid transparent;border-radius:8px;min-height:36px;padding:6px 8px;gap:5px}
+  .totals button[aria-pressed=true] {background:#eef8ff;border-color:#7cbfe4}
+  .filters select {font-size:13px}
+  .lookup input[type=search] {font-size:16px}
+  h1 {font-size:24px}
 }
 </style>
