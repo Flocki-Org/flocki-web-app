@@ -36,6 +36,8 @@ const perPage = ref(10)
 const total = ref(0)
 const totalPages = ref(0)
 const directorySettings = ref(initialDirectorySettings())
+const dashboardStatus = router.currentRoute?.value?.query?.status
+if (typeof dashboardStatus === 'string') directorySettings.value.status = dashboardStatus
 const activeColumns = computed(() => directoryColumns(directorySettings.value.columns))
 const hasDirectoryFilters = computed(() => Object.keys(directoryQuery(directorySettings.value)).length > 0)
 const resultsPanel = ref<HTMLElement | null>(null)

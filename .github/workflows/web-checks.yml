@@ -34,3 +34,23 @@ jobs:
         run: npm run test:unit -- --run
       - name: Type-check and build
         run: npm run build
+      - name: Check dashboard layout at three widths
+        if: contains(github.head_ref, 'dashboard')
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/dashboard-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:5173/tests/dashboard.html
+          curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
+          for size in 1550,1050 1100,1180 390,2300; do
+            chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
+            $chrome --screenshot="Dashboard-${size%,*}.png" "$url"
+            $chrome --dump-dom "$url" > /tmp/dashboard-dom
+            grep -q 'data-test="passed"' /tmp/dashboard-dom || { tail -c 2000 /tmp/dashboard-dom; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.head_ref, 'dashboard')
+        with:
+          name: dashboard-screenshots
+          path: Dashboard-*.png
+          retention-days: 3

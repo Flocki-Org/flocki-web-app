@@ -8,6 +8,13 @@ vi.mock("@/api/events", () => ({ eventsApi: { occurrences: vi.fn(async () => [])
 function signIn(permissions: string[], extra: Partial<AccessIdentity> = {}) {
   setAccessIdentity({ user: { id: 4, firstName: "Alex", lastName: "Test", email: "a@example.org" }, roles: [], superadmin: false, grants: permissions.map(permission => ({ permission, scope: "global" })), ...extra })
 }
+function dashboardGet(get: (...args: any[]) => any) {
+  return (url: string, ...args: unknown[]) => {
+    if (url === '/my-tasks') return Promise.resolve({data:{flowTasks:[],ministryTasks:[]}})
+    if (url === '/ministry-rosters/dashboard/declines') return Promise.resolve({data:{count:0}})
+    return get(url,...args)
+  }
+}
 afterEach(() => { setAccessIdentity(null); vi.clearAllMocks() })
 it('does not fetch restricted data and preserves the chosen layout when reset fails', async () => {
   signIn(["services.view", "services.edit"])
@@ -15,7 +22,7 @@ it('does not fetch restricted data and preserves the chosen layout when reset fa
   const layout = { customised: true, widgets, catalogue: [{ id: 'this_week', label: 'This week' }, { id: 'services_to_plan', label: 'Plans to finish' }] }
   const get = vi.fn().mockResolvedValue({ data: layout })
   const reset = vi.fn().mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce({ data: { widgets: [{ id: 'this_week', visible: true }] } })
-  const view = mount(DashboardView, { global: { provide: { axios: { get, delete: reset } },
+  const view = mount(DashboardView, { global: { provide: { axios: { get: dashboardGet(get), delete: reset } },
     stubs: { PersonAvatar: true, UserProfilePopup: true, RouterLink: true } } })
   const button = (label: string) => view.findAll('button').find(item => item.text() === label)!
   await flushPromises()
@@ -32,7 +39,7 @@ it('does not fetch restricted data and preserves the chosen layout when reset fa
   expect(view.findAll('h2').map(h => h.text())).toEqual(['This week', 'Plans to finish'])
   await button('Reset').trigger('click')
   await flushPromises()
-  expect(view.findAll('h2').map(h => h.text())).toEqual(['This week'])
+  expect(view.findAll('h2').map(h => h.text())).toEqual(['Upcoming events'])
   expect(view.text()).toContain('Default layout')
   expect(view.text()).not.toContain("Couldn't reset the layout.")
 })
@@ -42,9 +49,9 @@ const layoutFor = (...ids: string[]) => ({
   widgets: ids.map(id => ({ id, visible: true })),
   customised: true,
 })
-function render(get: ReturnType<typeof vi.fn>, put = vi.fn()) {
+function render(get: (...args: any[]) => any, put = vi.fn()) {
   return mount(DashboardView, { global: {
-    provide: { axios: { get, put } },
+    provide: { axios: { get: dashboardGet(get), put } },
     stubs: { PersonAvatar: true, UserProfilePopup: true, RouterLink: { template: '<a><slot/></a>' } },
   } })
 }
@@ -149,4 +156,44 @@ it('measures each card independently and disconnects on unmount', async () => {
   } finally {
     vi.unstubAllGlobals()
   }
+})
+
+it('previews a pinned report and flags matches only after saving', async () => {
+  signIn(['reports.view'])
+  const layout = layoutFor()
+  const get = vi.fn(async (path:string) => ({ data: path === '/reports'
+    ? [{ id:7, title:'Weekly absences', available:true, definition:{dataset:'attendance'} }] : layout }))
+  const post = vi.fn(async () => ({data:{columns:[],rows:[{key:1}],next_offset:null}}))
+  const view = mount(DashboardView, {global:{
+    provide:{axios:{get:dashboardGet(get),put:async()=>({data:layout}),post}},
+    stubs:{RouterLink:{template:'<a><slot/></a>'}}
+  }})
+  await flushPromises()
+  await view.get('button').trigger('click')
+  await view.get('input[type=checkbox]').setValue(true)
+  await view.findAll('input[type=checkbox]')[2].setValue(true)
+  expect(post).not.toHaveBeenCalled()
+  await view.findAll('button').find(b=>b.text()==='Save layout')!.trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('Needs attention')
+  expect(view.text()).toContain('Weekly absences')
+  expect(post).toHaveBeenCalledTimes(1)
+  view.unmount()
+  localStorage.removeItem('flocki.dashboard.v1.4')
+})
+
+it('keeps both celebration sections visible and retries only the failed section', async () => {
+  signIn(['people.view'])
+  const get = vi.fn().mockResolvedValueOnce({data:layoutFor('birthdays','anniversaries')})
+    .mockResolvedValueOnce({data:[]}).mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce({data:[]})
+  const view = render(get)
+  await flushPromises()
+  expect(view.findAll('.celebration-section h3').map(h => h.text())).toEqual(['Birthdays','Anniversaries'])
+  expect(view.text()).toContain('No birthdays')
+  expect(view.text()).toContain("Couldn't load anniversaries")
+  await view.get('[role=alert] button').trigger('click')
+  await flushPromises()
+  expect(view.text()).toContain('No anniversaries')
+  expect(get.mock.calls.map(call=>call[0])).toEqual(['/dashboard/layout','/people/upcoming-birthdays','/people/upcoming-anniversaries','/people/upcoming-anniversaries'])
+  view.unmount()
 })

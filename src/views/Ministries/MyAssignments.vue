@@ -17,6 +17,8 @@ const changing = ref<number>()
 const error = ref('')
 const notice = ref('')
 const pending = computed(() => schedule.value?.assignments.filter(a => !a.response).length ?? 0)
+const pendingOnly = computed(() => route.query.pending === '1')
+const displayedAssignments = computed(() => schedule.value?.assignments.filter(a => !pendingOnly.value || !a.response) ?? [])
 const from = ref('')
 const until = ref('')
 const updating = ref(false)
@@ -129,10 +131,14 @@ async function answer(item: MyAssignment, choice: RosterAnswer) {
       <p v-if="notice" role="status" class="text-sm font-semibold text-emerald-800">{{ notice }}</p>
       <p v-if="loading" role="status" class="py-6 text-center text-slate-500">Loading your assignments…</p>
       <template v-else-if="schedule">
+        <p v-if="pendingOnly && schedule.linked" class="flex items-center justify-between text-sm">
+          {{ pending ? 'Awaiting your reply' : 'All caught up for these dates.' }}
+          <button class="app-link-btn" @click="router.replace({ name:'my-assignments', query:{ offset } })">Show all assignments</button>
+        </p>
         <p v-if="!schedule.linked" class="rounded-xl bg-slate-50 p-6">Ask your church administrator to link your account to your People profile to see your assignments.</p>
-        <p v-else-if="!schedule.assignments.length" class="rounded-xl border border-dashed border-slate-300 p-8 text-center text-slate-600">You have no assignments during these dates.</p>
+        <p v-else-if="!pendingOnly && !schedule.assignments.length" class="rounded-xl border border-dashed border-slate-300 p-8 text-center text-slate-600">You have no assignments during these dates.</p>
         <ul v-else class="space-y-4">
-          <li v-for="item in schedule.assignments" :key="item.id" class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
+          <li v-for="item in displayedAssignments" :key="item.id" class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
             <div class="flex flex-wrap items-center justify-between gap-2">
               <time :datetime="item.date" class="text-sm font-semibold text-sky-800">{{ displayDate(item.date, true) }} {{ item.time?.slice(0, 5) }}</time>
               <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="answerTone(item.response)">{{ answerLabel(item.response) }}</span>

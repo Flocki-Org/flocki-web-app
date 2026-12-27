@@ -262,6 +262,7 @@ async function exportCsv() {
         <span class="sr-only">Filter by status</span>
         <select :value="settings.status" class="app-field" @change="editSettings({ status: ($event.target as HTMLSelectElement).value })">
           <option value="">All statuses</option>
+          <option value="unknown">Uncategorised</option>
           <option value="visitor">Visitors</option>
           <option value="regular_attender">Regular attenders</option>
           <option value="member">Members</option>
