@@ -1,6 +1,7 @@
 <script setup>
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
-import {computed, ref, watch, defineEmits , inject} from 'vue';
+import {computed, ref, watch, defineEmits, inject, onBeforeUnmount} from 'vue';
+import { fetchAppImage, releaseAppImage } from '@/imageCache'
 import cropperModule from 'vue-cropperjs';
 import 'cropperjs/dist/cropper.css';
 
@@ -31,30 +32,45 @@ const cropperStyle = computed(() => {
 const emit = defineEmits(['imageCropperUploadFailed', 'imageCropperCancelled', 'imageCropperUploadedSuccess']);
 const axios = inject('axios')
 
-const loadInitialImage = async (url) => {
-  if (!url) return
-  isPreparing.value = true
-  try {
-    const response = await axios.get(url, { responseType: 'blob' })
-    if (imgSrc.value.startsWith('blob:')) URL.revokeObjectURL(imgSrc.value)
-    imgSrc.value = URL.createObjectURL(response.data)
-    showCropper.value = true
-  } catch (error) {
-    console.error('Could not open that photo', error)
-    emit('imageCropperUploadFailed')
-  } finally {
-    isPreparing.value = false
-  }
+const setImageSource = (url) => {
+  if (imgSrc.value !== url) releaseAppImage(imgSrc.value)
+  imgSrc.value = url
 }
 
-watch(() => props.initialImageUrl, (url) => {
-  if (url) loadInitialImage(url)
+onBeforeUnmount(() => setImageSource(''))
+
+watch(() => props.initialImageUrl, async (url, _, cleanup) => {
+  if (!url) {
+    isPreparing.value = false
+    return
+  }
+  const controller = new AbortController()
+  cleanup(() => controller.abort())
+  isPreparing.value = true
+  try {
+    // Use the same protected-image loader as CachedImage. The URL already
+    // contains /api, so passing it directly to Axios would prefix /api twice.
+    const source = await fetchAppImage(url, controller.signal)
+    if (controller.signal.aborted) {
+      releaseAppImage(source)
+      return
+    }
+    setImageSource(source)
+    showCropper.value = true
+  } catch (error) {
+    if (!controller.signal.aborted) {
+      console.error('Could not open that photo', error)
+      emit('imageCropperUploadFailed', 'load')
+    }
+  } finally {
+    if (!controller.signal.aborted) isPreparing.value = false
+  }
 }, { immediate: true })
 
 const handleFileChange = (event) => {
   const file = event.target.files && event.target.files[0];
   if (!file) return;
-  imgSrc.value = URL.createObjectURL(file);
+  setImageSource(URL.createObjectURL(file));
   showCropper.value = true;
   event.target.value = '';
 };
@@ -67,7 +83,7 @@ const cropImage = () => {
 
   // Reset the cropper and hide it
   showCropper.value = false;
-  imgSrc.value = '';
+  setImageSource('');
   // Create a FormData object to send the cropped image data
   const formData = new FormData();
   const base64Data = croppedData.split(',')[1];
@@ -93,7 +109,7 @@ const cropImage = () => {
         // Reset the cropper and hide it
         showCropper.value = false;
         isUploading.value = false;
-        imgSrc.value = '';
+        setImageSource('');
         emit('imageCropperUploadedSuccess');
       })
       .catch((error) => {
@@ -142,7 +158,7 @@ const handleDrop = (event) => {
   if (files.length > 0) {
     const file = files[0];
     if (file.type.startsWith('image/')) {
-      imgSrc.value = URL.createObjectURL(file);
+      setImageSource(URL.createObjectURL(file));
       showCropper.value = true;
     }
   }
@@ -150,7 +166,7 @@ const handleDrop = (event) => {
 
 const closeUploader = () => {
   showCropper.value = false;
-  imgSrc.value = '';
+  setImageSource('');
   emit('imageCropperCancelled');
 };
 
