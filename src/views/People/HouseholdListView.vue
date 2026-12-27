@@ -1,329 +1,246 @@
 <script setup lang="ts">
-import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
+import { ref,shallowRef,computed,inject } from 'vue'
+import { useRouter } from 'vue-router'
 import type { AxiosInstance } from 'axios'
-import {ref, reactive, inject, computed} from 'vue'
-
-import {onBeforeRouteUpdate, useRouter} from 'vue-router'
-import { useRepo } from 'pinia-orm'
-
-import { getHouseholdImageUrl } from '@/imageUtils';
+import type Household from '@/models/Household'
+import { hasPermission } from '@/accessSession'
+import { getHouseholdImageUrl } from '@/imageUtils'
 import AvatarBadge from '@/components/AvatarBadge.vue'
 import CachedImage from '@/components/CachedImage.vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
+import PersonSearch, {type PersonHit} from '@/components/people/PersonSearch.vue'
 import AddressEntry from '@/components/AddressEntry.vue'
-import { addressProblem, emptyAddress } from '@/addressForm'
-
-import Button from '@/components/Forms/Button.vue'
-import Label from '@/components/Forms/Label.vue'
+import {addressProblem,emptyAddress} from '@/addressForm'
 import Dialog from '@/components/Widgets/Dialog.vue'
-import Toaster from '@/components/Widgets/Toaster.vue'
-import Household from "@/models/Household";
-import AddressDisplay from '../../components/AddressDisplay.vue';
-import UserProfilePopup from '../../components/people/UserProfilePopup.vue';
-import Person from "@/models/Person";
-import UserSelect from "@/components/people/UserSelect.vue";
-import Paginator from "@/components/Paginator.vue";
+import Button from '@/components/Forms/Button.vue'
+import Paginator from '@/components/Paginator.vue'
+import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 
-const axios = inject<AxiosInstance>('axios')
-
+const api = inject<AxiosInstance>('axios')!
 const router = useRouter()
-
-const isOpenAddHouseholdDialog = ref(false)
-const isCreatingHousehold = ref(false)
-const isLoadingHousehold = ref(true)
-const loadFailed = ref(false)
-let loadSequence = 0
-const initialFocusRef = ref(null)
-const createHouseholdSuccess = ref(false)
-const createHouseholdFailed = ref(false)
-const householdAddressError = ref('')
-
+const area = computed(()=>hasPermission('addresses.view'))
+const profiles = computed(()=>hasPermission('people.view'))
+const canCreate = computed(()=>profiles.value && area.value && hasPermission('households.create') &&
+  hasPermission('addresses.create') && hasPermission('addresses.edit'))
+const rows = shallowRef<Household[]>([])
+const search = ref('')
+const size = ref('')
+const applied = ref({search:'',size:''})
+const filtered = computed(()=>!!(applied.value.search || applied.value.size))
 const page = ref(1)
-const perPage = ref(10)
 const total = ref(0)
-const totalPages = ref(0)
-
-const newHousehold = reactive({
-  leader_id: null as number | null,
-  leader: null as Person | null,
-  people_ids: [] as Array<number | null>,
-  address_id: null as number | null,
-  address: emptyAddress(),
-})
-
-const households = computed(() => {
-  return useRepo(Household).all()
-})
-
-const toggleAddHouseholdDialog = (val: boolean) => {
-  console.log('toggleAddHouseholdDialog: ', val);
-  isOpenAddHouseholdDialog.value = val
-}
-
-const loadHouseholds = (currentPage, itemsPerPage) => {
-  const request = ++loadSequence
-  isLoadingHousehold.value = true
-  loadFailed.value = false
-  axios
-    .get('/households',{
-            params: {
-            page: currentPage,
-            page_size: itemsPerPage,
-          },
-        }
-    )
-    .then(response => {
-      if (request !== loadSequence) return
-      const householdRepo = useRepo(Household);
-      householdRepo.flush();
-      householdRepo.save(response.data.items)
-      page.value = response.data.page;
-      total.value = response.data.total;
-      totalPages.value = Math.ceil( total.value/ response.data.size);
-      console.log('totalPages: ', totalPages.value, 'total: ', total.value, 'page: ', page.value, 'perPage: ', perPage.value);
-    })
-    .catch(() => {
-      if (request !== loadSequence) return
-      loadFailed.value = true
-      if (request !== loadSequence) return
-      loadFailed.value = true
-    })
-    .finally(() => {
-      if (request === loadSequence) isLoadingHousehold.value = false
-    })
-}
-
-loadHouseholds(1, perPage.value);
-
-onBeforeRouteUpdate((to, from) => {
-})
-
-const handlePersonSelected = (person: Person) => {
-  console.log('Selected person:', person);
-  newHousehold.leader_id = person.id;
-  newHousehold.people_ids.push(person.id);
-}
-
-const handleSuccessfulHouseholdCreation = (household: Household) => {
-  isOpenAddHouseholdDialog.value = false;
-  isCreatingHousehold.value = false;
-  createHouseholdSuccess.value = true;
-  useRepo(Household).save(household);
-}
-
-const createHousehold = () => {
-  householdAddressError.value = addressProblem(newHousehold.address)
-  if (householdAddressError.value) return
-  if (!isCreatingHousehold.value) {
-    isCreatingHousehold.value = true
-
-    //first create address and save created ID.
-    axios
-      .post('/addresses', newHousehold.address)
-      .then(response => {
-        newHousehold.address_id = response.data.id;
-        const { address: _address, leader: _leader, ...householdPayload } = newHousehold
-        //then create household
-        axios
-            .post('/households', householdPayload)
-            .then(response => {
-              handleSuccessfulHouseholdCreation(response.data);
-            }) .catch(error => {
-              console.log('got here in error of creating household for new address');
-              console.log(error);
-              isCreatingHousehold.value = false;
-              isOpenAddHouseholdDialog.value = false;
-              createHouseholdFailed.value = true;
-        });
-      }) .catch(error => {
-      if (error.response && error.response.status === 409) {
-        // Handle the 409 Conflict response here, if needed.
-        newHousehold.address_id = error.response.data.id;
-        const { address: _address, leader: _leader, ...householdPayload } = newHousehold
-        axios
-            .post('/households', householdPayload)
-            .then(response => {
-              handleSuccessfulHouseholdCreation(response.data);
-            }) .catch(error => {
-              console.log('got here in error of creating household');
-              console.log(error);
-              isCreatingHousehold.value = false;
-              isOpenAddHouseholdDialog.value = false;
-              createHouseholdFailed.value = true;
-            });
-      } else {
-        // Handle other errors that occur during the request.
-        console.error('An error occurred:', error);
-        isOpenAddHouseholdDialog.value = false;
-        isCreatingHousehold.value = false;
-        createHouseholdFailed.value = true;
-      }
-    });
-
-
+const loading = ref(true)
+const failed = ref(false)
+const expanded = ref<number[]>([])
+let sequence = 0
+async function load(current:number) {
+  const request = ++sequence
+  loading.value = true
+  failed.value = false
+  page.value = current
+  const filters = applied.value
+  try {
+    const {data} = await api.get('/households',{params:{
+      page:current,page_size:10,
+      ...(filters.search ? {search:filters.search} : {}),
+      ...(filters.size ? {member_count:Number(filters.size)} : {}),
+    }})
+    if(request !== sequence) return
+    rows.value = data.items
+    total.value = data.total
+    expanded.value = []
+  } catch {
+    if(request === sequence) failed.value = true
+  } finally {
+    if(request === sequence) loading.value = false
   }
 }
-
-const redirectToPersonPage = (member) =>  {
-  // Assuming 'member.id' is the unique identifier for each person
-  router.push({ name: 'person', params: { id: member.id } });
+void load(1)
+function apply() {
+  applied.value = {search:search.value.trim(),size:size.value}
+  void load(1)
 }
+function clear() {
+  search.value = size.value = ''
+  apply()
+}
+function toggle(id:number) {
+  expanded.value = expanded.value.includes(id) ? expanded.value.filter(i=>i!==id) : [...expanded.value,id]
+}
+const title = (h:Household)=>h.name?.trim() || (h.leader?.lastName ? h.leader.lastName+' household' : 'Household #'+h.id)
+const fullName = (p:{firstName?:string;lastName?:string})=>[p.firstName,p.lastName].filter(Boolean).join(' ')
+const place = (h:Household)=>[...new Set([h.address?.suburb,h.address?.city].filter(Boolean))].join(', ')
 
+const adding = ref(false)
+const saving = ref(false)
+const leader = ref<PersonHit>()
+const others = ref<PersonHit[]>([])
+const ids = computed(()=>[...(leader.value?[leader.value.id]:[]),...others.value.map(p=>p.id)])
+const address = ref(emptyAddress())
+const name = ref('')
+const error = ref('')
+let saved: {key:string;id:number}|undefined
+function start() {
+  saved = undefined
+  leader.value = undefined
+  others.value = []
+  name.value = error.value = ''
+  address.value = emptyAddress()
+  adding.value = true
+}
+async function create() {
+  if(!canCreate.value || !leader.value || saving.value) return
+  error.value = addressProblem(address.value)
+  if(error.value) return
+  saving.value = true
+  const key = JSON.stringify(address.value)
+  const payload = {leader_id:leader.value.id,people_ids:ids.value,name:name.value.trim() || null}
+  try {
+    if(saved?.key !== key) {
+      let id:number
+      try {
+        id = (await api.post('/addresses',address.value)).data.id
+      } catch(e) {
+        const r = (e as {response?:{status:number;data?:{id?:number}}}).response
+        if(r?.status!==409 || !r.data?.id) throw e
+        id = r.data.id
+      }
+      if(!id) throw Error('Missing address')
+      saved = {key,id}
+    }
+    const {data} = await api.post('/households',{...payload,address_id:saved.id})
+    adding.value = false
+    void router.push({name:'household',params:{id:data.id}})
+  } catch {
+    error.value = saved?.key === key ? 'Could not create the household. Check the members and try again.' : 'Could not save the address. Check the details and try again.'
+  } finally {saving.value = false}
+}
 </script>
 
 <template>
-  <Toaster message="New household added" type="success" :show="createHouseholdSuccess" @close="createHouseholdSuccess = false" :timeout="3000"></Toaster>
-  <Toaster message="Failed New household added" type="error" :show="createHouseholdFailed" @close="createHouseholdFailed = false" ></Toaster>
-
-  <div class="app-page" id="people-list">
-    <div class="app-page-header">
-      <h1 class="grow min-w-0">All Households</h1>
-      <Button @click="toggleAddHouseholdDialog(true)">
-        <svg class="mr-2" style="width:16px;height:16px" viewBox="0 0 24 24">
-          <path fill="currentColor" d="M15,4A4,4 0 0,0 11,8A4,4 0 0,0 15,12A4,4 0 0,0 19,8A4,4 0 0,0 15,4M15,5.9C16.16,5.9 17.1,6.84 17.1,8C17.1,9.16 16.16,10.1 15,10.1A2.1,2.1 0 0,1 12.9,8A2.1,2.1 0 0,1 15,5.9M4,7V10H1V12H4V15H6V12H9V10H6V7H4M15,13C12.33,13 7,14.33 7,17V20H23V17C23,14.33 17.67,13 15,13M15,14.9C17.97,14.9 21.1,16.36 21.1,17V18.1H8.9V17C8.9,16.36 12,14.9 15,14.9Z"></path>
-        </svg>Add Household
-      </Button>
-    </div>
-    <LoadingIndicator v-if="isLoadingHousehold" label="Loading households…" />
-    <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
-      Couldn't retrieve households. <button type="button" class="app-link-btn" @click="loadHouseholds(page, perPage)">Try again</button>
-    </div>
-    <div class="app-page-section" v-if="!isLoadingHousehold && !loadFailed && households.length === 0">
-      <div class="app-empty-state">
-        <img class="h-24 w-auto opacity-80" src="@/assets/no-list-found.svg" alt="">
-        <div>
-          <p class="font-medium text-gray-800">No households yet</p>
-          <p class="mt-1 text-sm text-gray-500">Create a household to group family members together.</p>
+<main class="app-page">
+  <header class="app-page-header">
+    <h1 class="grow">Households <span v-if="!loading && !failed" class="rounded-full px-2 py-1 text-sm align-middle bg-sky-100 text-sky-800">{{ total }}</span></h1>
+    <Button v-if="canCreate" @click="start">+ Add household</Button>
+  </header>
+  <div class="app-page-section">
+    <div class="app-panel directory">
+      <form role="search" @submit.prevent="apply">
+        <input type="search" class="app-field grow" maxlength="150" v-model="search" aria-label="Search households and members" placeholder="Search by household or member name">
+        <select class="app-field" v-model="size" aria-label="Household size" @change="apply">
+          <option value="">All household sizes</option>
+          <option v-for="n in 5" :key="n" :value="String(n)">{{ n===5?'5+ people':n===1?'1 person':n+' people' }}</option>
+        </select>
+        <button class="app-action-secondary">Search</button>
+        <button v-if="filtered" type="button" class="app-link-btn" @click="clear">Clear filters</button>
+      </form>
+      <LoadingIndicator v-if="loading" label="Loading households…" />
+      <p v-else-if="failed" role="alert" class="p-6">Couldn’t load households. <button class="app-link-btn" @click="load(page)">Retry</button></p>
+      <p v-else-if="!rows.length" class="p-8 text-center">{{ filtered?'No households match these filters.':'No households yet.' }}</p>
+      <template v-else>
+        <div class="layout heading" :class="{restricted:!area}" aria-hidden="true">
+          <span>Household</span><span v-if="area">Suburb / city</span><span>Members</span>
         </div>
-      </div>
-    </div>
-    <div class="app-page-section" v-if="!isLoadingHousehold && !loadFailed && households.length > 0">
-      <div class="app-panel">
-        <div class="flex flex-col gap-3 border-b border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:px-6">
-          <div class="flex grow flex-wrap gap-1.5">
-            <button type="button" class="app-toolbar-btn" aria-label="Delete">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M6,19A2,2 0 0,0 8,21H16A2,2 0 0,0 18,19V7H6V19M8,9H16V19H8V9M15.5,4L14.5,3H9.5L8.5,4H5V6H19V4H15.5Z"></path></svg>
-            </button>
-            <button type="button" class="app-toolbar-btn" aria-label="Merge">
-              <svg class="h-4 w-4 rotate-90" viewBox="0 0 24 24"><path fill="currentColor" d="M17,20.41L18.41,19L15,15.59L13.59,17M7.5,8H11V13.59L5.59,19L7,20.41L13,14.41V8H16.5L12,3.5"></path></svg>
-            </button>
-            <button type="button" class="app-toolbar-btn" aria-label="Tag">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M16,17H5V7H16L19.55,12M17.63,5.84C17.27,5.33 16.67,5 16,5H5A2,2 0 0,0 3,7V17A2,2 0 0,0 5,19H16C16.67,19 17.27,18.66 17.63,18.15L22,12L17.63,5.84Z"></path></svg>
-            </button>
-            <button type="button" class="app-toolbar-btn" aria-label="Household">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M12 5.69L17 10.19V18H15V12H9V18H7V10.19L12 5.69M12 3L2 12H5V20H11V14H13V20H19V12H22"></path></svg>
-            </button>
-          </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="app-filter-chip">Status: Member
-              <svg class="h-3 w-3" viewBox="0 0 24 24"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"></path></svg>
-            </span>
-            <button type="button" class="inline-flex h-7 items-center rounded-md border border-dashed border-gray-300 px-2 text-xs font-medium text-gray-500 transition-colors hover:border-sky-400 hover:bg-sky-50 hover:text-sky-700">
-              <svg class="mr-1 h-3.5 w-3.5" viewBox="0 0 24 24"><path fill="currentColor" d="M15 17H18V14H20V17H23V19H20V22H18V19H15V17M13 19.88C13.04 20.18 12.94 20.5 12.72 20.71C12.32 21.1 11.69 21.1 11.3 20.71L7.29 16.7C7.06 16.47 6.96 16.16 7 15.87V10.75L2.21 4.62C1.87 4.19 1.95 3.56 2.38 3.22C2.57 3.08 2.78 3 3 3V3H17V3C17.22 3 17.43 3.08 17.62 3.22C18.05 3.56 18.13 4.19 17.79 4.62L13 10.75V19.88M5.04 5L9 10.07V15.58L11 17.58V10.05L14.96 5H5.04Z"></path></svg>
-              Add filter
-            </button>
-            <button type="button" class="app-toolbar-btn" aria-label="Columns">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M11,2A2,2 0 0,1 13,4V20A2,2 0 0,1 11,22H2V2H11M4,10V14H11V10H4M4,16V20H11V16H4M4,4V8H11V4H4M15,11H18V8H20V11H23V13H20V16H18V13H15V11Z"></path></svg>
-            </button>
-            <button type="button" class="app-toolbar-btn" aria-label="More">
-              <svg class="h-4 w-4" viewBox="0 0 24 24"><path fill="currentColor" d="M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z"></path></svg>
-            </button>
-          </div>
-        </div>
-        <div class="app-table-wrap">
-          <table class="app-data-table min-w-[36rem]">
-            <thead>
-              <tr>
-                <th class="w-12">
-                  <div class="flex items-center justify-center">
-                    <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" value="" aria-label="Select all">
-                  </div>
-                </th>
-                <th>Last name</th>
-                <th>Suburb, City</th>
-                <th>Members</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr class="group" v-for="household in households" :key="household.id">
-                <td class="w-12">
-                  <div class="flex items-center justify-center">
-                    <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" value="" aria-label="Select household">
-                  </div>
-                </td>
-                <td>
-                  <div class="flex items-center gap-2.5 leading-none">
-                    <AvatarBadge :name="household.leader.lastName || household.name" :identity="'household:' + household.id" class="h-7 w-7 text-[11px]">
-                      <CachedImage v-if="getHouseholdImageUrl(household)" class="absolute inset-0 h-full w-full object-cover" :src="getHouseholdImageUrl(household)" alt="" />
-                    </AvatarBadge>
-                    <router-link class="truncate text-sm font-medium leading-none text-gray-900 no-underline hover:text-sky-700" :to="{ name: 'household', params: { id: household.id } }">{{ household.leader.lastName }}</router-link>
-                  </div>
-                </td>
-                <td class="text-gray-600">
-                  <div v-if="household && household.address">
-                    <AddressDisplay :address="household.address" addressFormat="[[suburb]], [[city]]" />
-                  </div>
-                  <div v-else class="text-gray-400">N/A</div>
-                </td>
-                <td>
-                  <div class="flex flex-wrap items-center gap-1">
-                    <div v-for="member in household.people" :key="member.id" class="inline-flex" @click="redirectToPersonPage(member)">
-                      <UserProfilePopup :person="member">
-                        <template #default>
-                          <PersonAvatar :person="member" />
-                        </template>
-                      </UserProfilePopup>
-                    </div>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <Paginator :page="page" :total-pages="totalPages" :items-per-page="perPage" :load-page="loadHouseholds"/>
-      </div>
+        <ul aria-label="Households">
+          <li v-for="h in rows" :key="h.id">
+            <div class="layout" :class="{restricted:!area}">
+              <RouterLink class="home" :to="{name:'household',params:{id:h.id}}">
+                <AvatarBadge class="size-10 shrink-0 text-xs" :name="title(h)" :identity="'household:'+h.id">
+                  <CachedImage v-if="getHouseholdImageUrl(h)" class="absolute inset-0 size-full object-cover" :src="getHouseholdImageUrl(h)" alt=""/>
+                </AvatarBadge>
+                <div><h2>{{ title(h) }}</h2><p v-if="h.leader">Led by {{ fullName(h.leader) }}</p></div>
+              </RouterLink>
+              <div v-if="area" class="place">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+                {{ place(h) || 'No area listed' }}
+              </div>
+              <button v-if="h.people?.length" class="members" :aria-expanded="expanded.includes(h.id!)" :aria-label="'Members of '+title(h)" @click="toggle(h.id!)">
+                <span class="avatars" aria-hidden="true"><PersonAvatar v-for="p in h.people.slice(0,4)" :key="p.id" :person="p"/></span>
+                {{ h.people.length }} {{ h.people.length===1?'person':'people' }}
+                <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
+              </button>
+              <span v-else>No members</span>
+              <RouterLink class="open" :aria-label="'Open '+title(h)" :to="{name:'household',params:{id:h.id}}">›</RouterLink>
+            </div>
+            <div v-if="expanded.includes(h.id!)" class="roster">
+              <template v-for="p in h.people" :key="p.id">
+                <RouterLink v-if="profiles" :to="{name:'person',params:{id:p.id}}"><PersonAvatar :person="p"/>{{ fullName(p) }}</RouterLink>
+                <span v-else><PersonAvatar :person="p"/>{{ fullName(p) }}</span>
+              </template>
+            </div>
+          </li>
+        </ul>
+        <Paginator v-if="total>10" :page="page" :total-pages="Math.ceil(total/10)" :items-per-page="10" :load-page="load"/>
+      </template>
     </div>
   </div>
-  <div v-if="isOpenAddHouseholdDialog">
-    <Dialog :show="true" title="Add Household" :is-form="true" :initial-focus="initialFocusRef" @close="toggleAddHouseholdDialog(false)" @submit="createHousehold">
-      <template #default>
-
-      <div class="dialog-content w-full">
-        <div class="mb-4">
-          <Label for-id="Leader">Household Leader</Label>
-          <UserSelect @person-selected="handlePersonSelected" v-model="newHousehold.leader" peopleUrl="/people/with_name_or_surname"></UserSelect>
+  <Dialog v-if="adding" :show="true" is-form size="lg" title="Add household" @close="!saving && (adding=false)" @submit="create">
+    <fieldset :disabled="saving" class="min-w-0 space-y-4 text-sm">
+      <label class="block"><span class="app-label">Household name (optional)</span>
+        <input class="app-field w-full" v-model="name" placeholder="Defaults to the leader’s surname">
+      </label>
+      <div>
+        <h3 class="app-label">Household leader</h3>
+        <div v-if="leader" class="selected"><PersonAvatar :person="leader"/>{{ fullName(leader) }}
+          <button type="button" class="app-link-btn ml-auto" @click="leader=undefined">Change</button>
         </div>
-
-        <!-- Other form fields can go here, each in its separate <div class="mb-4"> for spacing -->
-        <!-- Address Entry Form -->
-
-        <div class="mb-4">
-          <AddressEntry v-model="newHousehold.address" />
-          <p v-if="householdAddressError" class="mt-2 text-sm text-red-600">{{ householdAddressError }}</p>
-        </div>
+        <PersonSearch v-else inline :exclude-ids="ids" @select="leader=$event"/>
       </div>
-      </template>
-        <!-- End of Address Entry Form -->
-        <template #controls>
-        <div class="flex justify-end mt-4">
-          <div>
-            <Button stealth @click="toggleAddHouseholdDialog(false)">Cancel</Button>
-          </div>
-          <div>
-            <Button type="submit" class="ml-2" :show-loader="isCreatingHousehold">Create</Button>
-          </div>
+      <div v-if="leader">
+        <h3 class="app-label">Other members (optional)</h3>
+        <div class="selected" v-for="p in others" :key="p.id"><PersonAvatar :person="p"/>{{ fullName(p) }}
+          <button type="button" class="app-link-btn ml-auto" @click="others=others.filter(other=>other.id!==p.id)">Remove</button>
         </div>
-      </template>
-
-    </Dialog>
-  </div>
+        <PersonSearch inline :exclude-ids="ids" @select="others.push($event)"/>
+      </div>
+      <h3 class="font-semibold">Home address</h3>
+      <AddressEntry v-model="address"/>
+      <p v-if="error" role="alert" class="text-rose-700">{{ error }}</p>
+    </fieldset>
+    <template #controls><div class="flex justify-between">
+      <Button stealth :disabled="saving" @click="adding=false">Cancel</Button>
+      <Button type="submit" :disabled="!leader || saving" :show-loader="saving">Create household</Button>
+    </div></template>
+  </Dialog>
+</main>
 </template>
 
 <style scoped>
-
-.dialog-content {
-  max-height: min(70vh, 800px);
-  max-width: 100%;
-  overflow-y: auto;
+.directory {container-type:inline-size;font-size:14px;color:#1b3046;overflow-wrap:anywhere}
+form,.home,.place,.members,.avatars,.roster,.roster > *,.selected,.open {display:flex;align-items:center;gap:10px}
+form {padding:16px 20px;flex-wrap:wrap;border-bottom:1px solid #e9eef4}
+form input {flex:1;min-width:0}
+form select {width:auto}
+form .app-action-secondary {background:#edf7ff;color:#075985;border-color:#d6eaf9}
+.layout {display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(215px,.8fr) 32px;align-items:center;gap:16px;padding:13px 22px}
+.layout.restricted {grid-template-columns:1fr minmax(215px,.8fr) 32px}
+.heading {background:#f7f9fc;font-size:12px;font-weight:600;color:#53667c;padding-block:11px}
+.directory li {border-top:1px solid #ecf0f5}
+.directory li:hover {background:#fafcfe}
+.home,.open {color:inherit;text-decoration:none}
+.home:hover h2,.roster a:hover {color:#076b98;text-decoration:underline}
+h2 {font-size:15px;font-weight:600}
+.home p {font-size:13px;color:#61758b;margin-top:3px}
+.place {color:#41576e;gap:6px}
+.place svg,.open {color:#7189a1;flex:none}
+.members {justify-self:start;min-height:40px;font-size:13px;font-weight:500;cursor:pointer}
+.members:hover,.members[aria-expanded=true] {color:#03668e}
+.members[aria-expanded=true] svg {transform:rotate(180deg)}
+.avatars {gap:0}
+.avatars > * {box-shadow:0 0 0 2px white}
+.avatars > * + * {margin-left:-7px}
+.open {justify-content:center;height:36px;border-radius:8px;font-size:23px}
+.open:hover {background:#e6f3fe}
+.roster {padding:12px 22px;flex-wrap:wrap;background:#f5f9fd;border-top:1px solid #ebf1f7}
+.roster > * {background:white;border:1px solid #dfebf3;border-radius:10px;padding:6px 12px 6px 7px;font-size:13px;text-decoration:none}
+.selected {margin-bottom:6px;padding:6px 10px;background:#f6f9fc;border-radius:8px}
+@container (max-width:760px) {
+  .heading {display:none}
+  .directory li .layout {grid-template-columns:minmax(0,1fr) 32px;gap:5px;padding:14px}
+  .open {grid-column:2;grid-row:1}
+  .place,.members {grid-column:1/-1;margin-left:50px;font-size:13px}
+  .roster,form {padding:12px}
+  form input {flex-basis:100%}
+  form select {flex:1;min-width:0}
 }
 </style>
