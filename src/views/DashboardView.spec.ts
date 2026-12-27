@@ -8,7 +8,7 @@ vi.mock("@/api/events", () => ({ eventsApi: { occurrences: vi.fn(async () => [])
 function signIn(permissions: string[], extra: Partial<AccessIdentity> = {}) {
   setAccessIdentity({ user: { id: 4, firstName: "Alex", lastName: "Test", email: "a@example.org" }, roles: [], superadmin: false, grants: permissions.map(permission => ({ permission, scope: "global" })), ...extra })
 }
-function dashboardGet(get: ReturnType<typeof vi.fn>) {
+function dashboardGet(get: (...args: any[]) => any) {
   return (url: string, ...args: unknown[]) => {
     if (url === '/my-tasks') return Promise.resolve({data:{flowTasks:[],ministryTasks:[]}})
     if (url === '/ministry-rosters/dashboard/declines') return Promise.resolve({data:{count:0}})
@@ -49,7 +49,7 @@ const layoutFor = (...ids: string[]) => ({
   widgets: ids.map(id => ({ id, visible: true })),
   customised: true,
 })
-function render(get: ReturnType<typeof vi.fn>, put = vi.fn()) {
+function render(get: (...args: any[]) => any, put = vi.fn()) {
   return mount(DashboardView, { global: {
     provide: { axios: { get: dashboardGet(get), put } },
     stubs: { PersonAvatar: true, UserProfilePopup: true, RouterLink: { template: '<a><slot/></a>' } },
