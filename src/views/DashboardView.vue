@@ -205,7 +205,6 @@ async function load() {
   unavailable.value = []
   tasks.value = replies.value = undefined
   overdue.value = declined.value = followUps.value = 0
-  tab.value = 'birthdays'
   widgets.value = []
   catalogue.value = []
   originalLayout = []
@@ -270,7 +269,6 @@ function drop(index: number) {
   dragging.value = null
 }
 const expanded = ref<string[]>([])
-const tab = ref('birthdays')
 const reports = ref<Saved[]>([])
 const pinned = computed(() => reports.value.filter(r => prefs.value.pins.includes(r.id)))
 const reportRows = ref<Record<number, Result | 'failed'>>({})
@@ -340,12 +338,19 @@ const attention = computed(() => [
   })
 ].filter(a => a.count > 0))
 const parties = computed(() => visibleWidgets.value.filter(w => ['birthdays','anniversaries'].includes(w.id)))
-const partyId = computed(() => parties.value.find(w => w.id === tab.value)?.id ?? parties.value[0]?.id ?? 'birthdays')
-const partyRows = computed(() => partyId.value === 'birthdays' ? celebrations(birthdays.value,'dateOfBirth') : celebrations(anniversaries.value,'marriageDate'))
+const celebrationSections = computed(() => parties.value.map(({ id }) => ({
+  id,
+  title: id === 'birthdays' ? 'Birthdays' : 'Anniversaries',
+  rows: id === 'birthdays' ? celebrations(birthdays.value, 'dateOfBirth') : celebrations(anniversaries.value, 'marriageDate'),
+})))
+function toggleList(id: string) {
+  const index = expanded.value.indexOf(id)
+  if (index < 0) expanded.value.push(id)
+  else expanded.value.splice(index, 1)
+}
 const shown = computed(() => visibleWidgets.value.filter(w => editing.value || !parties.value.includes(w) || w === parties.value[0]))
 const isParty = (id:string) => id === 'birthdays' || id === 'anniversaries'
-const currentSource = (id:string) => isParty(id) ? partyId.value : sourceFor(id)
-const moreCount = (id:string) => (id === 'this_week' ? weekEvents.value.length : id === 'services_to_plan' ? services.value.length : isParty(id) ? partyRows.value.length : 0) - 5
+const moreCount = (id:string) => (id === 'this_week' ? weekEvents.value.length : id === 'services_to_plan' ? services.value.length : 0) - 5
 const limit = (id:string) => expanded.value.includes(id) ? Infinity : 5
 const destinations:Record<string,string> = { this_week:'events', services_to_plan:'services', people_overview:'people', recent_people:'people', groups_overview:'groups', top_songs:'songs' }
 const palette = ['#138477','#3978c4','#9463ba','#be8023','#597488']
@@ -558,12 +563,30 @@ watchPostEffect((onCleanup) => {
           </template>
         </header>
         <div v-if="!editing && !prefs.folded.includes(widget.id)" class="card-body">
-          <div v-if="isParty(widget.id)" class="flex gap-2 mb-2">
-            <button v-for="party in parties" :key="party.id" class="party" :aria-pressed="partyId === party.id" @click="tab=party.id">{{ party.id === 'birthdays' ? 'Birthdays' : 'Anniversaries' }}</button>
-          </div>
-          <p v-if="states[currentSource(widget.id)] === 'loading'" role="status">Loading…</p>
-          <p v-else-if="states[currentSource(widget.id)] === 'failed'" role="alert">
-            Couldn't load {{ labelFor(widget.id) }}. <button class="app-link-btn" @click="fetchCard(isParty(widget.id) ? partyId : widget.id)">Retry</button>
+          <template v-if="isParty(widget.id)">
+            <div v-for="section in celebrationSections" :key="section.id" class="celebration-section">
+              <h3>{{ section.title }}</h3>
+              <p v-if="states[section.id] === 'loading'" role="status">Loading…</p>
+              <p v-else-if="states[section.id] === 'failed'" role="alert">
+                Couldn't load {{ section.id }}. <button class="app-link-btn" @click="fetchCard(section.id)">Retry</button>
+              </p>
+              <p v-else-if="!section.rows.length" class="text-slate-500">No {{ section.id }} in the next 30 days.</p>
+              <template v-else>
+                <UserProfilePopup v-for="row in section.rows.slice(0, expanded.includes(section.id) ? undefined : 3)" :key="row.person.id" :person="row.person">
+                  <span class="line w-full" :class="{today:row.days===0}">
+                    <PersonAvatar :person="row.person" /><span class="grow">{{ personName(row.person) }}</span><small>{{ row.label }}</small>
+                  </span>
+                </UserProfilePopup>
+                <button v-if="section.rows.length > 3" class="app-link-btn mt-1" :aria-expanded="expanded.includes(section.id)" @click="toggleList(section.id)">
+                  {{ expanded.includes(section.id) ? 'Show less' : 'Show ' + (section.rows.length - 3) + ' more' }}
+                  <span class="sr-only">{{ section.id }}</span>
+                </button>
+              </template>
+            </div>
+          </template>
+          <p v-else-if="states[sourceFor(widget.id)] === 'loading'" role="status">Loading…</p>
+          <p v-else-if="states[sourceFor(widget.id)] === 'failed'" role="alert">
+            Couldn't load {{ labelFor(widget.id) }}. <button class="app-link-btn" @click="fetchCard(widget.id)">Retry</button>
           </p>
           <template v-else-if="widget.id === 'this_week'">
             <p v-if="weekEvents.length === 0" class="text-gray-500">Nothing scheduled in the next 7 days.</p>
@@ -593,14 +616,7 @@ watchPostEffect((onCleanup) => {
               <span><i :style="{background:colour(row.status,i)}"></i>{{ statusLabel(row.status) }}</span><strong>{{ row.count }}</strong>
             </RouterLink>
           </template>
-          <template v-else-if="isParty(widget.id)">
-            <p v-if="!partyRows.length">No {{ partyId }} in the next 30 days.</p>
-            <UserProfilePopup v-for="row in partyRows.slice(0,limit(widget.id))" :key="row.person.id" :person="row.person">
-              <span class="line w-full" :class="{today:row.days===0}">
-                <PersonAvatar :person="row.person" /><span class="grow">{{ personName(row.person) }}</span><small>{{ row.label }}</small>
-              </span>
-            </UserProfilePopup>
-          </template>
+
 
           <template v-else-if="widget.id === 'recent_people'">
             <p v-if="!recentPeople.length" class="text-gray-500">No recent additions.</p>
@@ -633,7 +649,7 @@ watchPostEffect((onCleanup) => {
               <span>{{ song.name }}</span><span class="text-xs text-gray-500">{{ song.timesUsed }}</span>
             </router-link>
           </template>
-          <button v-if="moreCount(widget.id)>0" class="app-link-btn mt-2" @click="expanded.includes(widget.id) ? expanded.splice(expanded.indexOf(widget.id),1) : expanded.push(widget.id)">{{ expanded.includes(widget.id) ? 'Show less' : 'Show '+moreCount(widget.id)+' more' }}</button>
+          <button v-if="moreCount(widget.id)>0" class="app-link-btn mt-2" @click="toggleList(widget.id)">{{ expanded.includes(widget.id) ? 'Show less' : 'Show '+moreCount(widget.id)+' more' }}</button>
         </div>
       </section>
       <template v-if="!editing">
@@ -685,8 +701,9 @@ section > header button[aria-expanded] {color:#52657b;font-size:18px;min-width:3
 time {font-size:13px;font-variant-numeric:tabular-nums;min-width:46px;color:#567088}
 .segments {display:flex;gap:2px;border-radius:5px;overflow:hidden;height:8px;margin:14px 0 6px}
 .line i {display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:8px}
-.party {padding:6px 10px;border-radius:7px;font-size:13px}
-.party[aria-pressed=true],button[aria-pressed=true].app-toolbar-btn {background:#e5f4ff;color:#085884}
+.celebration-section h3 {font-size:13px;font-weight:600;color:#475569;margin:2px 0 6px}
+.celebration-section + .celebration-section {border-top:1px solid #e6ebf1;margin-top:10px;padding-top:10px}
+button[aria-pressed=true].app-toolbar-btn {background:#e5f4ff;color:#085884}
 .today,.today small {background:#fffaeb;color:#874707}
 .moving {opacity:.5}
 section[id] {scroll-margin-top:90px}
