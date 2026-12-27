@@ -39,7 +39,7 @@ function render(options: {empty?:boolean} = {}) {
 
   const get = vi.fn(async (path: string, _options?: unknown) => {
     if (path === '/people/categories') return { data: options.empty ? [] : [{ id: 3, name: 'Visitors' }] }
-    if (path === '/people/41') return {data:{categories:[{id:9,name:'Existing'}]}}
+    if (path === '/people/41' || path === '/people/42') return {data:{categories:[{id:9,name:'Existing'}]}}
     if (path === '/people/directory/views') return { data: [{ id: 7, name: 'Visitors only', settings: {
       search: '', status: 'visitor', filters: { categoryId: 3 }, columns: ['firstName', 'categories'],
     } }] }
@@ -282,5 +282,26 @@ it('allows assigning existing categories without offering creation to editors', 
   await flushPromises()
   expect(post).not.toHaveBeenCalled()
   expect(patch).toHaveBeenCalledWith('/people/41',{id:41,categoryIds:[9,3]})
+  view.unmount()
+})
+
+it('only retries failed profiles and does not recreate the category', async () => {
+  directoryUser('people.view','people.create','people.edit')
+  const { view, post, patch } = render({empty:true})
+  await flushPromises()
+  await view.get('.people-results-compact input').setValue(true)
+  await view.get('.bulk-actions button').trigger('click')
+  await flushPromises()
+  const panel = view.get('[aria-label="Assign category"]')
+  await panel.get('input').setValue('Volunteers')
+  post.mockResolvedValueOnce({data:{id:10,name:'Volunteers'}})
+  patch.mockResolvedValueOnce({}).mockRejectedValueOnce(Error('offline')).mockResolvedValueOnce({})
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  expect(panel.get('[role=alert]').text()).toContain('1 profile')
+  await panel.get('form').trigger('submit')
+  await flushPromises()
+  expect(post).toHaveBeenCalledTimes(1)
+  expect(patch.mock.calls.map(call => call[0])).toEqual(['/people/41','/people/42','/people/42'])
   view.unmount()
 })
