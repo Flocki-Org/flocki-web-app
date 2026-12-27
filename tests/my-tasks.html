@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Tasks responsive check</title>
+<style>body{background:#f5f6f8}#app{padding:clamp(14px,3vw,40px)}</style></head>
+<body><main id="app"></main>
+<script type="module">
+import {createApp,h} from 'vue'
+import dayjs from 'dayjs'
+import TaskSummary from '/src/views/TaskSummary.vue'
+import '/src/assets/base.css'
+const due = days => dayjs().add(days,'day').format('YYYY-MM-DD')
+const flows = [
+  {id:1,name:'Visitor follow-up',steps:[{id:1,name:'Welcome call',instructions:'Ask how the visit went and answer any questions.'}]},
+  {id:2,name:'New members',steps:[{id:2,name:'Arrange a meeting'}]},
+]
+const flowTasks = [
+  {id:1,flow:1,step:1,name:'Naledi Smith',due:due(0),ownerKey:'user:1'},
+  {id:2,flow:2,step:2,name:'Mark Peters',due:due(4),ownerKey:'group:8',ownerName:'Elders'},
+]
+const ministryTasks = [
+  {id:3,ministryId:1,ministry:'Worship',title:'Confirm musicians for Sunday',column:'In progress',due:due(-2)},
+  {id:4,ministryId:2,ministry:'Hospitality',title:'Prepare welcome packs',column:'To do',due:due(3)},
+  {id:5,ministryId:3,ministry:'Facilities',title:'Update the equipment inventory',column:'Review',due:null},
+]
+const app=createApp(TaskSummary,{flows,flowTasks,ministryTasks,progress:true})
+app.provide('axios',{})
+app.component('RouterLink',{render(){return h('a',this.$slots.default?.())}})
+app.mount('#app')
+function check(){
+ const rows = [...document.querySelectorAll('article')]
+ if(rows.length!==5 || document.documentElement.scrollWidth>innerWidth) return
+ if(rows.some(row=>row.scrollWidth>row.clientWidth+1)) return
+ if(!document.body.innerText.includes('Welcome call') || !document.body.innerText.includes('Elders'))return
+ document.body.dataset.test='passed'
+}
+setTimeout(check,1000)
+new ResizeObserver(check).observe(document.body)
+</script></body></html>
