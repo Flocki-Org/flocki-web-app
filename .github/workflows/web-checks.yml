@@ -74,3 +74,23 @@ jobs:
           name: my-tasks-screenshots
           path: My-Tasks-*.png
           retention-days: 3
+      - name: Check my-assignments layout at three widths
+        if: contains(github.head_ref, 'my-assignments')
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/my-assignments-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:5173/tests/my-assignments.html
+          curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
+          for size in 1440,990 960,1120 390,1790; do
+            chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
+            $chrome --screenshot="My-Assignments-${size%,*}.png" "$url"
+            $chrome --dump-dom "$url" > /tmp/my-assignments-dom
+            grep -q 'data-test="passed"' /tmp/my-assignments-dom || { tail -c 2000 /tmp/my-assignments-dom; exit 1; }
+          done
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.head_ref, 'my-assignments')
+        with:
+          name: my-assignments-screenshots
+          path: My-Assignments-*.png
+          retention-days: 3

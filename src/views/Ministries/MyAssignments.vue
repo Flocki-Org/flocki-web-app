@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import dayjs from 'dayjs'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { rostersApi, type AssignmentWindow, type MyAssignment, type RosterAnswer } from '@/api/rosters'
@@ -17,14 +18,38 @@ const changing = ref<number>()
 const error = ref('')
 const notice = ref('')
 const pending = computed(() => schedule.value?.assignments.filter(a => !a.response).length ?? 0)
-const pendingOnly = computed(() => route.query.pending === '1')
-const displayedAssignments = computed(() => schedule.value?.assignments.filter(a => !pendingOnly.value || !a.response) ?? [])
+const showAvailability = ref(false)
+const filter = computed(() => route.query.pending === '1' ? 'pending' :
+  options.find(option => option.value === route.query.reply)?.value ?? 'all')
+const filters = computed(() => {
+  const rows = schedule.value?.assignments ?? []
+  return [
+    { key: 'all', label: 'All assignments', count: rows.length },
+    { key: 'pending', label: 'Awaiting reply', count: pending.value },
+    ...options.map(o => ({ key: o.value, label: o.label, count: rows.filter(row => row.response === o.value).length })),
+  ]
+})
+function scheduleQuery(days: number, key: string) {
+  return {
+    ...(days ? { offset: days } : {}),
+    ...(key === 'pending' ? { pending: '1' } : key === 'all' ? {} : { reply: key }),
+  }
+}
+function selectFilter(key: string) {
+  changing.value = undefined
+  void router.replace({ name: 'my-assignments', query: scheduleQuery(offset.value, key) })
+}
+const displayedAssignments = computed(() => (schedule.value?.assignments ?? [])
+  .filter(item => filter.value === 'all' || (item.response || 'pending') === filter.value)
+  .sort((a,b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '')))
+const dateTime = (value: string) => dayjs(value.slice(0,16)).format('D MMM YYYY, HH:mm')
 const from = ref('')
 const until = ref('')
 const updating = ref(false)
+const savingChanges = computed(() => !!saving.value || updating.value)
 async function availability(id?:number) {
   const window = schedule.value
-  if (!window?.absences || updating.value) return
+  if (!window?.absences || savingChanges.value || loading.value) return
   updating.value = true
   error.value = notice.value = ''
   try {
@@ -47,7 +72,7 @@ async function availability(id?:number) {
 let sequence = 0
 
 function navigate(days: number) {
-  void router.push({ name: 'my-assignments', query: days ? { offset: days } : {} })
+  void router.push({ name: 'my-assignments', query: scheduleQuery(days, filter.value) })
 }
 
 async function load() {
@@ -59,7 +84,10 @@ async function load() {
     const result = await rostersApi.mine(offset.value)
     if (request === sequence) schedule.value = result
   } catch {
-    if (request === sequence) error.value = 'Couldn’t load your assignments.'
+    if (request === sequence) {
+      schedule.value = undefined
+      error.value = 'Couldn’t load your assignments.'
+    }
   } finally {
     if (request === sequence) loading.value = false
   }
@@ -67,7 +95,7 @@ async function load() {
 watch(offset, load, { immediate: true })
 
 async function answer(item: MyAssignment, choice: RosterAnswer) {
-  if (saving.value || item.response === choice) return
+  if (savingChanges.value || item.response === choice || (item.unavailable && choice !== 'declined')) return
   saving.value = item.id
   const request = sequence
   error.value = notice.value = ''
@@ -90,80 +118,185 @@ async function answer(item: MyAssignment, choice: RosterAnswer) {
 
 <template>
   <main class="app-page">
-    <div class="mx-auto max-w-3xl space-y-5 px-4 py-5 sm:px-6">
-      <header class="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 class="text-2xl font-semibold tracking-tight text-slate-950 sm:text-3xl">My Assignments</h1>
-          <p class="mt-1 text-sm text-slate-600">Your published duties across all ministries</p>
-        </div>
-        <span v-if="pending && !loading" class="rounded-full bg-sky-50 px-3 py-1 text-sm font-semibold text-sky-800">
-          {{ pending }} awaiting reply
-        </span>
+    <div class="assignments">
+      <header>
+        <h1>My Assignments</h1>
+        <button v-if="schedule?.linked && schedule.absences" class="availability" :aria-expanded="showAvailability"
+          aria-controls="availability" @click="showAvailability = !showAvailability">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
+            <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M10 13l4 5m0-5-4 5"/>
+          </svg>
+          My unavailable dates <span v-if="schedule.absences.length">{{ schedule.absences.length }}</span>
+        </button>
       </header>
-      <details v-if="schedule?.absences" class="rounded-xl border bg-white p-4 text-sm">
-        <summary class="cursor-pointer font-semibold">My unavailable dates</summary>
-        <p class="my-2 text-slate-600">Use South African time. Existing commitments stay in place until you change your reply.</p>
-        <form @submit.prevent="availability()" class="flex flex-wrap items-end gap-2">
+      <section v-if="schedule?.linked && schedule.absences" v-show="showAvailability" id="availability" class="panel">
+        <h2>When are you unavailable?</h2>
+        <p>Use South African time. Existing commitments stay in place until you change your reply.</p>
+        <form @submit.prevent="availability()">
           <label>From<input required class="app-field" type="datetime-local" v-model="from"></label>
-          <label>Until<input required class="app-field" type="datetime-local" v-model="until"></label>
-          <button class="app-link-btn" :disabled="updating || !from || until<=from">Mark unavailable</button>
+          <label>Until<input required class="app-field" type="datetime-local" v-model="until" :min="from"></label>
+          <button class="solid" :disabled="loading || savingChanges || !from || until <= from">Mark unavailable</button>
         </form>
-        <p v-for="a in schedule.absences" :key="a.id" class="mt-3">{{a.start.slice(0,16).replace('T',' ')}} – {{a.finish.slice(0,16).replace('T',' ')}}
-          <button class="app-link-btn" :disabled="updating" @click="availability(a.id)">Remove</button>
-        </p>
-      </details>
-      <nav class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white p-3" aria-label="Schedule dates">
-        <button type="button" class="app-link-btn disabled:opacity-40" aria-label="Previous 30 days"
-          :disabled="!offset || !!saving" @click="navigate(Math.max(0, offset - 30))">‹</button>
-        <div class="text-center text-sm font-medium text-slate-800">
-          <template v-if="schedule && !loading">
-            <button v-if="offset" class="block w-full text-xs font-semibold text-sky-700 underline" @click="navigate(0)">Back to today</button>
-            <span v-else class="block text-xs font-semibold text-sky-700">Next 30 days</span>
-            {{ displayDate(schedule.start) }} – {{ displayDate(schedule.end) }}
-          </template>
+        <p v-if="from && until && until <= from" class="warning">Choose an end time after the start time.</p>
+        <div v-for="a in schedule.absences" :key="a.id" class="absence">
+          <span>{{ dateTime(a.start) }} – {{ dateTime(a.finish) }}</span>
+          <button class="quiet" :disabled="savingChanges || loading" @click="availability(a.id)">Remove</button>
         </div>
-        <button type="button" class="app-link-btn disabled:opacity-40" aria-label="Next 30 days"
-          :disabled="offset + 30 > 3650 || !!saving" @click="navigate(offset + 30)">›</button>
-      </nav>
-      <p v-if="error" role="alert" class="rounded-lg bg-rose-50 p-3 text-sm text-rose-800">
-        {{ error }} <button type="button" class="font-semibold underline" @click="load">Refresh</button>
-      </p>
-      <p v-if="notice" role="status" class="text-sm font-semibold text-emerald-800">{{ notice }}</p>
-      <p v-if="loading" role="status" class="py-6 text-center text-slate-500">Loading your assignments…</p>
+      </section>
+      <div v-if="schedule?.linked" class="panel tools">
+        <nav aria-label="Schedule dates">
+          <button aria-label="Previous 30 days" class="arrow" :disabled="!offset || savingChanges || loading" @click="navigate(Math.max(0, offset - 30))">‹</button>
+          <div class="dates">
+            <span v-if="!offset">Next 30 days</span>
+            <button v-else class="quiet" :disabled="savingChanges || loading" @click="navigate(0)">Back to today</button>
+            <strong>{{ dayjs(schedule.start).format('D MMM' + (schedule.start.slice(0,4) === schedule.end.slice(0,4) ? '' : ' YYYY')) }} – {{ dayjs(schedule.end).format('D MMM YYYY') }}</strong>
+          </div>
+          <button aria-label="Next 30 days" class="arrow" :disabled="offset + 30 > 3650 || savingChanges || loading" @click="navigate(offset + 30)">›</button>
+          <span v-if="pending" class="pending-count">{{ pending }} awaiting reply</span>
+        </nav>
+        <div class="filters" role="group" aria-label="Filter by response">
+          <button v-for="f in filters" :key="f.key" :aria-pressed="filter === f.key" :disabled="savingChanges || loading" @click="selectFilter(f.key)">
+            {{ f.label }} <span :class="f.key">{{ f.count }}</span>
+          </button>
+        </div>
+        <select aria-label="Filter assignments by response" :value="filter" :disabled="savingChanges || loading" @change="selectFilter(($event.target as HTMLSelectElement).value)">
+          <option v-for="f in filters" :key="f.key" :value="f.key">{{ f.label }} ({{ f.count }})</option>
+        </select>
+      </div>
+      <p v-if="error" role="alert" class="warning">{{ error }} <button class="quiet" :disabled="savingChanges" @click="load">Refresh</button></p>
+      <p v-if="notice" role="status" class="notice">{{ notice }}</p>
+      <p v-if="loading" role="status" class="empty">Loading your assignments…</p>
       <template v-else-if="schedule">
-        <p v-if="pendingOnly && schedule.linked" class="flex items-center justify-between text-sm">
-          {{ pending ? 'Awaiting your reply' : 'All caught up for these dates.' }}
-          <button class="app-link-btn" @click="router.replace({ name:'my-assignments', query:{ offset } })">Show all assignments</button>
-        </p>
-        <p v-if="!schedule.linked" class="rounded-xl bg-slate-50 p-6">Ask your church administrator to link your account to your People profile to see your assignments.</p>
-        <p v-else-if="!pendingOnly && !schedule.assignments.length" class="rounded-xl border border-dashed border-slate-300 p-8 text-center text-slate-600">You have no assignments during these dates.</p>
-        <ul v-else class="space-y-4">
-          <li v-for="item in displayedAssignments" :key="item.id" class="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5">
-            <div class="flex flex-wrap items-center justify-between gap-2">
-              <time :datetime="item.date" class="text-sm font-semibold text-sky-800">{{ displayDate(item.date, true) }} {{ item.time?.slice(0, 5) }}</time>
-              <span class="rounded-full px-2.5 py-1 text-xs font-semibold" :class="answerTone(item.response)">{{ answerLabel(item.response) }}</span>
+        <p v-if="!schedule.linked" class="panel empty">Ask your church administrator to link your account to your People profile to see your assignments.</p>
+        <div v-else-if="!displayedAssignments.length" class="panel empty">
+          <p>{{ filter === 'pending' ? 'All caught up for these dates.' : schedule.assignments.length ? 'No assignments match this response.' : 'You have no assignments during these dates.' }}</p>
+          <button v-if="filter !== 'all'" class="quiet" @click="selectFilter('all')">Show all assignments</button>
+        </div>
+        <ul v-else class="panel duties">
+          <li v-for="item in displayedAssignments" :key="item.id">
+            <time :datetime="item.date" :aria-label="displayDate(item.date,true)">
+              <span>{{ dayjs(item.date).format('MMM') }}</span>
+              <strong>{{ dayjs(item.date).format('D') }}</strong>
+            </time>
+            <div class="duty">
+              <div class="when">{{ dayjs(item.date).format('dddd') }}<template v-if="item.time"> · {{ item.time.slice(0,5) }}</template></div>
+              <h2>{{ item.label }}</h2>
+              <p>{{ [item.ministry, item.team, item.service].filter(Boolean).join(' · ') }}</p>
+              <RouterLink v-if="item.seriesId && item.originalDate && item.response !== 'declined'"
+                :to="{name:'service-plan', params:{seriesId:item.seriesId,date:item.originalDate}}">Open service plan</RouterLink>
             </div>
-            <div class="break-words">
-              <h2 class="text-lg font-semibold text-slate-900">{{ item.label }}</h2>
-              <p class="text-sm text-slate-600">{{ [item.ministry, item.team, item.service].filter(Boolean).join(' · ') }}</p>
-              <p v-if="item.note" class="mt-2 whitespace-pre-line break-words rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-800"><strong class="block text-xs text-slate-600">Assignment note</strong>{{ item.note }}</p>
+            <span class="status" :class="[answerTone(item.response), item.response || 'pending']">{{ answerLabel(item.response) }}</span>
+            <p v-if="item.note" class="note"><strong>Assignment note</strong> {{ item.note }}</p>
+            <p v-if="item.unavailable && item.response !== 'declined'" class="warning">You marked this time as unavailable. Decline here or update your unavailable dates to accept.</p>
+            <div class="actions">
+              <div v-if="!item.response || changing === item.id" class="choices" role="group" :aria-label="'Your response for ' + item.label">
+                <button v-for="option in options" :key="option.value" :class="'choose-'+option.value"
+                  :disabled="savingChanges || item.response === option.value || (item.unavailable && option.value !== 'declined')"
+                  @click="answer(item, option.value)">{{ option.action }}</button>
+                <button v-if="item.response" class="quiet" :disabled="savingChanges" @click="changing = undefined">Cancel</button>
+              </div>
+              <button v-else class="change" :disabled="savingChanges" @click="changing = item.id">Change response</button>
+              <p v-if="saving === item.id" role="status">Saving…</p>
             </div>
-            <p v-if="item.unavailable && item.response!=='declined'" class="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">You marked this time as unavailable. Decline here or update your unavailable dates to accept.</p>
-            <div v-if="!item.response || changing === item.id" class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap" role="group" :aria-label="'Your response for ' + item.label">
-              <button v-for="option in options" :key="option.value" type="button"
-                class="min-h-11 rounded-lg px-3 text-sm font-semibold hover:brightness-95 disabled:opacity-50"
-                :class="[option.tone, { 'col-span-2 row-start-2': option.value === 'tentative' }]" :disabled="!!saving || item.response === option.value || (item.unavailable && option.value!=='declined')"
-                @click="answer(item, option.value)">{{ option.action }}</button>
-              <button v-if="item.response" type="button" class="col-span-2 py-2 text-sm text-slate-600 underline" :disabled="!!saving" @click="changing = undefined">Cancel</button>
-            </div>
-            <button v-else type="button" class="text-sm font-semibold text-sky-700 underline underline-offset-4"
-              :disabled="!!saving" @click="changing = item.id">Change response</button>
-            <RouterLink v-if="item.seriesId && item.originalDate && item.response !== 'declined'" class="app-link-btn"
-              :to="{ name: 'service-plan', params: { seriesId: item.seriesId, date: item.originalDate } }">Open service plan</RouterLink>
-            <p v-if="saving === item.id" role="status" class="text-sm text-slate-500">Saving…</p>
           </li>
         </ul>
       </template>
     </div>
   </main>
 </template>
+
+<style scoped>
+.assignments {container-type:inline-size;max-width:1480px;margin:auto;padding:0 clamp(14px,3vw,40px) 32px;font-size:14px;color:#17293e;overflow-wrap:anywhere}
+.assignments * {min-width:0;box-sizing:border-box}
+header,nav,.filters,.choices,form,.absence,button {display:flex;align-items:center;gap:10px}
+header,.absence {justify-content:space-between;flex-wrap:wrap}
+header {margin-bottom:20px}
+h1 {font-size:27px;font-weight:700;letter-spacing:-.035em}
+h2 {font-size:16px;font-weight:650;letter-spacing:-.015em}
+p,.when {color:#586e85;line-height:1.55}
+button,select {border:1px solid #d5e0eb;background:white;color:#304963;border-radius:8px;cursor:pointer;font:inherit;font-size:13px;font-weight:600;padding:8px 12px;justify-content:center;min-height:38px}
+button:hover:not(:disabled) {background:#edf7fe;color:#055985;border-color:#abcee6}
+button:disabled {opacity:.5;cursor:default}
+:focus-visible {outline:3px solid #3599cd;outline-offset:2px}
+button.quiet,a {color:#076b98;text-decoration:none;font-size:13px}
+button.quiet {display:inline-flex;border:0;background:transparent;min-height:0;padding:5px}
+a:hover,button.quiet:hover:not(:disabled) {text-decoration:underline}
+.panel {background:white;border:1px solid #e0e6ee;border-radius:13px;box-shadow:0 1px 2px #102a4306;margin-bottom:18px}
+#availability {padding:18px}
+form {align-items:end;flex-wrap:wrap;margin-top:12px}
+label {font-size:13px;font-weight:600}
+label input {display:block;width:100%;margin-top:4px;font-weight:400}
+.absence {margin-top:10px;padding-top:10px;border-top:1px solid #edf1f5}
+nav {padding:15px 18px}
+.arrow {font-size:23px;line-height:1;width:38px;font-weight:400}
+.dates {text-align:center;min-width:220px}
+.dates span,.dates button.quiet {display:block;color:#086899;font-size:12px;font-weight:600;padding:0;margin:auto}
+.dates strong {font-size:15px;font-weight:600}
+.pending-count {margin-left:auto;color:#935005;font-size:13px;font-weight:600}
+.filters {border-top:1px solid #edf1f5;padding:0 18px;gap:22px;flex-wrap:wrap}
+.filters button {color:#52677f;border:0;border-bottom:2px solid transparent;border-radius:0;padding:13px 2px;gap:7px}
+.filters [aria-pressed=true] {color:#076b98;border-bottom-color:#076b98}
+.filters span,.status,.availability span {padding:3px 8px;border-radius:7px;font-size:12px;line-height:1.45;font-weight:600}
+.all,.availability span {background:#e4f3ff;color:#086598}
+.pending {color:#945006;background:#fff3d6}
+.tentative {color:#6942a0;background:#f2edff}
+.accepted {color:#14664e;background:#dff5ed}
+.declined {color:#aa332d;background:#ffedeb}
+select {display:none}
+.empty {padding:36px;text-align:center}
+.notice,.warning,.note {padding:10px 13px;margin-bottom:14px;border-radius:8px;font-size:13px}
+.notice {background:#e1f7ed;color:#106349}
+.warning {background:#ffeff0;color:#96332d}
+.duties {list-style:none;padding:0}
+li {display:grid;grid-template-columns:56px minmax(0,1fr) 135px 360px;align-items:center;gap:10px 18px;padding:18px 20px}
+li + li {border-top:1px solid #e9eef3}
+time {grid-column:1;grid-row:1;align-self:start;display:grid;background:#f3f8fd;border:1px solid #dceaf7;border-radius:10px;text-align:center;padding:6px 0}
+time span {text-transform:uppercase;font-size:11px;letter-spacing:.06em;color:#11699b;font-weight:700}
+time strong {font-size:22px;line-height:1.25;font-variant-numeric:tabular-nums}
+.when,.duty p {font-size:13px}
+.when {font-weight:500}
+.status {justify-self:start;white-space:nowrap}
+.actions {grid-column:4;grid-row:1;justify-self:end}
+.choices {justify-content:flex-end;flex-wrap:wrap;gap:7px}
+.choose-accepted,.solid {background:#076b98;color:white;border-color:#076b98}
+.choose-accepted:hover:not(:disabled),.solid:hover:not(:disabled) {background:#055478;color:white}
+.choose-declined {color:#a23730}
+.choose-declined:hover:not(:disabled) {color:#922c25;background:#fff0ed;border-color:#efb6b6}
+li .note,li .warning {grid-column:2/-1;margin:0}
+.note {background:#f5f7fa;white-space:pre-line}
+.note strong {margin-right:6px;font-weight:600;color:#304963}
+@container (max-width:1000px) {
+  li {grid-template-columns:54px minmax(0,1fr) auto}
+  .status {justify-self:end}
+  .actions {grid-column:2/-1;grid-row:auto;justify-self:start}
+  .choices {justify-content:flex-start}
+  .filters {gap:0 14px}
+}
+@container (max-width:735px) {
+  .filters,.pending-count {display:none}
+  select {display:block;width:100%;min-height:42px}
+  .tools {padding:12px}
+  nav {padding:0 0 12px;justify-content:space-between;gap:5px}
+  .dates {min-width:0}
+  .dates strong {font-size:13px}
+  label,form .solid {width:100%}
+  .actions button {min-height:42px}
+  .choices {width:100%}
+  li {padding:15px;gap:10px}
+  .actions,li .warning,li .note {grid-column:1/-1;width:100%}
+}
+@container (max-width:520px) {
+  h1 {font-size:24px}
+  header {margin-bottom:14px}
+  li {grid-template-columns:46px minmax(0,1fr) auto;align-items:start}
+  .duty {grid-column:2/-1}
+  .when {padding-right:113px;min-height:26px}
+  .status {grid-column:3;grid-row:1;align-self:start;font-size:11px}
+  .duty {grid-row:1}
+  .choices {display:grid;grid-template-columns:1fr 1fr}
+  .choose-tentative {grid-row:2;grid-column:1/-1}
+  .choices .quiet {grid-column:1/-1}
+  .change {width:100%}
+  .arrow {flex:none}
+}
+</style>
