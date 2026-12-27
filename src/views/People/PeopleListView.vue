@@ -258,7 +258,7 @@ const createPerson = () => {
         </svg>Categories
       </button>
       <router-link v-if="accessIdentity?.superadmin" :to="{ name: 'people-settings' }" class="app-action-secondary">Custom fields</router-link>
-      <Button v-if="hasPermission('people.create')" @click="toggleAddPersonDialog(true)">
+      <Button class="add-person" v-if="hasPermission('people.create')" @click="toggleAddPersonDialog(true)">
         <svg class="mr-2" style="width:16px;height:16px" viewBox="0 0 24 24">
           <path fill="currentColor" d="M15,4A4,4 0 0,0 11,8A4,4 0 0,0 15,12A4,4 0 0,0 19,8A4,4 0 0,0 15,4M15,5.9C16.16,5.9 17.1,6.84 17.1,8C17.1,9.16 16.16,10.1 15,10.1A2.1,2.1 0 0,1 12.9,8A2.1,2.1 0 0,1 15,5.9M4,7V10H1V12H4V15H6V12H9V10H6V7H4M15,13C12.33,13 7,14.33 7,17V20H23V17C23,14.33 17.67,13 15,13M15,14.9C17.97,14.9 21.1,16.36 21.1,17V18.1H8.9V17C8.9,16.36 12,14.9 15,14.9Z"></path>
         </svg>Add person
@@ -307,12 +307,14 @@ const createPerson = () => {
               >
                 <PersonAvatar :person="person" />
                 <div class="min-w-0 flex-1">
-                  <span class="block wrap-anywhere text-sm font-semibold leading-5 text-gray-900">{{ person.displayName }}</span>
+                  <span class="flex flex-wrap items-center gap-1.5 text-sm font-semibold leading-5 text-gray-900">
+                    <span class="wrap-anywhere">{{ person.displayName }}</span>
+                    <span v-if="person.lifecycleStatus" class="person-status" :data-status="person.lifecycleStatus">{{ displayStatus(person.lifecycleStatus) }}</span>
+                  </span>
                   <p v-if="person.preferredName && person.preferredName !== person.firstName" class="wrap-anywhere text-xs text-gray-500">
                     {{ person.firstName }}
                   </p>
                   <p v-if="person.email || person.mobileNumber || person.lifecycleStatus" class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-gray-600">
-                    <span v-if="person.lifecycleStatus" class="person-status" :data-status="person.lifecycleStatus">{{ displayStatus(person.lifecycleStatus) }}</span>
                     <span v-if="person.email" class="min-w-0 wrap-anywhere">{{ person.email }}</span>
                     <span v-if="person.mobileNumber">{{ person.mobileNumber }}</span>
                     <span v-if="directorySettings.columns.includes('categories') && person.categories.length" class="w-full text-sky-800">{{ columnText(person, 'categories') }}</span>
@@ -336,7 +338,7 @@ const createPerson = () => {
               <tr>
                 <th>
                   <div class="flex items-center justify-center">
-                    <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" :indeterminate="!allOnPageSelected && selectedPeople.length > 0" :checked="allOnPageSelected" aria-label="Select all" @change="togglePage(($event.target as HTMLInputElement).checked)">
+                    <input class="size-4 cursor-pointer accent-sky-700" type="checkbox" :indeterminate="!allOnPageSelected && selectedPeople.length > 0" :checked="allOnPageSelected" aria-label="Select all" @change="togglePage(($event.target as HTMLInputElement).checked)">
                   </div>
                 </th>
                 <th v-for="column in activeColumns" :key="column.key">{{ column.label }}</th>
@@ -347,7 +349,7 @@ const createPerson = () => {
               <tr class="group" v-for="person in people" :key="person.id" :class="{ chosen: selectedIds.includes(person.id) }">
                 <td class="w-12">
                   <div class="flex items-center justify-center">
-                    <input class="form-check-input appearance-none w-4 h-4 bg-white checked:bg-sky-600 rounded border border-gray-300 hover:border-sky-500 transition-all align-top bg-no-repeat bg-center bg-contain checked:bg-check" type="checkbox" :checked="selectedIds.includes(person.id)" :aria-label="`Select ${person.displayName}`" @change="togglePerson(person.id, ($event.target as HTMLInputElement).checked)">
+                    <input class="size-4 cursor-pointer accent-sky-700" type="checkbox" :checked="selectedIds.includes(person.id)" :aria-label="`Select ${person.displayName}`" @change="togglePerson(person.id, ($event.target as HTMLInputElement).checked)">
                   </div>
                 </td>
                 <td v-for="column in activeColumns" :key="column.key" class="truncate leading-none text-gray-600"
@@ -467,12 +469,17 @@ const createPerson = () => {
   .bulk-actions .clear {order:-1;margin:0}
   .bulk-actions strong {order:-2}
   .bulk-actions button {min-height:40px;font-size:12px}
+  #people-list :deep([aria-label="Directory tools"] button) {flex:1 1 42%;margin-left:0}
   #people-list :deep(.directory-tools form label:first-child) {flex-basis:100%}
   #people-list :deep(.directory-tools form select) {width:100%}
   #people-list :deep(.directory-tools form label:nth-child(2)) {flex:1}
 }
 @media(max-width:640px) {
-  #people-list .app-page-header h1 {flex-basis:100%}
+  #people-list .app-page-header h1 {order:-2;flex:1 1 162px}
+  #people-list .app-page-header .add-person {order:-1}
+  #people-list .app-page-header .app-action-secondary {flex:1 1 130px}
+  #people-list .app-page-header {display:flex;flex-wrap:wrap}
+  #people-list .people-results-compact p span:not(.person-status) {flex-basis:100%}
   #people-list .app-page-header {gap:8px}
 }
 </style>
