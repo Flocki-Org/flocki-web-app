@@ -16,9 +16,6 @@
 .profile-card .profile-contact:hover {text-decoration:underline}
 .profile-member {display:flex;align-items:center;gap:12px;padding:13px 18px;font-size:14px}
 .profile-member + .profile-member {border-top:1px solid #edf1f5}
-.profile-member summary {cursor:pointer;list-style:none;padding:6px 10px;border:1px solid #dde5ee;border-radius:8px;color:#475569}
-.profile-member summary::-webkit-details-marker {display:none}
-.profile-member details[open] summary {background:#eff6ff}
 @media(max-width:640px){
   .profile-page .app-page-header {gap:8px}
   .profile-card td,.profile-card > .profile-heading,.profile-member {padding:12px 14px}

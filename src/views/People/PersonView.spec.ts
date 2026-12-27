@@ -20,13 +20,17 @@ vi.mock('vue-router', () => ({
   onBeforeRouteUpdate: vi.fn(),
 }))
 
-async function render(canViewFlows: boolean, status = 'visitor', custom = false, manageSlack = false) {
+async function render(canViewFlows: boolean, status = 'visitor', custom = false, manageSlack = false, failOnce = false) {
   const id = Number(routeParams.id) + 1
   routeParams.id = String(id)
   hasPermission.mockImplementation((key: string) =>
     key === 'people.view' || (canViewFlows && key === 'people_flows.view') || (custom && key === 'custom_fields.view') || (manageSlack && key === 'integrations.manage'))
   const get = vi.fn(async (path: string) => {
     if (path === `/people/${id}`) {
+      if (failOnce) {
+        failOnce = false
+        throw new Error('Unavailable')
+      }
       return { data: { id, firstName: 'Alexandra', lastName: 'Nkosi', email: 'alex@example.org', mobileNumber: '0123456789', lifecycleStatus: status } }
     }
     if (path === `/people/${id}/custom-fields/profile`) {
@@ -140,5 +144,14 @@ it('links profile contact details and keeps the profile and action menus exclusi
   await view.get('[aria-label="Person actions"]').trigger('click')
   expect(view.text()).not.toContain('Choose Profile Image')
   expect(view.text()).toContain('Archive person')
+  view.unmount()
+})
+
+it('offers a retry when the profile cannot be loaded', async () => {
+  const { view } = await render(false, 'visitor', false, false, true)
+  expect(view.find('.app-detail-grid').exists()).toBe(false)
+  await view.get('.app-page-section button').trigger('click')
+  await flushPromises()
+  expect(view.get('h1').text()).toContain('Nkosi')
   view.unmount()
 })

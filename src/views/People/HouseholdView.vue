@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import './profile.css'
+import MemberActions from './MemberActions.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { computed, inject, ref } from 'vue'
@@ -25,7 +26,6 @@ const axios = inject<AxiosInstance>('axios')!
 const route = useRoute()
 
 const isLoadingHousehold = ref(true)
-const showLoadingError = ref(false)
 const household = ref<Household | null>(null)
 const actionError = ref('')
 const savedNotice = ref(false)
@@ -68,17 +68,21 @@ function errorMessage(error: unknown, fallback: string) {
   return fallback
 }
 
+let householdRequest = 0
 const loadHousehold = (id: unknown) => {
+  const request = ++householdRequest
   isLoadingHousehold.value = true
   axios
     .get('/households/' + id)
     .then((response) => {
+      if (request !== householdRequest) return
       useRepo(Household).save(response.data)
       household.value = useRepo(Household).find(+id) as Household
       isLoadingHousehold.value = false
     })
     .catch(() => {
-      showLoadingError.value = true
+      if (request !== householdRequest) return
+      household.value = null
       isLoadingHousehold.value = false
     })
 }
@@ -231,23 +235,21 @@ const handleImageUploadFailed = () => {
   uploadHouseholdImage.value = false
   uploadHouseholdImageFailed.value = true
 }
-function closeActions(event: Event) {
-  const panel = (event.currentTarget as HTMLElement).closest('details')
-  if (panel) panel.open = false
-}
-
-function leaveActions(event: FocusEvent) {
-  if (event.relatedTarget && !(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node)) closeActions(event)
-}
 </script>
 
 <template>
-  <Toaster message="Couldn't retrieve the household. Please try again later." type="error" :show="showLoadingError" @close="showLoadingError = false" />
   <Toaster message="Uploading of household image failed" type="error" :show="uploadHouseholdImageFailed" @close="uploadHouseholdImageFailed = false" />
   <Toaster message="New household image uploaded" type="success" :show="uploadHouseholdImageSuccess" @close="uploadHouseholdImageSuccess = false" />
   <Toaster message="Household saved" type="success" :show="savedNotice" @close="savedNotice = false" />
 
   <LoadingIndicator v-if="isLoadingHousehold" label="Loading household…" />
+  <div v-else-if="!household" class="app-page">
+    <div class="app-page-section">
+      <router-link :to="{ name: 'households' }">Back to households</router-link>
+      <p class="my-4" role="alert">Couldn’t load this household.</p>
+      <button type="button" class="app-action-secondary" @click="loadHousehold(route.params.id)">Retry</button>
+    </div>
+  </div>
   <div v-else class="app-page profile-page">
     <div class="app-page-header">
       <router-link class="grid size-9 shrink-0 place-items-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-sky-700" :to="{ name: 'households' }" aria-label="Back to households">
@@ -285,14 +287,11 @@ function leaveActions(event: FocusEvent) {
                   <a v-if="member.email" class="profile-contact" :href="'mailto:' + member.email">{{ member.email }}</a>
                 </div>
               </div>
-              <span v-if="member.id === household.leader?.id" class="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">Leader</span>
-              <details v-else name="member-actions" class="relative shrink-0" @keydown.esc="closeActions" @focusout="leaveActions">
-                <summary :aria-label="'Actions for ' + personName(member)">•••</summary>
-                <div class="absolute right-0 z-10 mt-1 grid w-40 rounded-lg border border-gray-200 bg-white p-1 shadow-lg" @click="closeActions">
+              <span v-if="member.id === household.leader?.id" class="shrink-0 whitespace-nowrap rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">Leader</span>
+              <MemberActions v-else :name="personName(member)">
                   <button type="button" class="rounded px-3 py-2 text-left hover:bg-gray-50" @click="promoteMember(member.id, personName(member))">Make leader</button>
                   <button type="button" class="rounded px-3 py-2 text-left text-red-700 hover:bg-red-50" @click="removeMember(member.id, personName(member))">Remove</button>
-                </div>
-              </details>
+              </MemberActions>
             </li>
           </ul>
           <p v-if="!household.people?.length" class="px-4 py-4 text-sm text-gray-500">No members yet.</p>
@@ -334,13 +333,13 @@ function leaveActions(event: FocusEvent) {
     </div>
   </div>
 
-  <div v-if="householdImageViewVisible" class="fixed inset-0 flex items-center justify-center bg-gray-800/75 p-4">
+  <div v-if="householdImageViewVisible" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-800/75 p-4">
     <div class="relative w-full max-w-3xl overflow-hidden rounded-lg bg-white p-4 shadow-lg">
-      <button type="button" class="absolute top-2 right-2 text-2xl text-gray-600" @click="closeHouseholdImageView">×</button>
+      <button type="button" aria-label="Close photo" class="absolute top-2 right-2 text-2xl text-gray-600" @click="closeHouseholdImageView">×</button>
       <CachedImage :src="getHouseholdImageUrl(household)" class="mx-auto max-h-[70vh] w-auto" alt="Household photo" />
     </div>
   </div>
-  <div v-if="uploadHouseholdImage" class="fixed inset-0 flex items-center justify-center bg-gray-800/75 p-4">
+  <div v-if="uploadHouseholdImage" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-800/75 p-4">
     <ImageCropperUploader :aspect-ratio="3 / 2" :upload-endpoint="'/households/household_image?id=' + household?.id" @image-cropper-cancelled="closeUploadHouseholdImageView" @image-cropper-uploaded-success="handleImageUploadedSuccess" @image-cropper-upload-failed="handleImageUploadFailed" />
   </div>
 

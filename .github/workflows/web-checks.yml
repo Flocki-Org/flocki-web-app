@@ -43,7 +43,7 @@ jobs:
           url=http://127.0.0.1:5173/tests/profile-details.html
           curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
           failed=0
-          for variant in Person-1360,1270 Person-390,2020 Household-1360,720 Household-390,1050; do
+          for variant in Person-1360,1270 Person-390,1920 Household-1360,720 Household-390,950; do
             size=${variant#*-}
             page="$url?${variant%-*}"
             chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
