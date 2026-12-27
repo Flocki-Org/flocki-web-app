@@ -91,15 +91,15 @@ const shortcuts = computed(() => {
   const account = accessIdentity.value
   if (!account) return []
   const links = [{ route: 'my-tasks', title: 'My tasks', icon: sectionIcons.service }]
-  if (account.user.personId || account.person?.id)
+  if ((account.user.personId || account.person?.id) && replies.value === undefined)
     links.push({ route: 'my-assignments', title: 'My assignments', icon: sectionIcons.event })
   if (canCoordinate.value)
     links.push({ route: 'ministry-rosters', title: 'Ministry rosters', icon: sectionIcons.group })
-  if (canPlan.value)
+  if (canPlan.value && states.value.services_to_plan !== 'ready')
     links.push({ route: 'services', title: 'Plan services', icon: sectionIcons.template })
   if (account.canRecordAttendance)
     links.push({ route: 'attendance', title: 'Attendance', icon: sectionIcons.person })
-  return links
+  return links.filter(link => link.route !== 'my-tasks' || tasks.value === undefined)
 })
 
 // The summary endpoint returns both church-wide people and group totals in one response.
@@ -458,7 +458,7 @@ watchPostEffect((onCleanup) => {
 <template>
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <div class="app-page dashboard">
-    <div class="app-page-header">
+    <div class="app-page-header" :class="{'dashboard-heading': !editing}">
       <div class="grow min-w-0">
         <h1>Dashboard</h1>
         <p class="mt-1 text-sm text-gray-500">{{ dayjs().format('dddd, D MMMM YYYY') }} <span v-if="eligible.length">· {{ customised ? 'Your layout' : 'Default layout' }}</span></p>
@@ -532,7 +532,7 @@ watchPostEffect((onCleanup) => {
     </div>
     <div v-else-if="!visibleWidgets.length && !pinned.length" class="app-panel mx-main-lr p-6 text-sm text-slate-600">
       <p v-if="eligible.length">All cards are hidden. Select Arrange to show them again.</p>
-      <p v-else>Use the shortcuts above to open your work.</p>
+      <p v-else>Use the links above to open your work.</p>
     </div>
     <div v-else ref="dashboardGrid" class="app-page-section grid items-start gap-4 pb-10" :class="{ 'dashboard-columns': !editing && shown.length + pinned.length > 1 }">
       <section v-for="(widget, index) in shown" :key="widget.id" class="app-panel min-w-0"
@@ -596,7 +596,7 @@ watchPostEffect((onCleanup) => {
           <template v-else-if="isParty(widget.id)">
             <p v-if="!partyRows.length">No {{ partyId }} in the next 30 days.</p>
             <UserProfilePopup v-for="row in partyRows.slice(0,limit(widget.id))" :key="row.person.id" :person="row.person">
-              <span class="line" :class="{today:row.days===0}">
+              <span class="line w-full" :class="{today:row.days===0}">
                 <PersonAvatar :person="row.person" /><span class="grow">{{ personName(row.person) }}</span><small>{{ row.label }}</small>
               </span>
             </UserProfilePopup>
@@ -711,5 +711,18 @@ section[id] {scroll-margin-top:90px}
   .dashboard-columns.measured > section {
     grid-row-end: span var(--rows);
   }
+}
+
+@container (min-width: 900px) {
+  .attention {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:28px}
+  .attention strong {grid-column:1/-1}
+}
+@container (max-width: 540px) {
+  .dashboard-heading {position:relative}
+  .dashboard-heading > button {position:absolute;right:16px;top:0}
+  .metrics {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .metric-icon {display:none}
+  .metrics > * {padding:9px 10px;font-size:13px}
+  .metrics strong {display:block;line-height:1.2}
 }
 </style>
