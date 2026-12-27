@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { routerKey } from 'vue-router'
 import { computed, inject, onMounted, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 import { axios as defaultAxios } from '@/axios'
 import ConditionGroup from '@/components/reports/ConditionGroup.vue'
 import { duplicate, format, isGroup, isRelation, type Group, type Catalogue, type Report, type Result, type Saved, type Template } from '@/components/reports/types'
 import { groupTemplates, reportTypeHelp } from '@/components/reports/presentation'
+const router=inject(routerKey,null)
 const api=inject<AxiosInstance>('axios',defaultAxios)
 const catalogue=ref<Catalogue|null>(null), saved=ref<Saved[]>([]), loading=ref(true), busy=ref(false)
 const error=ref(''), notice=ref(''), query=ref(''), tab=ref<'saved'|'templates'>('saved')
@@ -56,6 +58,12 @@ async function load() {
   try {
     const [c,r]=await Promise.all([api.get<Catalogue>('/reports/catalogue'),api.get<Saved[]>('/reports')])
     catalogue.value=c.data; saved.value=r.data
+    const reportId = router?.currentRoute.value.query.report
+    const requested = saved.value.find(r => r.available && String(r.id) === reportId)
+    if (requested) {
+      open(requested)
+      await run()
+    }
     if(!saved.value.length) tab.value='templates'
   } catch(e){error.value=safeError(e)} finally{loading.value=false}
 }
