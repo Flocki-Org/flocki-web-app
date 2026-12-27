@@ -326,7 +326,7 @@ function work() {
 const metrics = computed(() => [
   { label:'My tasks', count:tasks.value, to:'/my-tasks', hint:'Outstanding', icon:'services_to_plan' },
   { label:'Upcoming events', count:states.value.this_week === 'ready' ? weekEvents.value.length : undefined, to:'#card-this_week', hint:'Next 7 days', icon:'this_week' },
-  { label:'My roster replies', count:replies.value, to:'/my-assignments', hint:'Awaiting my reply', icon:'groups_overview' },
+  { label:'My roster replies', count:replies.value, to:'/my-assignments?pending=1', hint:'Awaiting my reply', icon:'groups_overview' },
   { label:'Services to plan', count:states.value.services_to_plan === 'ready' ? services.value.length : undefined, to:'#card-services_to_plan', hint:'Next 30 days', icon:'services_to_plan' },
 ].filter(m => m.count !== undefined))
 const attention = computed(() => [
@@ -551,7 +551,7 @@ watchPostEffect((onCleanup) => {
           </template>
           <template v-if="editing">
             <span aria-hidden="true" class="cursor-grab">⠿</span>
-            <button class="app-toolbar-btn" :disabled="saving" :aria-pressed="prefs.wide.includes(widget.id)" @click="toggle(prefs.wide,widget.id)">{{ prefs.wide.includes(widget.id) ? 'Full width' : 'One column' }}</button>
+            <button class="app-toolbar-btn" :disabled="saving" :aria-label="'Full width for '+labelFor(widget.id)" :aria-pressed="prefs.wide.includes(widget.id)" @click="toggle(prefs.wide,widget.id)">{{ prefs.wide.includes(widget.id) ? 'Full width' : 'One column' }}</button>
             <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="saving || index === 0" :aria-label="'Move ' + labelFor(widget.id) + ' up'" @click="move(index, -1)">↑</button>
             <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="saving || index === eligible.length - 1" :aria-label="'Move ' + labelFor(widget.id) + ' down'" @click="move(index, 1)">↓</button>
             <button type="button" class="app-link-btn" :disabled="saving" :aria-label="(widget.visible ? 'Hide ' : 'Show ') + labelFor(widget.id)" @click="widget.visible = !widget.visible">{{ widget.visible ? 'Hide' : 'Show' }}</button>
