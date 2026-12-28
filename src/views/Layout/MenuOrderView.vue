@@ -105,10 +105,10 @@ async function save() {
 </script>
 
 <template>
-  <main class="app-page">
-    <div class="app-page-section">
-      <div class="max-w-3xl">
-        <header class="mb-5">
+  <main class="app-page flex h-[calc(100dvh-4rem)] flex-col overflow-hidden">
+    <div class="app-page-section flex min-h-0 flex-1 flex-col">
+      <div class="flex min-h-0 w-full max-w-3xl flex-1 flex-col">
+        <header class="mb-5 shrink-0">
           <p class="app-settings-label">Settings</p>
           <h1>Menu order</h1>
           <p class="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">The order of the side menu can be adjusted.</p>
@@ -120,11 +120,12 @@ async function save() {
           <button type="button" class="app-link-btn ml-2" @click="menu.loadOrder()">Retry</button>
         </div>
         <template v-else>
+          <div class="min-h-0 flex-1 overflow-y-auto pb-4">
           <p v-if="pinsError" class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
             Some ministries couldn’t load. Their saved positions are kept.
             <button type="button" class="ml-1 font-semibold underline" @click="menu.refreshPins()">Retry</button>
           </p>
-          <section v-for="group in groupedSections" :key="group.id" class="mb-5">
+          <section v-for="group in groupedSections" :key="group.id" class="mb-5 last:mb-0">
             <h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">{{ group.label }}</h2>
             <VueDraggable tag="ol" :aria-label="group.label + ' menu sections'" class="space-y-2"
               v-bind="dragOptions" handle=".section-handle" :disabled="saving || group.items.length < 2"
@@ -193,7 +194,8 @@ async function save() {
             </li>
             </VueDraggable>
           </section>
-          <div class="sticky bottom-0 mt-4 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:px-4">
+          </div>
+          <div class="mt-4 shrink-0 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:px-4">
             <p v-if="menu.pinError.value" role="alert" class="mb-2 text-sm text-red-700">{{ menu.pinError.value }}</p>
             <p v-if="error" role="alert" class="mb-2 text-sm text-red-700">{{ error }}</p>
             <p :class="message.startsWith('Your menu order') || message.startsWith('Default menu order') || resetRequested ? 'mb-2 text-sm text-sky-800' : 'sr-only'" role="status">{{ message }}</p>
