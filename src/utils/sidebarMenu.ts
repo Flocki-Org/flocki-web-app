@@ -231,3 +231,29 @@ export function mergeMenuOrder(saved: SectionOrder[], visible: MenuSection[]): S
     ...(old.get(key)?.pinned !== undefined ? { pinned: old.get(key)!.pinned } : {}),
   }))
 }
+
+function sidebarLabel(item: MenuSection) {
+  switch (sectionKey(item)) {
+    case 'dashboard':
+    case 'my-tasks':
+    case 'my-assignments':
+      return 'Personal'
+    case 'settings':
+    case 'website':
+      return 'Administration'
+    default:
+      return 'Church'
+  }
+}
+
+// Group adjacent visible items so saved positions and ministry pins stay intact.
+export function groupSidebarItems(items: MenuSection[]) {
+  const groups: { id: string; label: string; items: MenuSection[] }[] = []
+  for (const item of items) {
+    const label = sidebarLabel(item)
+    const previous = groups[groups.length - 1]
+    if (previous?.label === label) previous.items.push(item)
+    else groups.push({ id: 'sidebar-' + sectionKey(item), label, items: [item] })
+  }
+  return groups
+}

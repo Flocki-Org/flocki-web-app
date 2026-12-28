@@ -1,4 +1,5 @@
 import type { VueDraggable } from 'vue-draggable-plus'
+import { defaultMenu, groupSidebarItems, sectionKey } from '@/utils/sidebarMenu'
 import type { MenuLink, MenuSection } from '@/utils/sidebarMenu'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -44,7 +45,7 @@ function clickText(wrapper: ReturnType<typeof render>, label: string) {
   return wrapper.findAll('main button').find(b => b.text() === label)!.trigger('click')
 }
 function firstInSidebar(view: ReturnType<typeof render>) {
-  return view.get('[aria-label="Main navigation"] > li:first-child').text()
+  return view.get('[aria-label="Main navigation"] ul > li:first-child').text()
 }
 function namesInSection(view: ReturnType<typeof render>, key: string) {
   return view.findAll(`#menu-links-${key} > li > div > span, #menu-links-${key} > li > span`).map(li => li.text())
@@ -260,4 +261,22 @@ it.each([true,false])('keeps sermons reachable with a visible preaching ministry
   expect(links.some(link => link.to.name === 'sermons')).toBe(!visible)
   expect(menu.find(item => item.key === 'services')?.subMenu?.some(link => link.to.name === 'sermons')).toBe(false)
   view.unmount()
+})
+
+it('groups the default sidebar and omits sections with no visible links', () => {
+  const groups = groupSidebarItems(defaultMenu)
+  expect(groups.map(group => group.label)).toEqual(['Personal', 'Church', 'Administration'])
+  expect(groups[0]!.items.map(sectionKey)).toEqual(['dashboard','my-tasks','my-assignments'])
+  expect(groups[2]!.items.map(sectionKey)).toEqual(['settings','website'])
+  expect(groupSidebarItems([])).toEqual([])
+  expect(groupSidebarItems(groups[1]!.items).map(group => group.label)).toEqual(['Church'])
+})
+
+it('keeps a pinned ministry and custom menu order across category boundaries', () => {
+  const pin = { name: 'Hospitality', key: 'ministry-1', shortcut: true, svgIcon: '' }
+  const items = [pin, defaultMenu[0]!, defaultMenu.find(item => sectionKey(item) === 'services')!]
+  const groups = groupSidebarItems(items)
+  expect(groups.map(group => group.label)).toEqual(['Church','Personal','Church'])
+  expect(groups.flatMap(group => group.items)).toEqual(items)
+  expect(new Set(groups.map(group => group.id)).size).toBe(3)
 })
