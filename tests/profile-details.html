@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Profile layout checks</title>
-<style>body{background:#f5f6f8}#app .app-page{margin-left:0}</style></head>
+<style data-standalone>body{background:#f5f6f8}#app .app-page{margin-left:0}</style></head>
 <body><div id="app"></div>
 <script type="module">
 import {createApp,h} from 'vue'
@@ -25,7 +25,8 @@ const profile={...people[1],households:[home],lifecycleStatus:'member',gender:'F
 const router=createRouter({history:createMemoryHistory(),routes:[
   {path:'/people/:id',name:'person',component:Person},{path:'/households/:id',name:'household',component:Household},
   {path:'/people',name:'people',component:Person},{path:'/households',name:'households',component:Household}]})
-const app=createApp({render:()=>h(RouterView)})
+import {withShell} from './review-shell.js'
+const app=createApp(withShell({render:()=>h(RouterView)},router))
 app.config.globalProperties.$filters=filters
 app.use(createPinia().use(createORM()))
 app.provide('axios',{get:async path=>({data:path==='/households/11'?home:path==='/people/2'?profile:[]})})

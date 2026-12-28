@@ -1,0 +1,28 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Settings review</title></head>
+<body><div id="app"></div><script type="module">
+import {createApp} from 'vue'
+import {createRouter,createMemoryHistory} from 'vue-router'
+import {setAccessIdentity} from '/src/accessSession.ts'
+import Access from '/src/views/Access/UsersAndAccessView.vue'
+import {accessApi} from '/src/api/access.ts'
+import Church from '/src/views/ChurchSettingsView.vue'
+import Order from '/src/views/Layout/MenuOrderView.vue'
+import {withShell} from './review-shell.js'
+import '/src/assets/base.css'
+const order=location.search.includes('Order')
+const access=location.search.includes('Access')
+accessApi.accounts=async()=>[]
+const root=access?Access:order?Order:Church
+setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:[],superadmin:true})
+const router=createRouter({history:createMemoryHistory(),routes:[{path:'/',name:access?'users-and-access':order?'menu-order':'church-settings',component:root}]})
+const app=createApp(withShell(root,router))
+app.use(router)
+await router.isReady()
+app.mount('#app')
+setTimeout(()=>{
+  const target=document.querySelector(access?'main input[type=search]':order?'main button:not(:disabled)':'input[name=name]')
+  if(!target || document.documentElement.scrollWidth>innerWidth)return
+  target.focus({preventScroll:true})
+  if(document.activeElement===target)document.body.dataset.test='passed'
+},1300)
+</script></body></html>

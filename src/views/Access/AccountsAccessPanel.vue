@@ -236,17 +236,17 @@ async function saveRoles() {
         <p class="mt-1 text-xl font-bold tabular-nums text-slate-900 sm:text-2xl">{{ count(status) }}</p>
       </div>
     </div>
-    <div class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6">
+    <div class="app-panel app-panel-pad py-5">
       <header class="flex flex-wrap items-start justify-between gap-3">
-        <div><h2 class="text-xl font-bold text-slate-950">User accounts</h2>
+        <div><h2 class="text-lg font-semibold text-ink">User accounts</h2>
           <p class="mt-1 text-sm text-slate-600">Create a sign-in with or without a record in People.</p></div>
         <div v-if="canInvite" class="flex flex-wrap gap-2">
-          <button type="button" :disabled="busy" class="rounded-lg border border-indigo-200 bg-white px-3 py-2.5 text-sm font-semibold text-indigo-800 hover:bg-indigo-50 disabled:opacity-50" @click="start('person')">Invite from People</button>
-          <button type="button" :disabled="busy" class="rounded-lg bg-indigo-700 px-3 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-50" @click="start('account')">Invite without a People record</button>
+          <button type="button" :disabled="busy" class="app-action-secondary max-w-full whitespace-normal" @click="start('person')">Invite from People</button>
+          <button type="button" :disabled="busy" class="app-action-primary max-w-full whitespace-normal" @click="start('account')">Invite without a People record</button>
         </div>
       </header>
 
-      <form v-if="shown" class="mt-4 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4" @submit.prevent="invite">
+      <form v-if="shown" class="mt-4 space-y-3 rounded-xl border border-sky-100 bg-sky-50/40 p-4" @submit.prevent="invite">
         <div>
           <h3 class="font-semibold text-slate-900">{{ inviteMode === 'account' ? 'Invite a standalone account' : 'Invite someone from People' }}</h3>
           <p v-if="inviteMode === 'account'" class="mt-1 text-sm text-slate-600">This creates a login, not a directory entry. You can assign roles from the Accounts list.</p>
@@ -259,17 +259,17 @@ async function saveRoles() {
         <div v-else class="space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2">
             <span class="font-medium text-slate-900">{{ who.preferredName || who.firstName }} {{ who.lastName }}</span>
-            <button type="button" class="text-sm font-semibold text-indigo-700" :disabled="busy" @click="who = undefined">Choose someone else</button>
+            <button type="button" class="text-sm font-semibold text-sky-700" :disabled="busy" @click="who = undefined">Choose someone else</button>
           </div>
         </div>
         <label v-if="inviteMode === 'account' || who" class="block text-sm font-semibold text-slate-800">Sign-in email<input v-model="email" type="email" autocomplete="email" required maxlength="254" class="app-field mt-1.5" :disabled="busy"></label>
         <p class="text-sm text-slate-600">Flocki won’t send email. Copy the private link and send it directly to the person.</p>
         <div class="flex flex-wrap gap-2">
-          <button type="submit" :disabled="!inviteReady || busy" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{{ busy ? 'Creating…' : 'Create invite link' }}</button>
+          <button type="submit" :disabled="!inviteReady || busy" class="app-action-primary max-w-full whitespace-normal">{{ busy ? 'Creating…' : 'Create invite link' }}</button>
           <button type="button" :disabled="busy" class="app-link-btn" @click="shown = false; error = ''">Cancel</button>
         </div>
       </form>
-      <form v-if="roleAccount" ref="rolesPanel" class="mt-4 space-y-3 rounded-xl border border-indigo-100 bg-indigo-50/40 p-4" @submit.prevent="saveRoles">
+      <form v-if="roleAccount" ref="rolesPanel" class="mt-4 space-y-3 rounded-xl border border-sky-100 bg-sky-50/40 p-4" @submit.prevent="saveRoles">
         <div>
           <h3 tabindex="-1" class="font-semibold text-slate-900">Roles for {{ accountName(roleAccount) }}</h3>
           <p class="mt-1 text-sm text-slate-600">This account has no People record. Only church-wide permissions apply; assignments and team membership need a linked person.</p>
@@ -285,7 +285,7 @@ async function saveRoles() {
           <p v-if="!availableRoles.length" class="text-sm text-slate-600">No roles with church-wide permissions are available.</p>
         </fieldset>
         <div class="flex flex-wrap gap-2">
-          <button v-if="hasRolePayload && canAssignRoles" type="submit" :disabled="busy" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">{{ busy ? 'Saving…' : 'Save roles' }}</button>
+          <button v-if="hasRolePayload && canAssignRoles" type="submit" :disabled="busy" class="app-action-primary max-w-full whitespace-normal">{{ busy ? 'Saving…' : 'Save roles' }}</button>
           <button type="button" :disabled="busy" class="app-link-btn" @click="closeRoles">Close</button>
         </div>
       </form>
@@ -322,29 +322,29 @@ async function saveRoles() {
             <div class="min-w-0">
               <p class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-slate-900">
                 <span class="break-words">{{ accountName(account) }}</span>
-                <span v-if="account.personId == null" class="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-800">Standalone</span>
+                <span v-if="account.personId == null" class="rounded-full bg-sky-50 px-2 py-0.5 text-[11px] font-medium text-sky-800">Standalone</span>
                 <span class="rounded-full px-2 py-0.5 text-[11px] font-medium" :class="accountStatus(account) === 'Active' ? 'bg-emerald-50 text-emerald-800' : account.pendingInvite ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600'">{{ accountStatus(account) }}</span>
               </p>
               <p class="mt-0.5 break-all text-sm text-slate-600">{{ account.email }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs font-semibold">
-              <button v-if="canSeeRoles" type="button" class="text-indigo-700 hover:underline" :aria-label="'Manage roles for ' + accountName(account)" :disabled="busy" @click="manageRoles(account)">Manage roles</button>
+              <button v-if="canSeeRoles" type="button" class="text-sky-700 hover:underline" :aria-label="'Manage roles for ' + accountName(account)" :disabled="busy" @click="manageRoles(account)">Manage roles</button>
               <template v-if="account.pendingInvite && canInvite">
-                <button type="button" class="text-indigo-700 hover:underline" :disabled="busy" @click="ask('rotate', account)">Replace invite link</button>
+                <button type="button" class="text-sky-700 hover:underline" :disabled="busy" @click="ask('rotate', account)">Replace invite link</button>
                 <button type="button" class="text-red-700 hover:underline" :disabled="busy" @click="ask('cancel', account)">Cancel invite</button>
               </template>
               <template v-else-if="!account.pendingInvite">
-                <button v-if="account.enabled && canInvite" type="button" class="text-indigo-700 hover:underline" :disabled="busy" @click="ask('reset', account)">Reset link</button>
+                <button v-if="account.enabled && canInvite" type="button" class="text-sky-700 hover:underline" :disabled="busy" @click="ask('reset', account)">Reset link</button>
                 <button v-if="account.enabled && canRevoke" type="button" class="text-slate-700 hover:underline" :disabled="busy" @click="ask('revoke', account)">Revoke sessions</button>
-                <button v-if="canInvite && account.setupRequired === true" type="button" class="text-indigo-700 hover:underline"
+                <button v-if="canInvite && account.setupRequired === true" type="button" class="text-sky-700 hover:underline"
                   :disabled="busy" @click="account.personId == null ? start('account', account) : (start('person'), choose({ id: account.personId, firstName: account.firstName, lastName: account.lastName, email: account.email }))">Create new invite</button>
                 <button v-if="canArchive && account.enabled" type="button" class="text-red-700 hover:underline" :disabled="busy" @click="ask('archive', account)">Archive access</button>
-                <button v-if="canEdit && account.setupRequired !== true" type="button" :class="account.enabled ? 'text-red-700' : 'text-indigo-700'" class="hover:underline" :disabled="busy" @click="ask(account.enabled ? 'disable' : 'enable', account)">{{ account.enabled ? 'Disable' : 'Reactivate' }}</button>
+                <button v-if="canEdit && account.setupRequired !== true" type="button" :class="account.enabled ? 'text-red-700' : 'text-sky-700'" class="hover:underline" :disabled="busy" @click="ask(account.enabled ? 'disable' : 'enable', account)">{{ account.enabled ? 'Disable' : 'Reactivate' }}</button>
               </template>
             </div>
           </li>
         </ul>
-        <p v-else class="mt-4 rounded-xl bg-slate-50 p-4 text-sm text-slate-600">{{ filter.trim() ? 'No matching accounts.' : 'No user accounts yet.' }}</p>
+        <p v-else role="status" class="app-empty-state mt-4">{{ filter.trim() ? 'No matching accounts.' : 'No user accounts yet.' }}</p>
       </template>
     </div>
   </section>

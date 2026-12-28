@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Dashboard layout regression</title>
-<style>body{background:#f5f6f8}.app-page.dashboard{margin-left:0}</style>
+<style data-standalone>body{background:#f5f6f8}.app-page.dashboard{margin-left:0}</style>
 <div id="app"></div>
 <script type="module">
 import {createApp,h} from 'vue'
@@ -32,17 +32,24 @@ const data={
   '/ministry-rosters/mine':{count:3}
 }
 setAccessIdentity({user:{id:5,personId:2},roles:[],grants:['events.view','services.view','services.edit','dashboard.view','people.view','groups.view'].map(permission=>({permission,scope:'global'}))})
-const app=createApp(Dashboard)
+import {withShell,review,dashboardRouter} from './review-shell.js'
+const router=dashboardRouter(Dashboard)
+const app=createApp(withShell(Dashboard,router))
 app.config.globalProperties.$filters=filters
 app.provide('axios',{get:async url=>({data:data[url]})})
+if(review) { app.use(router); await router.isReady() }
+else {
 RouterLink.setup=(_props,{slots})=>()=>h('a',slots.default?.())
 app.component('RouterLink',RouterLink)
+}
 app.mount('#app')
 const check=()=>{
   const cards=[...document.querySelectorAll('.dashboard-columns.measured > section')]
   if(cards.length!==6 || document.body.innerText.includes('Loading') || !document.body.innerText.includes('Naledi Smith') || !document.body.innerText.includes('Ruth Adams') || !document.body.innerText.includes('46 memberships')) return
   const boxes=cards.map(c=>c.getBoundingClientRect())
-  const expected=innerWidth>=1500?3:innerWidth>=900?2:1
+  // The sidebar reduces the container width at desktop sizes.
+  const width=document.querySelector('.dashboard').clientWidth
+  const expected=width>=1400?3:width>=768?2:1
   if(new Set(boxes.map(b=>b.x)).size!==expected) return
   if(document.documentElement.scrollWidth>innerWidth) return
   for(const [i,b] of boxes.entries()){
