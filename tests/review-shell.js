@@ -11,17 +11,20 @@ export const review = location.search.includes('review')
 export function withShell(root,router){
   if (!review) return root
   document.querySelector('style[data-standalone]')?.remove()
-  function register(items){
-  for(const item of items){
-    const name=item.to?.name
-    if(name&&!router.hasRoute(name))router.addRoute({name,path:'/'+name,component:root})
-    if(item.subMenu) register(item.subMenu)
+  function register(items) {
+    for (const item of items) {
+      const name = item.to?.name
+      if (name && !router.hasRoute(name)) router.addRoute({name, path:'/'+name, component:root})
+      if (item.subMenu) register(item.subMenu)
+    }
   }
-}
-register(defaultMenu)
-const pinned=location.search.includes('Pinned')
-axios.get=async path=>({data:path==='/church'?{id:1,name:'City Church',email:'office@example.org',address:null,logoImage:null}:path==='/navigation/pinned-ministries'?[{id:1,name:'Hospitality',overview:true,ministryType:'custom',roster:true,tasks:true,groups:[]}]:path==='/navigation/menu-order'?{sections:pinned?[{key:'ministry-1',pinned:true,links:[]}]:[]}: {count:0,items:[]}})
-
+  register(defaultMenu)
+  const data = {
+    '/church': {id:1, name:'City Church', email:'office@example.org', address:null, logoImage:null},
+    '/navigation/pinned-ministries': [{id:1, name:'Hospitality', overview:true, ministryType:'custom', roster:true, tasks:true, groups:[]}],
+    '/navigation/menu-order': {sections:[]}
+  }
+  axios.get = async path => ({data:data[path] ?? {count:0,items:[]}})
   return {setup(){
     provideNavigationMenu()
     provideSidebar()

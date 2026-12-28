@@ -21,7 +21,7 @@ const router=createRouter({history:createMemoryHistory(),routes:[
  {path:'/',name:'people',component:People},{path:'/person/:id',name:'person',component:People},
  {path:'/settings',name:'people-settings',component:People}]})
 setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:[],superadmin:true})
-import {withShell,review} from './review-shell.js'
+import {withShell} from './review-shell.js'
 const app=createApp(withShell(People,router))
 app.use(router).use(createPinia().use(createORM()))
 app.config.globalProperties.$filters=filters
@@ -29,7 +29,7 @@ app.provide('axios',{get:async path=>({data:path==='/people'?{items,page:1,size:
 await router.isReady()
 app.mount('#app')
 const check=()=>{
- const rows=[...document.querySelectorAll('tbody tr,ul[aria-label="People"] li')]
+ const rows=[...document.querySelector('#people-list').querySelectorAll('tbody tr,ul[aria-label="People"] li')]
  if(rows.length!==10 || document.documentElement.scrollWidth>innerWidth)return
  if(!document.body.innerText.includes('Naledi'))return
  if(params.has('assign') && !document.querySelector('.bulk-actions')){

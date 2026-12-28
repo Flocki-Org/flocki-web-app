@@ -15,7 +15,7 @@ const occurrence={title:'Sunday Service',date:'2027-01-03',originalDate:'2027-01
 eventsApi.plan=async()=>({occurrence,canEdit:false,canEditSongs:false,status:'draft',serviceLeader:{id:1,name:'Michael Dube'},rosterCoverage:[],rosterDuties:[],editableSongGroupIds:[],items:['Welcome','Announcements','Music','Community notices','Closing'].map((title,i)=>({id:i+1,title,itemType:'custom',durationMinutes:[5,8,20,4,5][i],position:i}))})
 const router=createRouter({history:createMemoryHistory(),routes:[{name:'service-plan',path:'/services/:seriesId/:date',component:Planner},{name:'services',path:'/services',component:Planner}]})
 await router.push('/services/1/2027-01-03')
-import {withShell,review} from './review-shell.js'
+import {withShell} from './review-shell.js'
 const app=createApp(withShell(Planner,router))
 app.use(createPinia().use(createORM())).use(router).provide('axios',axios)
 app.mount('#app')

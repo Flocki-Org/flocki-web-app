@@ -25,7 +25,7 @@ const profile={...people[1],households:[home],lifecycleStatus:'member',gender:'F
 const router=createRouter({history:createMemoryHistory(),routes:[
   {path:'/people/:id',name:'person',component:Person},{path:'/households/:id',name:'household',component:Household},
   {path:'/people',name:'people',component:Person},{path:'/households',name:'households',component:Household}]})
-import {withShell,review} from './review-shell.js'
+import {withShell} from './review-shell.js'
 const app=createApp(withShell({render:()=>h(RouterView)},router))
 app.config.globalProperties.$filters=filters
 app.use(createPinia().use(createORM()))

@@ -471,8 +471,6 @@ async function exportCsv() {
 
 <style scoped>
 .directory-tools { container-type: inline-size; }
-.directory-tools form button { background: var(--color-brand); color: white; border-color: transparent; }
-.directory-tools form button:hover:not(:disabled) { background: #075985; }
 @container (max-width: 480px) {
   .directory-tools form { display: grid; grid-template-columns: minmax(0,1fr) auto; }
   .directory-tools form label:first-child { grid-column: 1 / -1; }

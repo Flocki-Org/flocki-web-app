@@ -44,11 +44,11 @@ jobs:
           url=http://127.0.0.1:5173/tests
           curl -fsS --retry 10 --retry-connrefused "$url/dashboard.html" >/dev/null
           failed=0
-          for pair in Dashboard:dashboard People:all-people Person:profile-details Groups:shell Roster:shell Planner:planner Church:settings Order:settings Categories:all-people; do
+          for pair in Dashboard:dashboard People:all-people Person:profile-details Groups:shell Roster:shell Planner:planner Church:settings Order:settings Access:settings Categories:all-people; do
             name=${pair%:*}
             page="$url/${pair#*:}.html?review&$name"
             if [[ $name == Categories ]]; then page="$page&category"; fi
-            for width in 390 1440; do
+            for width in 390 768 1440; do
               height=1200
               if [[ $width == 390 ]]; then height=1740; fi
               echo "$name $width"
