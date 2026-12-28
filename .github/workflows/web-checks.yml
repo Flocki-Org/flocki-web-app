@@ -51,6 +51,7 @@ jobs:
             for width in 390 768 1440; do
               height=1200
               if [[ $width == 390 ]]; then height=1740; fi
+              if [[ $width == 390 && $name == Categories ]]; then height=844; fi
               echo "$name $width"
               chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$width,$height --virtual-time-budget=8000"
               $chrome --screenshot="review/$name-$width.png" --dump-dom "$page" > /tmp/review-dom
@@ -119,7 +120,7 @@ jobs:
             Roster-*.png
           retention-days: 3
       - name: Check event-directory layouts
-        if: contains(github.head_ref, 'events-directory')
+        if: contains(github.head_ref, 'events-directory') || contains(github.head_ref, 'ui-review')
         run: |
           npm run dev -- --host 127.0.0.1 > /tmp/event-directory-vite.log 2>&1 &
           server=$!
@@ -147,7 +148,7 @@ jobs:
             Venues-*.png
           retention-days: 3
       - name: Check service-directory layouts
-        if: contains(github.head_ref, 'services-hub')
+        if: contains(github.head_ref, 'services-hub') || contains(github.head_ref, 'ui-review')
         run: |
           npm run dev -- --host 127.0.0.1 > /tmp/service-directory-vite.log 2>&1 &
           server=$!
@@ -173,7 +174,7 @@ jobs:
             Templates-*.png
           retention-days: 3
       - name: Check profile layouts
-        if: contains(github.head_ref, 'profile-details')
+        if: contains(github.head_ref, 'profile-details') || contains(github.head_ref, 'ui-review')
         run: |
           npm run dev -- --host 127.0.0.1 > /tmp/profile-vite.log 2>&1 &
           server=$!
@@ -199,7 +200,7 @@ jobs:
             Household-*.png
           retention-days: 3
       - name: Check dashboard layout at three widths
-        if: contains(github.head_ref, 'dashboard')
+        if: contains(github.head_ref, 'dashboard') || contains(github.head_ref, 'ui-review')
         run: |
           npm run dev -- --host 127.0.0.1 > /tmp/dashboard-vite.log 2>&1 &
           server=$!
@@ -219,7 +220,7 @@ jobs:
           path: Dashboard-*.png
           retention-days: 3
       - name: Check my-tasks layout at three widths
-        if: contains(github.head_ref, 'my-tasks')
+        if: contains(github.head_ref, 'my-tasks') || contains(github.head_ref, 'ui-review')
         run: |
           npm run dev -- --host 127.0.0.1 > /tmp/my-tasks-vite.log 2>&1 &
           server=$!
@@ -239,7 +240,7 @@ jobs:
           path: My-Tasks-*.png
           retention-days: 3
       - name: Check my-assignments layout at three widths
-        if: contains(github.head_ref, 'my-assignments')
+        if: contains(github.head_ref, 'my-assignments') || contains(github.head_ref, 'ui-review')
         run: |
           npm run dev -- --host 127.0.0.1 > /tmp/my-assignments-vite.log 2>&1 &
           server=$!
@@ -259,7 +260,7 @@ jobs:
           path: My-Assignments-*.png
           retention-days: 3
       - name: Check all-people layout at three widths
-        if: contains(github.head_ref, 'all-people')
+        if: contains(github.head_ref, 'all-people') || contains(github.head_ref, 'ui-review')
         run: |
           npm run dev -- --host 127.0.0.1 > /tmp/all-people-vite.log 2>&1 &
           server=$!
@@ -282,7 +283,7 @@ jobs:
           path: All-People-*.png
           retention-days: 3
       - name: Check households layout at three widths
-        if: contains(github.head_ref, 'households')
+        if: contains(github.head_ref, 'households') || contains(github.head_ref, 'ui-review')
         run: |
           npm run dev -- --host 127.0.0.1 > /tmp/households-vite.log 2>&1 &
           server=$!
