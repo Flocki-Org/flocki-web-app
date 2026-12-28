@@ -275,6 +275,9 @@ async function cancel(slot: Duty) {
   catch (e) { error.value = detail(e, 'Could not cancel the assignment.') }
   finally { saving.value = false }
 }
+function declined(slot: Duty) {
+  return !slot.replyHidden && (slot.response === 'declined' || slot.teamReplies?.some(reply => reply.response === 'declined'))
+}
 const serviceRows = computed(() => scheduledDates.value.filter(e => !positioned.value || forService(e).length))
 const visibleDates = computed(() => {
   const term = rosterQuery.value.trim().toLocaleLowerCase()
@@ -282,8 +285,7 @@ const visibleDates = computed(() => {
     const assignments = forService(date)
     if (rosterFilter.value === 'empty' && (assignments.length || date.status === 'cancelled')) return false
     if (rosterFilter.value === 'draft' && !assignments.some(a => a.state === 'draft')) return false
-    if (rosterFilter.value === 'cover' && (date.status === 'cancelled' || !assignments.some(a =>
-      !a.replyHidden && (a.response === 'declined' || a.teamReplies?.some(r => r.response === 'declined'))))) return false
+    if (rosterFilter.value === 'cover' && (date.status === 'cancelled' || !assignments.some(declined))) return false
     return [date.title, dateLabel(date.date), ...assignments.flatMap(a => [a.label, a.assigneeName])]
       .some(label => label?.toLocaleLowerCase().includes(term))
   })
@@ -414,7 +416,7 @@ const visibleDates = computed(() => {
             <div class="min-w-0"><p class="text-sm font-medium text-slate-700">{{ service.title }} <span v-if="service.status === 'cancelled'" class="text-red-700">Cancelled</span></p>
               <div v-if="forService(service).length" class="mt-2 grid gap-2">
                 <div v-for="slot in forService(service)" :key="slot.id" class="duty-row"
-                  :class="slot.state === 'draft' ? 'draft-duty' : 'live-duty'">
+                  :class="slot.state === 'draft' ? 'draft-duty' : declined(slot) ? 'declined-duty' : 'live-duty'">
                   <span class="min-w-0 break-words py-1.5 pr-2 font-medium">{{ slot.assigneeName }} · {{ slot.label }} · {{ slot.state === 'draft' ? 'Draft' : 'Published' }}</span>
                   <RosterStatus :slot="slot" />
                   <span v-if="slot.note" class="basis-full whitespace-pre-line break-words pb-1.5 pr-2 text-xs">{{ slot.note }}</span>

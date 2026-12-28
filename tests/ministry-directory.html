@@ -32,6 +32,7 @@ setTimeout(()=>{
   if(groupsPage)document.querySelector('.ministry-directory summary')?.click()
   setTimeout(()=>{
     if(document.documentElement.scrollWidth>innerWidth || !document.body.innerText.includes('Lindiwe Dube') || document.body.innerText.includes('Choose who serves'))return
+    if(!groupsPage && document.querySelector('.roster-window input[type=date]').getBoundingClientRect().width < 150)return
     document.body.dataset.test='passed'
   },200)
 },700)

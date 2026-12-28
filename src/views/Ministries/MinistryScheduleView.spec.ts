@@ -244,3 +244,21 @@ it('filters service dates by duty or unassigned status without changing the rost
   expect(view.text()).not.toContain('Sunday service')
   view.unmount()
 })
+
+it('filters team slots independently of individual assignments', async () => {
+  const data = structuredClone(roster)
+  data.slots = []
+  data.settings = { revision: 1, positions: [], duties: [], templates: [
+    { team: 2, seats: [{ position: 'Guitar', personId: null }] },
+  ] }
+  data.lineups = []
+  load.mockResolvedValue(data)
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  const filter = view.get('[aria-label="Filter scheduled teams"]')
+  await filter.setValue('draft')
+  expect(view.text()).toContain('No matching team slots')
+  await filter.setValue('empty')
+  expect(view.text()).toContain('Sunday service')
+  view.unmount()
+})
