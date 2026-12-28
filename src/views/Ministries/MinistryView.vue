@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { accessIdentity, hasPermission, canOpenRoute } from '@/accessSession'
+import './ministryDirectory.css'
 import CoordinatorSetup from './CoordinatorSetup.vue'
 import LeadershipPanel from './LeadershipPanel.vue'
 import LeaderMigration from './LeaderMigration.vue'
@@ -30,6 +31,13 @@ const eventTypes = ref<EventType[]>([])
 const ministry = ref<Record<string, any> | null>(null)
 const memberView = ref<'groups' | 'members'>('groups')
 const memberQuery = ref('')
+const groupQuery = ref('')
+const visibleGroups = computed(() => {
+  const term = groupQuery.value.trim().toLocaleLowerCase()
+  return (ministry.value?.groups ?? []).filter((group: { name: string; members?: MinistryMember[] }) =>
+    group.name.toLocaleLowerCase().includes(term) ||
+    group.members?.some(member => [member.firstName, member.lastName].join(' ').toLocaleLowerCase().includes(term)))
+})
 const combinedGroup = computed(() => ministry.value?.groups?.find((g: { automatic?: boolean }) => g.automatic))
 const visibleMembers = computed(() => {
   const words = memberQuery.value.trim().toLocaleLowerCase().split(/\s+/).filter(Boolean)
@@ -283,17 +291,20 @@ const unassignGroup = async (groupId: number, name: string) => {
     Couldn't load this ministry. <button class="app-link-btn" @click="loadMinistry(route.params.id)">Try again</button>
   </div>
   <div v-else class="app-page">
-    <div class="app-page-header">
+    <div class="app-page-header ministry-heading">
       <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="{ name: 'ministries' }" aria-label="Back to ministries">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z"></path></svg>
       </router-link>
       <div class="grow min-w-0">
         <h1 class="flex min-w-0 items-center gap-2"><MinistryIcon :icon="ministry?.icon" :ministry-type="ministry?.ministryType" class="size-6 shrink-0 text-sky-800" /><span class="min-w-0 break-words">{{ ministry?.name }}</span></h1>
         <p v-if="ministry?.ministryTypeLabel" class="mt-1 text-sm text-slate-600">{{ ministry.ministryTypeLabel }}</p>
+        <p v-if="ministry.description" class="mt-1 max-w-prose break-words text-sm text-slate-600">{{ ministry.description }}</p>
       </div>
       <RouterLink v-if="ministry?.eventsEnabled !== false && (hasPermission('events.view') || hasPermission('services.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-events', params: { ministryId: ministry.id } }">Events</RouterLink>
       <RouterLink v-if="ministry?.tasksEnabled && ministry.active !== false" class="app-link-btn" :to="{ name: 'ministry-tasks', params: { ministryId: ministry.id } }">Ministry Tasks</RouterLink>
-      <RouterLink v-if="ministry?.rosterEnabled && ministry.active !== false" class="app-link-btn" :to="{ name: 'ministry-schedule', params: { id: ministry.id } }">Roster</RouterLink>
+      <CoordinatorSetup v-if="ministry.rosterEnabled && ministry.active !== false"
+        :ministry-id="ministry.id" :ministry-type="ministry.ministryType"
+        :can-configure="Boolean(hasPermission('departments.edit') || accessIdentity?.ledMinistryIds?.includes(ministry.id) || accessIdentity?.rosterMinistryIds?.includes(ministry.id))" />
       <RouterLink v-if="ministry?.addressMapEnabled && (hasPermission('addresses.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
       <RouterLink v-if="ministry && accessIdentity?.superadmin" class="app-link-btn" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">Ministry access</RouterLink>
       <Button v-if="ministry && hasPermission('departments.edit')" stealth @click="openEdit">Edit ministry</Button>
@@ -310,12 +321,7 @@ const unassignGroup = async (groupId: number, name: string) => {
         :class="section === tab ? 'border-sky-700 text-sky-800' : 'border-transparent text-slate-600'" @click="section = tab">{{ tab }}</button>
       <RouterLink v-if="ministry.ministryType === 'preaching' && canOpenRoute('sermons')" :to="{ name: 'sermons' }" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-slate-600 no-underline hover:text-sky-700">Sermons</RouterLink>
     </nav>
-    <CoordinatorSetup class="mx-main-lr"
-      @members="memberView = 'groups'"
-      v-if="section === 'Overview' && ministry.active !== false && ministry.rosterEnabled &&
-        (hasPermission('departments.edit') || accessIdentity?.ledMinistryIds?.includes(ministry.id) || accessIdentity?.rosterMinistryIds?.includes(ministry.id))"
-      :ministry-id="ministry.id" :ministry-type="ministry.ministryType" :groups="ministry.groups || []"
-    />
+
     <section v-if="ministry && section === 'Leadership'" class="space-y-4">
         <div class="app-panel app-panel-pad py-6">
           <h2>Ministry coordinators</h2>
@@ -339,17 +345,11 @@ const unassignGroup = async (groupId: number, name: string) => {
         </div>
       <LeadershipPanel :ministry-id="ministry.id" @changed="loadMinistry(ministry.id)" />
     </section>
-    <div class="app-detail-grid" v-else-if="ministry">
-      <div class="app-detail-primary space-y-4">
+    <div class="app-page-section ministry-directory" v-else-if="ministry">
+      <div class="space-y-4">
         <section class="app-panel">
-          <header id="ministry-members" tabindex="-1" class="app-panel-pad flex flex-wrap items-start justify-between gap-3 py-5">
-            <div class="min-w-0">
-              <h2>Membership</h2>
-              <p class="mt-1 text-sm text-slate-600">{{ combinedGroup ? 'Update members in the individual groups.' : 'Browse by group or find someone by name.' }}</p>
-            </div>
-            <Button v-if="hasPermission('departments.edit')" @click="openAddGroup">Add group</Button>
-          </header>
-          <div class="app-panel-pad flex flex-wrap gap-2 border-b border-slate-200 pb-3" role="group" aria-label="Membership view">
+          <header id="ministry-members" tabindex="-1" class="directory-head">
+            <div class="flex flex-wrap gap-1" role="group" aria-label="Membership view">
             <button type="button" :aria-pressed="memberView === 'groups'"
               class="rounded-lg px-3 py-2 text-sm font-semibold"
               :class="memberView === 'groups' ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-50'"
@@ -358,13 +358,15 @@ const unassignGroup = async (groupId: number, name: string) => {
               class="rounded-lg px-3 py-2 text-sm font-semibold"
               :class="memberView === 'members' ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-50'"
               @click="memberView = 'members'">All members <span class="ml-1 text-xs">{{ ministry.members?.length || 0 }}</span></button>
-          </div>
-
-          <div v-if="memberView === 'groups'" class="app-panel-pad py-4">
-            <p v-if="!ministry.groups?.length" class="text-sm text-slate-600">No groups yet.</p>
-            <ul v-else class="space-y-3">
-              <li v-for="group in ministry.groups" :key="group.id" class="rounded-xl border"
-                :class="group.automatic ? 'border-sky-200 bg-sky-50' : 'border-slate-200 bg-white'">
+            </div>
+            <input v-if="memberView === 'groups' && ministry.groups?.length" v-model="groupQuery" type="search" class="app-field" aria-label="Find a group or member" placeholder="Search groups or members" />
+            <Button v-if="hasPermission('departments.edit')" @click="openAddGroup">Add group</Button>
+          </header>
+          <div v-if="memberView === 'groups'">
+            <p v-if="!ministry.groups?.length" class="p-5 text-sm text-slate-600">No groups yet.</p>
+            <p v-else-if="!visibleGroups.length" class="p-5 text-sm text-slate-600">No matching groups. <button class="app-link-btn" @click="groupQuery = ''">Clear search</button></p>
+            <ul v-else class="divide-y divide-slate-100">
+              <li v-for="group in visibleGroups" :key="group.id">
                 <details class="group">
                   <summary class="flex cursor-pointer list-none items-center gap-3 rounded-xl px-3 py-3.5 hover:bg-slate-50 [&::-webkit-details-marker]:hidden sm:px-4">
                     <span class="grid size-9 shrink-0 place-items-center rounded-lg bg-sky-50 text-sky-800" aria-hidden="true">
@@ -377,11 +379,11 @@ const unassignGroup = async (groupId: number, name: string) => {
                         <span class="min-w-0 break-words">{{ group.name }}</span>
                         <span v-if="group.automatic" class="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-900">Automatic</span>
                       </span>
-                      <span v-if="group.automatic" class="block py-1 text-xs text-sky-900">Notify everyone across all groups, once per person.</span>
+                      <span v-if="group.automatic" class="block py-1 text-xs text-sky-900">Combined mailing list</span>
                       <span v-else-if="ministry.rosterEnabled && group.rosterable === false" class="text-xs text-slate-500">Not rostered</span>
                       <span class="block text-xs text-slate-600">{{ group.memberCount ?? group.members?.length ?? 0 }} {{ (group.memberCount ?? group.members?.length) === 1 ? 'member' : 'members' }}</span>
                     </span>
-                    <span class="hidden shrink-0 gap-1 sm:flex" aria-hidden="true">
+                    <span class="hidden shrink-0 -space-x-1 sm:flex" aria-hidden="true">
                       <PersonAvatar v-for="person in (group.members || []).slice(0, 3)"
                         :key="person.personId" :person="person" />
                     </span>
@@ -412,12 +414,6 @@ const unassignGroup = async (groupId: number, name: string) => {
             <p v-else class="text-sm text-slate-600">{{ memberQuery.trim() ? 'No members match that name.' : 'No ministry members yet.' }}</p>
           </div>
         </section>
-      </div>
-      <div class="app-detail-aside space-y-4">
-        <div v-if="ministry.description" class="app-panel app-panel-pad py-6">
-          <h2>About</h2>
-          <p class="mt-2 text-sm leading-6 text-gray-600">{{ ministry.description }}</p>
-        </div>
       </div>
     </div>
   </div>

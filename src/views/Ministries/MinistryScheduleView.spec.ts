@@ -227,3 +227,38 @@ it('lets a Bible reading coordinator add or change a published assignment note w
   expect(view.text()).toContain('Published')
   view.unmount()
 })
+
+it('filters service dates by duty or unassigned status without changing the roster', async () => {
+  const data = structuredClone(roster)
+  data.services.push({ ...data.services[0]!, seriesId: 9, title: 'Evening service' })
+  load.mockResolvedValue(data)
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  const query = view.get('[aria-label="Search service assignments"]')
+  await query.setValue('sound check')
+  expect(view.text()).toContain('Sunday service')
+  expect(view.text()).not.toContain('Evening service')
+  await query.setValue('')
+  await view.get('[aria-label="Filter service assignments"]').setValue('empty')
+  expect(view.text()).toContain('Evening service')
+  expect(view.text()).not.toContain('Sunday service')
+  view.unmount()
+})
+
+it('filters team slots independently of individual assignments', async () => {
+  const data = structuredClone(roster)
+  data.slots = []
+  data.settings = { revision: 1, positions: [], duties: [], templates: [
+    { team: 2, seats: [{ position: 'Guitar', personId: null }] },
+  ] }
+  data.lineups = []
+  load.mockResolvedValue(data)
+  const view = mount(MinistryScheduleView, { global: { stubs: { RouterLink: RouterLinkStub } } })
+  await flushPromises()
+  const filter = view.get('[aria-label="Filter scheduled teams"]')
+  await filter.setValue('draft')
+  expect(view.text()).toContain('No matching team slots')
+  await filter.setValue('empty')
+  expect(view.text()).toContain('Sunday service')
+  view.unmount()
+})

@@ -81,7 +81,7 @@ const createGroup = () => {
   <Toaster message="Couldn't load groups. Please try again." type="error" :show="showError" @close="showError = false"></Toaster>
   <div class="app-page">
     <div class="app-page-header">
-      <h1 class="grow min-w-0">{{ route.params.ministryId ? 'Ministry groups' : 'Groups' }}</h1>
+      <h1 class="grow min-w-0">{{ route.params.ministryId ? (groups[0]?.ministry?.name || 'Ministry') + ' groups' : 'Groups' }}</h1>
       <Button v-if="!route.params.ministryId && hasPermission('groups.create')" @click="isOpen = true">Add group</Button>
     </div>
     <LoadingIndicator v-if="isLoading" label="Loading groups…" />
@@ -98,7 +98,21 @@ const createGroup = () => {
     </div>
     <div class="app-page-section" v-if="!loadFailed && groups.length > 0">
       <div class="app-panel">
-        <div class="app-table-wrap">
+        <ul v-if="route.params.ministryId" class="divide-y divide-slate-100">
+          <li v-for="group in groups" :key="group.id">
+            <router-link :to="{name:'group',params:{id:group.id}}" class="flex items-center gap-3 p-4 no-underline hover:bg-slate-50">
+              <span class="min-w-0 grow break-words">
+                <strong class="text-slate-900">{{ group.name }}</strong>
+                <span v-if="group.automatic" class="ml-2 rounded-full bg-sky-50 px-2 py-1 text-xs text-sky-800">Automatic</span>
+                <span v-if="group.category?.name" class="mt-1 block text-xs text-slate-500">{{ group.category.name }}</span>
+                <span v-if="group.description" class="mt-1 block text-sm text-slate-600">{{ group.description }}</span>
+              </span>
+              <span class="text-xs capitalize text-slate-500">{{ group.status }}</span>
+              <span aria-hidden="true">›</span>
+            </router-link>
+          </li>
+        </ul>
+        <div v-else class="app-table-wrap">
           <table class="app-data-table min-w-[40rem]">
             <thead>
               <tr>
