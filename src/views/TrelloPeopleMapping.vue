@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { memberLabel, draftsFromMemberMappings, payloadFromPeopleDrafts, setPersonMember, validatePeopleMappings, type PeopleMappingDraft } from '@/trelloPeople'
 import { trelloApi, trelloError, type TrelloMemberWorkspace } from '@/api/trello'
@@ -68,27 +69,27 @@ onMounted(load)
   <section class="app-panel tr-card" aria-labelledby="trello-people-title">
     <div class="tr-section-header">
       <div>
-        <p class="tr-eyebrow">People mapping</p>
-        <h2 id="trello-people-title">Confirm Flocki people and Trello members</h2>
-        <p class="tr-muted mt-1">Map people, not user accounts. Names and emails are never matched automatically. Mapping does not create people, invite members, or grant permissions.</p>
+        <p class="tr-eyebrow">{{ tr('People mapping') }}</p>
+        <h2 id="trello-people-title">{{ tr('Confirm Flocki people and Trello members') }}</h2>
+        <p class="tr-muted mt-1">{{ tr('Map people, not user accounts. Names and emails are never matched automatically. Mapping does not create people, invite members, or grant permissions.') }}</p>
       </div>
-      <button type="button" class="tr-btn" :disabled="busy" @click="emit('close')">Close</button>
+      <button type="button" class="tr-btn" :disabled="busy" @click="emit('close')">{{ tr('Close') }}</button>
     </div>
 
     <p v-if="error" role="alert" class="tr-alert mt-4" data-tone="danger">{{ error }}</p>
-    <p v-else-if="loading" class="tr-empty" role="status">Loading people and Trello members…</p>
+    <p v-else-if="loading" class="tr-empty" role="status">{{ tr('Loading people and Trello members…') }}</p>
 
     <template v-else-if="workspace">
-      <p class="tr-alert mt-4" data-tone="neutral">The API returned {{ workspace.suggestions.length }} suggestions. Confirm every mapping yourself.</p>
-      <div class="tr-people-table" role="table" aria-label="People mappings">
+      <p class="tr-alert mt-4" data-tone="neutral">{{ tr('The API returned') }} {{ workspace.suggestions.length }} {{ tr('suggestions. Confirm every mapping yourself.') }}</p>
+      <div class="tr-people-table" role="table" :aria-label="tr('People mappings')">
         <div class="tr-people-head" role="row">
-          <span role="columnheader">Flocki person</span>
-          <span role="columnheader">Trello member</span>
+          <span role="columnheader">{{ tr('Flocki person') }}</span>
+          <span role="columnheader">{{ tr('Trello member') }}</span>
         </div>
         <div v-for="person in workspace.people" :key="person.id" class="tr-people-row" role="row">
           <div role="cell"><strong>{{ person.name }}</strong></div>
           <div role="cell">
-            <label class="sr-only" :for="'trello-person-' + person.id">Trello member for {{ person.name }}</label>
+            <label class="sr-only" :for="'trello-person-' + person.id">{{ tr('Trello member for') }} {{ person.name }}</label>
             <select
               :id="'trello-person-' + person.id"
               class="app-field tr-input"
@@ -96,20 +97,20 @@ onMounted(load)
               :disabled="busy"
               @change="changeMember(person.id, ($event.target as HTMLSelectElement).value)"
             >
-              <option value="">Unmapped</option>
+              <option value="">{{ tr('Unmapped') }}</option>
               <option v-for="member in workspace.members" :key="member.id" :value="member.id">{{ memberLabel(member) }}</option>
             </select>
           </div>
         </div>
       </div>
-      <p v-if="!workspace.people.length" class="tr-help">This ministry has no people to map.</p>
-      <p class="tr-help">{{ mappedCount }} confirmed {{ mappedCount === 1 ? 'mapping' : 'mappings' }}. Unmapped people and Trello members stay valid.</p>
+      <p v-if="!workspace.people.length" class="tr-help">{{ tr('This ministry has no people to map.') }}</p>
+      <p class="tr-help">{{ mappedCount }} {{ tr('confirmed') }} {{ mappedCount === 1 ? 'mapping' : 'mappings' }}{{ tr('. Unmapped people and Trello members stay valid.') }}</p>
       <p v-if="workspace.unmappedMembers.length" class="tr-help">
-        Unmapped Trello members: {{ workspace.unmappedMembers.map(memberLabel).join(', ') }}
+        {{ tr('Unmapped Trello members:') }} {{ workspace.unmappedMembers.map(memberLabel).join(', ') }}
       </p>
       <p v-if="validationError" class="tr-alert" data-tone="warning">{{ validationError }}</p>
       <div class="tr-actions">
-        <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="save">Confirm mappings</button>
+        <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="save">{{ tr('Confirm mappings') }}</button>
       </div>
     </template>
   </section>

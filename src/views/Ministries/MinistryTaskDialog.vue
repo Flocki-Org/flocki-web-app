@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, inject, onMounted, ref } from 'vue'
 import type { AxiosInstance } from 'axios'
 import AvatarBadge from '@/components/AvatarBadge.vue'
@@ -90,7 +91,7 @@ async function loadComments() {
     const { data } = await axios.get<TaskComment[]>(url + '/comments')
     comments.value = [...data].reverse()
   } catch {
-    commentError.value = "Couldn't load comments."
+    commentError.value = tr('Couldn\'t load comments.')
   } finally {
     loadingComments.value = false
   }
@@ -121,63 +122,63 @@ onMounted(() => {
 <template>
   <dialog ref="dialog" class="surface" aria-labelledby="task-title" @close="emit('close')">
     <header>
-      <h2 id="task-title">{{ editing ? (current ? 'Edit task' : 'Add task') : current?.title }}</h2>
-      <button class="icon" aria-label="Close task" @click="closeDialog(dialog)"><Icon name="close" /></button>
+      <h2 id="task-title">{{ editing ? (current ? tr('Edit task') : tr('Add task')) : current?.title }}</h2>
+      <button class="icon" :aria-label="tr('Close task')" @click="closeDialog(dialog)"><Icon name="close" /></button>
     </header>
     <p v-if="error" role="alert">{{ error }}</p>
     <form v-if="editing && board.canManage" @submit.prevent="save">
-      <label>Title<input v-model="fields.title" required maxlength="160" autofocus placeholder="What needs doing?" /></label>
-      <label>Description<textarea v-model="fields.description" rows="3" placeholder="Add details…" /></label>
+      <label>{{ tr('Title') }}<input v-model="fields.title" required maxlength="160" autofocus :placeholder="tr('What needs doing?')" /></label>
+      <label>{{ tr('Description') }}<textarea v-model="fields.description" rows="3" :placeholder="tr('Add details…')" /></label>
       <div class="fields">
-        <label>Assignee
+        <label>{{ tr('Assignee') }}
           <select v-model="fields.assigneePersonId">
-            <option :value="null">Unassigned</option>
+            <option :value="null">{{ tr('Unassigned') }}</option>
             <option v-for="person in board.people" :key="person.id" :value="person.id">{{ person.name }}</option>
           </select>
         </label>
-        <label>Due date<input v-model="fields.dueOn" type="date" /></label>
+        <label>{{ tr('Due date') }}<input v-model="fields.dueOn" type="date" /></label>
       </div>
-      <label>Column
+      <label>{{ tr('Column') }}
         <select v-model="fields.columnId" :disabled="!board.canMove && !!current">
           <option v-for="col in board.columns" :key="col.id" :value="col.id">{{ col.name }}{{ col.marksCompleted ? " ✓" : "" }}</option>
         </select>
       </label>
       <footer>
-        <button type="button" @click="cancelEdit">Cancel</button>
-        <button class="primary" :disabled="busy || !fields.title.trim()">{{ current ? 'Save task' : 'Add task' }}</button>
+        <button type="button" @click="cancelEdit">{{ tr('Cancel') }}</button>
+        <button class="primary" :disabled="busy || !fields.title.trim()">{{ current ? tr('Save task') : tr('Add task') }}</button>
       </footer>
     </form>
     <template v-else-if="current">
       <div class="row split summary">
         <span class="row">
           <AvatarBadge v-if="current.assigneeName" class="avatar" :name="current.assigneeName" :identity="current.assigneePersonId" />
-          {{ current.assigneeName || 'Unassigned' }}
+          {{ current.assigneeName || tr('Unassigned') }}
         </span>
-        <span v-if="current.dueOn" class="row"><Icon name="clock" />Due {{ humanDate(current.dueOn) }}</span>
+        <span v-if="current.dueOn" class="row"><Icon name="clock" />{{ tr('Due') }} {{ humanDate(current.dueOn) }}</span>
       </div>
       <p v-if="current.description" class="description">{{ current.description }}</p>
       <TrelloTaskStatus v-if="current.trello" class="trello-dialog-status" :trello="current.trello" />
       <div class="row split controls">
-        <label v-if="board.canMove">Column
+        <label v-if="board.canMove">{{ tr('Column') }}
           <select :value="current.columnId" :disabled="busy" @change="move($event.target as HTMLSelectElement)">
             <option v-for="col in board.columns" :key="col.id" :value="col.id">{{ col.name }}{{ col.marksCompleted ? " ✓" : "" }}</option>
           </select>
         </label>
         <span v-else>{{ column?.name }}</span>
         <button v-if="board.canManage" class="link" :disabled="busy" @click="editing = true">
-          <Icon name="edit" />Edit task
+          <Icon name="edit" />{{ tr('Edit task') }}
         </button>
       </div>
       <section>
-        <h3>Comments</h3>
+        <h3>{{ tr('Comments') }}</h3>
         <form class="comment-form" @submit.prevent="addComment">
-          <textarea v-model="comment" aria-label="Add a comment" maxlength="4000" rows="2"
-            placeholder="Write a comment…" :disabled="busy" />
-          <button v-if="comment.trim()" class="primary" :disabled="busy || loadingComments">Post comment</button>
+          <textarea v-model="comment" :aria-label="tr('Add a comment')" maxlength="4000" rows="2"
+            :placeholder="tr('Write a comment…')" :disabled="busy" />
+          <button v-if="comment.trim()" class="primary" :disabled="busy || loadingComments">{{ tr('Post comment') }}</button>
         </form>
-        <p v-if="loadingComments" role="status">Loading comments…</p>
-        <p v-else-if="commentError" role="alert">{{ commentError }} <button class="link" @click="loadComments">Try again</button></p>
-        <p v-else-if="!comments.length" class="muted">No comments yet.</p>
+        <p v-if="loadingComments" role="status">{{ tr('Loading comments…') }}</p>
+        <p v-else-if="commentError" role="alert">{{ commentError }} <button class="link" @click="loadComments">{{ tr('Try again') }}</button></p>
+        <p v-else-if="!comments.length" class="muted">{{ tr('No comments yet.') }}</p>
         <article v-for="row in comments" :key="row.id">
           <AvatarBadge class="avatar" :name="row.author" :identity="board.people.find(p => p.name === row.author)?.id" />
           <div>

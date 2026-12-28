@@ -3,6 +3,7 @@ import type { Plan } from '@/api/events'
 
 export type RosterAnswer = 'accepted' | 'tentative' | 'declined'
 export interface Invitation {
+  displayLocale?: string
   label: string
   note?: string | null
   ministry: string

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import { onMounted, ref } from 'vue'
 import { accessApi, accessError, type AccessAudit } from '@/api/access'
 
@@ -37,7 +38,7 @@ function actionName(entry: AccessAudit) {
 }
 function formatted(time: string) {
   const value = new Date(time.includes('Z') || /[+-]\d{2}:\d{2}$/.test(time) ? time : time + 'Z')
-  return Number.isNaN(value.getTime()) ? time : value.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  return Number.isNaN(value.getTime()) ? time : value.toLocaleString(formatLocale.value, { dateStyle: 'medium', timeStyle: 'short' })
 }
 async function load() {
   loading.value = true
@@ -49,19 +50,19 @@ async function load() {
 onMounted(load)
 </script>
 <template>
-  <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6" aria-label="Access audit">
+  <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6" :aria-label="tr('Access audit')">
     <header class="flex flex-wrap items-start justify-between gap-2">
-      <div><h2 class="text-xl font-bold text-slate-950">Access audit</h2>
-        <p class="mt-1 text-sm text-slate-600">The latest account, invitation and role changes. This doesn’t record who viewed a service plan.</p></div>
-      <button type="button" class="app-link-btn" :disabled="loading" @click="load">Refresh</button>
+      <div><h2 class="text-xl font-bold text-slate-950">{{ tr('Access audit') }}</h2>
+        <p class="mt-1 text-sm text-slate-600">{{ tr('The latest account, invitation and role changes. This doesn’t record who viewed a service plan.') }}</p></div>
+      <button type="button" class="app-link-btn" :disabled="loading" @click="load">{{ tr('Refresh') }}</button>
     </header>
-    <p v-if="loading" class="mt-4 text-sm text-slate-600" role="status">Loading access changes…</p>
+    <p v-if="loading" class="mt-4 text-sm text-slate-600" role="status">{{ tr('Loading access changes…') }}</p>
     <p v-else-if="error" class="mt-4 text-sm text-red-700" role="alert">{{ error }}</p>
-    <p v-else-if="!entries.length" class="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">No access changes have been recorded yet.</p>
+    <p v-else-if="!entries.length" class="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{{ tr('No access changes have been recorded yet.') }}</p>
     <ul v-else class="mt-4 divide-y divide-slate-100">
       <li v-for="entry in entries" :key="entry.id" class="flex flex-wrap items-start justify-between gap-2 py-3 text-sm">
         <div><p class="font-semibold text-slate-900">{{ actionName(entry) }}</p>
-          <p class="text-xs text-slate-600">{{ entity[entry.entityType] ?? 'Record' }} #{{ entry.entityId }}<template v-if="entry.actorUserId != null"> · Account #{{ entry.actorUserId }}</template></p></div>
+          <p class="text-xs text-slate-600">{{ entity[entry.entityType] ?? tr('Record') }} #{{ entry.entityId }}<template v-if="entry.actorUserId != null"> {{ tr('· Account #') }}{{ entry.actorUserId }}</template></p></div>
         <time class="text-xs text-slate-600" :datetime="entry.createdAt">{{ formatted(entry.createdAt) }}</time>
       </li>
     </ul>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -67,12 +68,12 @@ onBeforeUnmount(() => { observer?.disconnect(); map?.remove() })
 
 <template>
   <div class="overflow-hidden rounded-lg border border-gray-200 bg-white">
-    <div ref="host" aria-label="Approximate member locations" class="isolate h-[48vh] min-h-72 w-full"></div>
+    <div ref="host" :aria-label="tr('Approximate member locations')" class="isolate h-[48vh] min-h-72 w-full"></div>
     <ul class="divide-y divide-gray-100">
       <li v-for="(area, index) in areas" :key="`${area.south}:${area.west}:${area.precision}`">
         <button class="w-full px-5 py-3 text-left text-sm hover:bg-sky-50" @click="focusArea(index)">
           <span class="block font-medium">{{ area.members.join(', ') }}</span>
-          <span class="text-gray-500">{{ area.precision === 'city' ? 'City-level location' : 'Approximate home area' }}</span>
+          <span class="text-gray-500">{{ area.precision === 'city' ? tr('City-level location') : tr('Approximate home area') }}</span>
         </button>
       </li>
     </ul>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import type { PlanItem } from '@/api/events'
 import { formatTime, planItemLabel } from '@/utils/events'
@@ -57,16 +58,16 @@ defineExpose({ show })
     class="sunday-view m-auto w-full max-w-none overflow-y-auto bg-slate-50 text-slate-900 backdrop:bg-slate-950/65 sm:w-[min(92vw,48rem)] sm:rounded-2xl sm:shadow-2xl">
     <div class="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
       <div class="min-w-0">
-        <p class="text-xs font-bold uppercase tracking-widest text-indigo-700">Sunday view</p>
+        <p class="text-xs font-bold uppercase tracking-widest text-indigo-700">{{ tr('Sunday view') }}</p>
         <h2 id="sunday-view-title" class="mt-1 break-words text-xl font-bold">{{ title }}</h2>
         <p class="mt-1 text-sm text-slate-600">{{ dateLabel }}</p>
       </div>
-      <button type="button" class="app-link-btn shrink-0" @click="dialog?.close()">Close</button>
+      <button type="button" class="app-link-btn shrink-0" @click="dialog?.close()">{{ tr('Close') }}</button>
     </div>
     <div v-if="active" class="space-y-4 p-5 sm:p-7">
-      <section class="rounded-2xl border border-indigo-200 border-l-4 border-l-indigo-600 bg-white p-5 shadow-sm sm:p-6" aria-label="Current service item">
+      <section class="rounded-2xl border border-indigo-200 border-l-4 border-l-indigo-600 bg-white p-5 shadow-sm sm:p-6" :aria-label="tr('Current service item')">
         <p class="text-xs font-bold uppercase tracking-widest text-indigo-700">
-          <template v-if="active.sectionTitle">{{ active.sectionTitle }} · </template>Item {{ activeIndex + 1 }} of {{ items.length }}
+          <template v-if="active.sectionTitle">{{ active.sectionTitle }} · </template>{{ tr('Item') }} {{ activeIndex + 1 }} {{ tr('of') }} {{ items.length }}
         </p>
         <p v-if="active.duringItemKey" class="mt-1 text-sm font-semibold text-sky-800">{{ timingLabel(items, active) }}</p>
         <div class="mt-2 flex items-start gap-2.5">
@@ -78,31 +79,31 @@ defineExpose({ show })
         </p>
         <dl class="mt-4 grid grid-cols-2 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-slate-50">
           <div class="px-3 py-2.5 sm:px-4">
-            <dt class="text-xs font-semibold text-slate-600">Planned time</dt>
-            <dd class="mt-0.5 text-xl font-bold tabular-nums">{{ starts[activeIndex] || 'Not set' }}</dd>
+            <dt class="text-xs font-semibold text-slate-600">{{ tr('Planned time') }}</dt>
+            <dd class="mt-0.5 text-xl font-bold tabular-nums">{{ starts[activeIndex] || tr('Not set') }}</dd>
           </div>
           <div class="px-3 py-2.5 sm:px-4">
-            <dt class="text-xs font-semibold text-indigo-700">Current time</dt>
+            <dt class="text-xs font-semibold text-indigo-700">{{ tr('Current time') }}</dt>
             <dd class="mt-0.5 text-xl font-bold tabular-nums text-indigo-900">{{ currentTime }}</dd>
           </div>
         </dl>
         <div v-if="active.leaderCue?.trim()" class="mt-4 rounded-lg bg-indigo-50 px-4 py-3">
-          <p class="text-xs font-bold uppercase tracking-wide text-indigo-800">Leader cue</p>
+          <p class="text-xs font-bold uppercase tracking-wide text-indigo-800">{{ tr('Leader cue') }}</p>
           <p class="mt-1 whitespace-pre-wrap break-words text-base text-indigo-950">{{ active.leaderCue }}</p>
         </div>
         <p v-if="active.notes?.trim()" class="mt-3 whitespace-pre-wrap break-words text-sm text-slate-700">{{ active.notes }}</p>
       </section>
-      <section v-if="following" class="rounded-xl border border-slate-200 bg-white px-4 py-3" aria-label="Next service item">
-        <p class="text-xs font-bold uppercase tracking-widest text-slate-600">{{ active.timingKey && following.duringItemKey === active.timingKey ? 'During this item' : 'Up next' }}<template v-if="starts[activeIndex + 1]"> · {{ starts[activeIndex + 1] }}</template></p>
+      <section v-if="following" class="rounded-xl border border-slate-200 bg-white px-4 py-3" :aria-label="tr('Next service item')">
+        <p class="text-xs font-bold uppercase tracking-widest text-slate-600">{{ active.timingKey && following.duringItemKey === active.timingKey ? tr('During this item') : tr('Up next') }}<template v-if="starts[activeIndex + 1]"> · {{ starts[activeIndex + 1] }}</template></p>
         <p class="mt-1 break-words text-lg font-semibold">{{ titleFor(following) }}</p>
       </section>
       <div class="grid grid-cols-2 gap-2">
-        <button type="button" class="app-link-btn justify-center disabled:opacity-40" :disabled="activeIndex === 0" @click="advance(activeIndex - 1)">← Previous</button>
+        <button type="button" class="app-link-btn justify-center disabled:opacity-40" :disabled="activeIndex === 0" @click="advance(activeIndex - 1)">{{ tr('← Previous') }}</button>
         <button type="button" class="min-h-11 rounded-lg bg-indigo-700 px-3 py-2.5 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-40"
-          :disabled="activeIndex === items.length - 1" @click="advance(activeIndex + 1)">Next item →</button>
+          :disabled="activeIndex === items.length - 1" @click="advance(activeIndex + 1)">{{ tr('Next item →') }}</button>
       </div>
       <details class="rounded-xl border border-slate-200 bg-white px-4 py-3">
-        <summary class="cursor-pointer text-sm font-semibold text-slate-700">Full running order</summary>
+        <summary class="cursor-pointer text-sm font-semibold text-slate-700">{{ tr('Full running order') }}</summary>
         <ol class="mt-2 divide-y divide-slate-100">
           <li v-for="(item, index) in items" :key="index">
             <p v-if="sectionStarts(items, index)" class="mt-1 rounded bg-sky-50 px-2 py-1 text-xs font-semibold text-sky-900">{{ item.sectionTitle }}</p>

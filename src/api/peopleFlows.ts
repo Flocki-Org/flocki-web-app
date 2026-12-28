@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 export type RuleInput = { stepId?: number; columnId?: number; notifyActor?: boolean; templateId?: number; eventType: string; scopeId: number | null; scopeRoleId: number | null; targetKind: 'email' | 'email_group' | 'person' | 'group' | 'slack_dm' | 'slack_dm_group' | 'channel' | 'telegram_dm' | 'telegram_dm_group' | 'telegram_chat' | 'telegram_both'; targetId: string; enabled: boolean }
 export type Options = {
   flexible: boolean;
@@ -81,7 +82,7 @@ export function taskOwner(card: Card, userId?: number) {
   if (kind === "group")
     return { label: "Shared with " + kind + " · " + name, shared: true };
   if (userId && key === "user:" + userId)
-    return { label: "Assigned to you", shared: false };
+    return { get label() { return tr('Assigned to you') }, shared: false };
   return {
     label: key || card.ownerName ? "Assigned to " + name : "Unassigned",
     shared: false,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { accessIdentity, hasPermission } from '@/accessSession'
 import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
 import MinistryIconPicker from '@/components/ministries/MinistryIconPicker.vue'
@@ -66,7 +67,7 @@ const loadMinistries = () => {
     .catch(() => {
       if (request !== loadSequence) return
       loadFailed.value = true
-      errorMessage.value = "Couldn't load ministries. Please try again."
+      errorMessage.value = tr('Couldn\'t load ministries. Please try again.')
     })
     .finally(() => {
       if (request === loadSequence) isLoading.value = false
@@ -107,7 +108,7 @@ const removeGroupRow = (index: number) => {
 const createMinistry = async () => {
   if (isSaving.value) return
   if (!draft.name.trim() || !draft.ministryType || !leader.value) {
-    errorMessage.value = 'A ministry needs a name, a type and a coordinator.'
+    errorMessage.value = tr('A ministry needs a name, a type and a coordinator.')
     showError.value = true
     return
   }
@@ -141,19 +142,19 @@ const createMinistry = async () => {
   <Toaster :message="errorMessage" type="error" :show="showError" @close="showError = false"></Toaster>
   <div class="app-page">
     <div class="app-page-header">
-      <h1 class="grow min-w-0">Ministries</h1>
-      <Button v-if="hasPermission('departments.create')" @click="openCreate">Add ministry</Button>
+      <h1 class="grow min-w-0">{{ tr('Ministries') }}</h1>
+      <Button v-if="hasPermission('departments.create')" @click="openCreate">{{ tr('Add ministry') }}</Button>
     </div>
 
-    <LoadingIndicator v-if="isLoading" label="Loading ministries…" />
+    <LoadingIndicator v-if="isLoading" :label="tr('Loading ministries…')" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
-      Couldn't retrieve ministries. <button type="button" class="app-link-btn" @click="loadMinistries()">Try again</button>
+      {{ tr('Couldn\'t retrieve ministries.') }} <button type="button" class="app-link-btn" @click="loadMinistries()">{{ tr('Try again') }}</button>
     </div>
     <div class="app-page-section" v-if="!isLoading && !loadFailed && ministries.length === 0">
       <div class="app-empty-state">
         <div>
-          <p class="font-medium text-gray-800">No ministries yet</p>
-          <p class="mt-1 text-sm text-gray-500">Create a ministry such as Bible Study, Fundamentals of the Faith, or Elders. Groups are added inside it.</p>
+          <p class="font-medium text-gray-800">{{ tr('No ministries yet') }}</p>
+          <p class="mt-1 text-sm text-gray-500">{{ tr('Create a ministry such as Bible Study, Fundamentals of the Faith, or Elders. Groups are added inside it.') }}</p>
         </div>
       </div>
     </div>
@@ -164,9 +165,9 @@ const createMinistry = async () => {
           <table class="app-data-table min-w-[40rem]">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Coordinator</th>
-                <th>Groups</th>
+                <th>{{ tr('Name') }}</th>
+                <th>{{ tr('Coordinator') }}</th>
+                <th>{{ tr('Groups') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -176,7 +177,7 @@ const createMinistry = async () => {
                     <MinistryIcon :icon="ministry.icon" :ministry-type="ministry.ministryType" class="size-5 shrink-0 text-sky-800" />
                     <div>
                       <router-link class="font-medium no-underline" :to="{ name: 'ministry', params: { id: ministry.id } }">{{ ministry.name }}</router-link>
-                      <span v-if="ministry.active === false" class="ml-2 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">Inactive</span>
+                      <span v-if="ministry.active === false" class="ml-2 rounded-md bg-slate-100 px-2 py-1 text-xs text-slate-600">{{ tr('Inactive') }}</span>
                       <p v-if="ministry.ministryTypeLabel" class="mt-0.5 text-xs text-slate-600">{{ ministry.ministryTypeLabel }}</p>
                     </div>
                   </div>
@@ -200,15 +201,15 @@ const createMinistry = async () => {
     </div>
   </div>
 
-  <Dialog :show="creating" title="Add ministry" size="lg" :is-form="true" @close="closeCreate" @submit="createMinistry">
+  <Dialog :show="creating" :title="tr('Add ministry')" size="lg" :is-form="true" @close="closeCreate" @submit="createMinistry">
     <div class="space-y-4">
-      <p class="text-sm text-gray-500">Name the ministry and who leads it. Groups are optional and can be added afterwards.</p>
+      <p class="text-sm text-gray-500">{{ tr('Name the ministry and who leads it. Groups are optional and can be added afterwards.') }}</p>
       <label class="block text-sm">
-        <span class="app-label">Name</span>
+        <span class="app-label">{{ tr('Name') }}</span>
         <input v-model="draft.name" class="app-field" required />
       </label>
       <label class="block text-sm">
-        <span class="app-label">Description</span>
+        <span class="app-label">{{ tr('Description') }}</span>
         <textarea v-model="draft.description" class="app-field" rows="2"></textarea>
       </label>
       <MinistryIconPicker v-if="creating" v-model="draft.icon" :ministry-type="draft.ministryType" />
@@ -217,36 +218,36 @@ const createMinistry = async () => {
         v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled" />
       <label v-if="accessIdentity?.superadmin && draft.ministryType" class="flex gap-3 rounded-lg bg-sky-50 p-3 text-sm text-sky-950">
         <input v-model="useDefaults" type="checkbox" class="mt-1 self-start accent-sky-700">
-        <span><strong>Use suggested roles if no mapping exists</strong>
-          <span class="block">Coordinators manage groups and rosters for this ministry. Members receive Ministry Member{{ draft.ministryType === 'eldership' ? ' and Elder' : draft.ministryType === 'diaconate' ? ' and Deacon' : draft.ministryType === 'preaching' ? ' and Preacher' : ['worship','corporate-bible-reading'].includes(draft.ministryType) ? ' and Team Member' : draft.ministryType === 'service-leading' ? ' and Service Leader' : '' }}.</span>
-          <span v-if="draft.ministryType === 'service-leading'" class="mt-1 block font-medium text-amber-900">Service Leader can edit and finalise all services. Use Ministry access to choose rostered services only.</span>
+        <span><strong>{{ tr('Use suggested roles if no mapping exists') }}</strong>
+          <span class="block">{{ tr('Coordinators manage groups and rosters for this ministry. Members receive Ministry Member') }}{{ draft.ministryType === 'eldership' ? tr(' and Elder') : draft.ministryType === 'diaconate' ? tr(' and Deacon') : draft.ministryType === 'preaching' ? tr(' and Preacher') : ['worship','corporate-bible-reading'].includes(draft.ministryType) ? tr(' and Team Member') : draft.ministryType === 'service-leading' ? tr(' and Service Leader') : '' }}.</span>
+          <span v-if="draft.ministryType === 'service-leading'" class="mt-1 block font-medium text-amber-900">{{ tr('Service Leader can edit and finalise all services. Use Ministry access to choose rostered services only.') }}</span>
         </span>
       </label>
       <div class="text-sm">
-        <span class="app-label">Ministry coordinator</span>
+        <span class="app-label">{{ tr('Ministry coordinator') }}</span>
         <div v-if="leader" class="flex items-center gap-3 rounded-md border border-gray-200 px-3 py-2">
           <PersonAvatar :person="leader" />
           <span class="min-w-0 grow text-gray-800">{{ leader.firstName }} {{ leader.lastName }}</span>
-          <button type="button" class="text-sm text-gray-500 hover:text-gray-800" @click="leader = null">Change</button>
+          <button type="button" class="text-sm text-gray-500 hover:text-gray-800" @click="leader = null">{{ tr('Change') }}</button>
         </div>
         <PersonSearch v-else inline @select="leader = $event" />
       </div>
       <div class="text-sm">
-        <span class="app-label">Groups</span>
-        <p v-if="draft.groupNames.length === 0" class="text-gray-500">None yet. A group created here belongs to this ministry.</p>
+        <span class="app-label">{{ tr('Groups') }}</span>
+        <p v-if="draft.groupNames.length === 0" class="text-gray-500">{{ tr('None yet. A group created here belongs to this ministry.') }}</p>
         <div v-else class="space-y-2">
           <div v-for="(name, index) in draft.groupNames" :key="index" class="flex items-center gap-2">
-            <input v-model="draft.groupNames[index]" class="app-field" placeholder="Group name" />
-            <button type="button" class="shrink-0 text-sm text-gray-400 hover:text-red-600" @click="removeGroupRow(index)">Remove</button>
+            <input v-model="draft.groupNames[index]" class="app-field" :placeholder="tr('Group name')" />
+            <button type="button" class="shrink-0 text-sm text-gray-400 hover:text-red-600" @click="removeGroupRow(index)">{{ tr('Remove') }}</button>
           </div>
         </div>
-        <button type="button" class="mt-2 text-sm font-medium text-sky-700" @click="addGroupRow">Add a group</button>
+        <button type="button" class="mt-2 text-sm font-medium text-sky-700" @click="addGroupRow">{{ tr('Add a group') }}</button>
       </div>
     </div>
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth type="button" @click="closeCreate">Cancel</Button></div>
-        <Button type="submit" :show-loader="isSaving">Create ministry</Button>
+        <div class="grow"><Button stealth type="button" @click="closeCreate">{{ tr('Cancel') }}</Button></div>
+        <Button type="submit" :show-loader="isSaving">{{ tr('Create ministry') }}</Button>
       </div>
     </template>
   </Dialog>

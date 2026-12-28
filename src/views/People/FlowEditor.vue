@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, nextTick, ref, onMounted, onUnmounted, watch } from "vue";
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from "vue-router";
 import NotificationRulesView from "../NotificationRulesView.vue";
@@ -16,7 +17,7 @@ const f = props.draft;
 const before = JSON.stringify(f);
 const dirty = computed(() => JSON.stringify(f) !== before);
 function discard() {
-  return !dirty.value || window.confirm("Discard your unsaved changes?");
+  return !dirty.value || window.confirm(tr('Discard your unsaved changes?'));
 }
 onBeforeRouteLeave(discard);
 onBeforeRouteUpdate(discard);
@@ -69,7 +70,7 @@ async function add() {
 function remove() {
   if (
     !confirm(
-      "Remove " + (step.value.name || "this step") + " and its notifications?",
+      tr('Remove ') + (step.value.name || "this step") + " and its notifications?",
     )
   )
     return;
@@ -79,14 +80,14 @@ function remove() {
 watch(f, () => (error.value = ""));
 async function save() {
   if (!f.name.trim()) {
-    error.value = "Give the flow a name.";
+    error.value = tr('Give the flow a name.');
     flowName.value?.focus();
     return;
   }
   for (const [i, s] of f.steps.entries()) {
     if (!s.name.trim()) {
       select(i);
-      error.value = "Name step " + (i + 1) + " before saving.";
+      error.value = tr('Name step ') + (i + 1) + " before saving.";
       await nextTick();
       nameInput.value?.focus();
       return;
@@ -103,44 +104,44 @@ async function save() {
         <button
           class="icon"
           type="button"
-          aria-label="Close editor"
+          :aria-label="tr('Close editor')"
           @click="discard() && emit('cancel')"
         >
           <Icon name="back" />
         </button>
-        <h2>{{ f.id ? "Edit flow" : "New flow" }}</h2>
+        <h2>{{ f.id ? tr('Edit flow') : tr('New flow') }}</h2>
         <span class="pill" :class="{ live: f.state === 'published' }">{{
-          f.state === "published" ? "Published" : "Draft"
+          f.state === "published" ? tr('Published') : tr('Draft')
         }}</span>
       </div>
       <div class="row wide">
         <button type="button" @click="discard() && emit('cancel')">
-          Cancel</button
+          {{ tr('Cancel') }}</button
         ><button form="flow-definition" type="submit" class="primary">
           <Icon name="check" />{{
             busy
-              ? "Saving…"
+              ? tr('Saving…')
               : f.state === "published"
-                ? "Save changes"
-                : "Save draft"
+                ? tr('Save changes')
+                : tr('Save draft')
           }}
         </button>
       </div>
     </header>
     <div class="surface details">
       <label
-        >Flow name<input
+        >{{ tr('Flow name') }}<input
           ref="flowName"
           v-model="f.name"
           maxlength="120"
-          placeholder="e.g. Visitor follow-up"
+          :placeholder="tr('e.g. Visitor follow-up')"
       /></label>
       <label
-        >Description <small>Optional</small
+        >{{ tr('Description') }} <small>{{ tr('Optional') }}</small
         ><input
           v-model="f.description"
           maxlength="2000"
-          placeholder="What is this flow for?"
+          :placeholder="tr('What is this flow for?')"
       /></label>
     </div>
     <p v-if="error" role="alert">{{ error }}</p>
@@ -149,7 +150,7 @@ async function save() {
       <aside>
         <div class="row split">
           <h3>
-            Steps <span class="count">{{ f.steps.length }}</span>
+            {{ tr('Steps') }} <span class="count">{{ f.steps.length }}</span>
           </h3>
           <button
             v-if="!f.locked"
@@ -158,7 +159,7 @@ async function save() {
             @click="add"
             :disabled="f.steps.length >= 100"
           >
-            <Icon name="plus" />Add step
+            <Icon name="plus" />{{ tr('Add step') }}
           </button>
         </div>
         <div class="rail">
@@ -178,7 +179,7 @@ async function save() {
               i + 1
             }}</span>
             <span class="stepTitle"
-              >{{ s.name || "Untitled step"
+              >{{ s.name || tr('Untitled step')
               }}<small v-if="audience(s)"
                 ><Icon name="bell" />{{ audience(s) }}</small
               ></span
@@ -187,34 +188,33 @@ async function save() {
         </div>
         <select
           class="narrow"
-          aria-label="Select step"
+          :aria-label="tr('Select step')"
           :value="current"
           @change="select(Number(($event.target as HTMLSelectElement).value))"
         >
           <option v-for="(s, i) in f.steps" :key="i" :value="i">
-            {{ i + 1 }}. {{ s.name || "Untitled step" }}
+            {{ i + 1 }}. {{ s.name || tr('Untitled step') }}
           </option>
         </select>
         <p v-if="f.locked" class="note">
-          <Icon name="lock" />Enrolment has started. Duplicate this flow to
-          rename or reorder steps.
+          <Icon name="lock" />{{ tr('Enrolment has started. Duplicate this flow to rename or reorder steps.') }}
         </p>
         <p v-else-if="f.steps.length > 1" class="note wide">
-          Drag steps to reorder or use the arrows.
+          {{ tr('Drag steps to reorder or use the arrows.') }}
         </p>
       </aside>
       <section class="surface stage" ref="stage">
         <div class="row split">
           <h3>
-            Step {{ current + 1 }}
-            <span class="muted">of {{ f.steps.length }}</span>
+            {{ tr('Step') }} {{ current + 1 }}
+            <span class="muted">{{ tr('of') }} {{ f.steps.length }}</span>
           </h3>
           <div class="row tools" v-if="!f.locked">
             <button
               type="button"
               class="icon"
-              aria-label="Move up"
-              title="Move up"
+              :aria-label="tr('Move up')"
+              :title="tr('Move up')"
               :disabled="current === 0"
               @click="move(current, current - 1)"
             >
@@ -223,8 +223,8 @@ async function save() {
             <button
               type="button"
               class="icon"
-              aria-label="Move down"
-              title="Move down"
+              :aria-label="tr('Move down')"
+              :title="tr('Move down')"
               :disabled="current === f.steps.length - 1"
               @click="move(current, current + 1)"
             >
@@ -233,8 +233,8 @@ async function save() {
             <button
               type="button"
               class="icon danger"
-              aria-label="Remove step"
-              title="Remove step"
+              :aria-label="tr('Remove step')"
+              :title="tr('Remove step')"
               :disabled="f.steps.length === 1"
               @click="remove"
             >
@@ -243,33 +243,33 @@ async function save() {
           </div>
         </div>
         <label
-          >Step name<input
+          >{{ tr('Step name') }}<input
             ref="nameInput" form="flow-definition"
             v-model="step.name"
             maxlength="120"
             :disabled="f.locked"
-            placeholder="e.g. Welcome call"
+            :placeholder="tr('e.g. Welcome call')"
         /></label>
         <label
-          >Instructions <small>Optional · shown on the board</small
+          >{{ tr('Instructions') }} <small>{{ tr('Optional · shown on the board') }}</small
           ><textarea
             v-model="step.instructions"
             maxlength="4000"
             rows="2"
-            placeholder="What should the team do at this step?"
+            :placeholder="tr('What should the team do at this step?')"
           />
         </label>
-        <label>Default assignee
+        <label>{{ tr('Default assignee') }}
           <select v-model="step.owner">
-            <option :value="step.owner == null ? step.owner : null">Unassigned</option>
+            <option :value="step.owner == null ? step.owner : null">{{ tr('Unassigned') }}</option>
             <option v-for="t in targets.filter(t => kind(t.key) in types)" :key="t.key"
               :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ types[kind(t.key)] }} · {{ t.name }}</option>
           </select>
         </label>
-        <label>Due after (days)
-          <input form="flow-definition" type="number" min="0" max="3650" step="1" v-model.number="step.dueDays" placeholder="No deadline" />
+        <label>{{ tr('Due after (days)') }}
+          <input form="flow-definition" type="number" min="0" max="3650" step="1" v-model.number="step.dueDays" :placeholder="tr('No deadline')" />
         </label>
-        <p>Use 0 for the day of entry. Defaults also apply to current cards unless overridden.</p>
+        <p>{{ tr('Use 0 for the day of entry. Defaults also apply to current cards unless overridden.') }}</p>
         <NotificationRulesView :key="step.id ?? 'new-' + current" :step-id="step.id ?? 0"
           v-model:staged="step.rules" />
         <div class="row split pager" v-if="f.steps.length > 1">
@@ -279,7 +279,7 @@ async function save() {
             :disabled="!current"
             @click="navigate(current - 1)"
           >
-            <Icon name="back" />Previous
+            <Icon name="back" />{{ tr('Previous') }}
           </button>
           <button
             type="button"
@@ -287,31 +287,31 @@ async function save() {
             :disabled="current === f.steps.length - 1"
             @click="navigate(current + 1)"
           >
-            Next step<Icon name="arrow" />
+            {{ tr('Next step') }}<Icon name="arrow" />
           </button>
         </div>
       </section>
     </div>
     <details class="surface rules">
       <summary>
-        <Icon name="sliders" />Flow settings
+        <Icon name="sliders" />{{ tr('Flow settings') }}
         <small
-          >{{ f.options.flexible ? "Flexible" : "Strict" }} order ·
-          {{ f.options.repeat ? "Repeats allowed" : "One run only" }}</small
+          >{{ f.options.flexible ? tr('Flexible') : tr('Strict') }} {{ tr('order ·') }}
+          {{ f.options.repeat ? tr('Repeats allowed') : tr('One run only') }}</small
         ><Icon name="down" />
       </summary>
       <FlowOptions v-model:options="f.options" :locked="f.locked" />
     </details>
 
     <div class="row narrow footer">
-      <button type="button" @click="discard() && emit('cancel')">Cancel</button
+      <button type="button" @click="discard() && emit('cancel')">{{ tr('Cancel') }}</button
       ><button form="flow-definition" type="submit" class="primary">
         {{
           busy
-            ? "Saving…"
+            ? tr('Saving…')
             : f.state === "published"
-              ? "Save changes"
-              : "Save draft"
+              ? tr('Save changes')
+              : tr('Save draft')
         }}
       </button>
     </div>

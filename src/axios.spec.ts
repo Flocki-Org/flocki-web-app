@@ -63,3 +63,24 @@ it('preserves the report wire contract and opaque dotted field keys', async () =
   } })
   expect(response.data).toEqual(result)
 })
+
+it('adds the UI language even when the auth driver replaces AxiosHeaders with a plain object', async () => {
+  const client = await api()
+  const { setLanguage } = await import('./i18n')
+  await setLanguage('es-MX')
+  client.interceptors.request.use(config => {
+    config.headers = { Authorization: 'Bearer fixture' } as typeof config.headers
+    return config
+  })
+  try {
+    await client.get('/church/identity', {
+      adapter: async config => {
+        expect(config.headers.get('Accept-Language')).toBe('es-MX')
+        expect(config.headers.get('Authorization')).toBe('Bearer fixture')
+        return { data: { name: 'CityChurch' }, status: 200, statusText: 'OK', headers: {}, config }
+      },
+    })
+  } finally {
+    await setLanguage('en')
+  }
+})

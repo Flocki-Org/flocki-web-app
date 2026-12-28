@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { accessIdentity, hasPermission, canOpenRoute } from '@/accessSession'
 import './ministryDirectory.css'
 import CoordinatorSetup from './CoordinatorSetup.vue'
@@ -177,7 +178,7 @@ const openEdit = () => {
 
 const saveMinistry = async () => {
   if (!ministry.value || !draft.value.name.trim()) {
-    actionError.value = 'A ministry needs a name.'
+    actionError.value = tr('A ministry needs a name.')
     return
   }
   saving.value = true
@@ -207,7 +208,7 @@ const saveMinistry = async () => {
     editing.value = false
   } catch (err) {
     actionError.value = detailsSaved
-      ? "Ministry details saved. Couldn't save event types. Check your selections and save again."
+      ? tr('Ministry details saved. Couldn\'t save event types. Check your selections and save again.')
       : messageOf(err, "Couldn't save this ministry.")
   } finally {
     saving.value = false
@@ -237,7 +238,7 @@ const submitGroup = () => {
 
 const createGroup = async () => {
   if (!ministry.value || !groupDraft.value.name.trim()) {
-    actionError.value = 'A group needs a name.'
+    actionError.value = tr('A group needs a name.')
     return
   }
   saving.value = true
@@ -286,13 +287,13 @@ const unassignGroup = async (groupId: number, name: string) => {
 <template>
   <Toaster :message="notice" type="success" :show="Boolean(notice)" @close="notice = ''"></Toaster>
   <Toaster :message="actionError" type="error" :show="Boolean(actionError)" @close="actionError = ''"></Toaster>
-  <LoadingIndicator v-if="isLoading" label="Loading ministry…" />
+  <LoadingIndicator v-if="isLoading" :label="tr('Loading ministry…')" />
   <div v-else-if="!ministry" class="app-empty-state" role="alert">
-    Couldn't load this ministry. <button class="app-link-btn" @click="loadMinistry(route.params.id)">Try again</button>
+    {{ tr('Couldn\'t load this ministry.') }} <button class="app-link-btn" @click="loadMinistry(route.params.id)">{{ tr('Try again') }}</button>
   </div>
   <div v-else class="app-page">
     <div class="app-page-header ministry-heading">
-      <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="{ name: 'ministries' }" aria-label="Back to ministries">
+      <router-link class="inline-flex shrink-0 text-gray-600 no-underline hover:text-sky-600" :to="{ name: 'ministries' }" :aria-label="tr('Back to ministries')">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z"></path></svg>
       </router-link>
       <div class="grow min-w-0">
@@ -300,32 +301,32 @@ const unassignGroup = async (groupId: number, name: string) => {
         <p v-if="ministry?.ministryTypeLabel" class="mt-1 text-sm text-slate-600">{{ ministry.ministryTypeLabel }}</p>
         <p v-if="ministry.description" class="mt-1 max-w-prose break-words text-sm text-slate-600">{{ ministry.description }}</p>
       </div>
-      <RouterLink v-if="ministry?.eventsEnabled !== false && (hasPermission('events.view') || hasPermission('services.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-events', params: { ministryId: ministry.id } }">Events</RouterLink>
-      <RouterLink v-if="ministry?.tasksEnabled && ministry.active !== false" class="app-link-btn" :to="{ name: 'ministry-tasks', params: { ministryId: ministry.id } }">Ministry Tasks</RouterLink>
+      <RouterLink v-if="ministry?.eventsEnabled !== false && (hasPermission('events.view') || hasPermission('services.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-events', params: { ministryId: ministry.id } }">{{ tr('Events') }}</RouterLink>
+      <RouterLink v-if="ministry?.tasksEnabled && ministry.active !== false" class="app-link-btn" :to="{ name: 'ministry-tasks', params: { ministryId: ministry.id } }">{{ tr('Ministry Tasks') }}</RouterLink>
       <CoordinatorSetup v-if="ministry.rosterEnabled && ministry.active !== false"
         :ministry-id="ministry.id" :ministry-type="ministry.ministryType"
         :can-configure="Boolean(hasPermission('departments.edit') || accessIdentity?.ledMinistryIds?.includes(ministry.id) || accessIdentity?.rosterMinistryIds?.includes(ministry.id))" />
-      <RouterLink v-if="ministry?.addressMapEnabled && (hasPermission('addresses.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">Address map</RouterLink>
-      <RouterLink v-if="ministry && accessIdentity?.superadmin" class="app-link-btn" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">Ministry access</RouterLink>
-      <Button v-if="ministry && hasPermission('departments.edit')" stealth @click="openEdit">Edit ministry</Button>
+      <RouterLink v-if="ministry?.addressMapEnabled && (hasPermission('addresses.view') || hasPermission('departments.view'))" class="app-link-btn" :to="{ name: 'ministry-address-map', params: { ministryId: ministry.id } }">{{ tr('Address map') }}</RouterLink>
+      <RouterLink v-if="ministry && accessIdentity?.superadmin" class="app-link-btn" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">{{ tr('Ministry access') }}</RouterLink>
+      <Button v-if="ministry && hasPermission('departments.edit')" stealth @click="openEdit">{{ tr('Edit ministry') }}</Button>
     </div>
 
     <template v-if="ministry && accessIdentity?.superadmin">
       <p v-if="ministry.accessConfigured === false" class="mb-4 rounded-xl bg-sky-50 p-3 text-sm text-sky-950">
-        Automatic roles have not been configured. <RouterLink class="underline" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">Review suggested roles</RouterLink>
+        {{ tr('Automatic roles have not been configured.') }} <RouterLink class="underline" :to="{ name: 'users-and-access', query: { ministryType: ministry.ministryType } }">{{ tr('Review suggested roles') }}</RouterLink>
       </p>
       <LeaderMigration v-if="ministry.active !== false && ministry.ministryType === 'service-leading'" @linked="loadMinistry(route.params.id)" />
     </template>
-    <nav v-if="ministry" aria-label="Ministry sections" class="mx-main-lr mb-4 flex flex-wrap items-center gap-2 border-b border-slate-200">
+    <nav v-if="ministry" :aria-label="tr('Ministry sections')" class="mx-main-lr mb-4 flex flex-wrap items-center gap-2 border-b border-slate-200">
       <button v-for="tab in sections" :key="tab" type="button" class="border-b-2 px-4 py-3 text-sm font-semibold" :aria-pressed="section === tab"
         :class="section === tab ? 'border-sky-700 text-sky-800' : 'border-transparent text-slate-600'" @click="section = tab">{{ tab }}</button>
-      <RouterLink v-if="ministry.ministryType === 'preaching' && canOpenRoute('sermons')" :to="{ name: 'sermons' }" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-slate-600 no-underline hover:text-sky-700">Sermons</RouterLink>
+      <RouterLink v-if="ministry.ministryType === 'preaching' && canOpenRoute('sermons')" :to="{ name: 'sermons' }" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-slate-600 no-underline hover:text-sky-700">{{ tr('Sermons') }}</RouterLink>
     </nav>
 
     <section v-if="ministry && section === 'Leadership'" class="space-y-4">
         <div class="app-panel app-panel-pad py-6">
-          <h2>Ministry coordinators</h2>
-          <p class="mt-1 text-sm text-gray-500">Coordinators oversee this ministry and its groups. Add them to a group separately if they also serve.</p>
+          <h2>{{ tr('Ministry coordinators') }}</h2>
+          <p class="mt-1 text-sm text-gray-500">{{ tr('Coordinators oversee this ministry and its groups. Add them to a group separately if they also serve.') }}</p>
           <ul class="mt-4 space-y-2">
             <li v-for="person in ministry.leaders" :key="person.personId" class="flex items-center gap-2 text-sm">
               <UserProfilePopup class="min-w-0 grow" :person="{ ...person, id: person.personId }">
@@ -334,13 +335,13 @@ const unassignGroup = async (groupId: number, name: string) => {
                   <span class="truncate font-medium text-gray-800">{{ person.firstName }} {{ person.lastName }}</span>
                 </span>
               </UserProfilePopup>
-              <button v-if="hasPermission('departments.assign_leaders')" type="button" class="text-gray-400 hover:text-red-600" @click="removeLeader(person.personId, `${person.firstName} ${person.lastName}`)">Remove</button>
+              <button v-if="hasPermission('departments.assign_leaders')" type="button" class="text-gray-400 hover:text-red-600" @click="removeLeader(person.personId, `${person.firstName} ${person.lastName}`)">{{ tr('Remove') }}</button>
             </li>
           </ul>
           <div v-if="hasPermission('departments.assign_leaders')" class="mt-4 space-y-2">
             <PersonSearch inline :exclude-ids="leaderIds()" @select="pickedLeader = $event" />
             <p v-if="pickedLeader" class="text-sm text-gray-700">{{ pickedLeader.firstName }} {{ pickedLeader.lastName }}</p>
-            <Button :show-loader="addingLeader" :disabled="!pickedLeader" @click="addLeader">Add coordinator</Button>
+            <Button :show-loader="addingLeader" :disabled="!pickedLeader" @click="addLeader">{{ tr('Add coordinator') }}</Button>
           </div>
         </div>
       <LeadershipPanel :ministry-id="ministry.id" @changed="loadMinistry(ministry.id)" />
@@ -349,22 +350,22 @@ const unassignGroup = async (groupId: number, name: string) => {
       <div class="space-y-4">
         <section class="app-panel">
           <header id="ministry-members" tabindex="-1" class="directory-head">
-            <div class="flex flex-wrap gap-1" role="group" aria-label="Membership view">
+            <div class="flex flex-wrap gap-1" role="group" :aria-label="tr('Membership view')">
             <button type="button" :aria-pressed="memberView === 'groups'"
               class="rounded-lg px-3 py-2 text-sm font-semibold"
               :class="memberView === 'groups' ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-50'"
-              @click="memberView = 'groups'">Groups <span class="ml-1 text-xs">{{ (ministry.groups?.length || 0) - (combinedGroup ? 1 : 0) }}</span></button>
+              @click="memberView = 'groups'">{{ tr('Groups') }} <span class="ml-1 text-xs">{{ (ministry.groups?.length || 0) - (combinedGroup ? 1 : 0) }}</span></button>
             <button type="button" :aria-pressed="memberView === 'members'"
               class="rounded-lg px-3 py-2 text-sm font-semibold"
               :class="memberView === 'members' ? 'bg-sky-100 text-sky-900' : 'text-slate-600 hover:bg-slate-50'"
-              @click="memberView = 'members'">All members <span class="ml-1 text-xs">{{ ministry.members?.length || 0 }}</span></button>
+              @click="memberView = 'members'">{{ tr('All members') }} <span class="ml-1 text-xs">{{ ministry.members?.length || 0 }}</span></button>
             </div>
-            <input v-if="memberView === 'groups' && ministry.groups?.length" v-model="groupQuery" type="search" class="app-field" aria-label="Find a group or member" placeholder="Search groups or members" />
-            <Button v-if="hasPermission('departments.edit')" @click="openAddGroup">Add group</Button>
+            <input v-if="memberView === 'groups' && ministry.groups?.length" v-model="groupQuery" type="search" class="app-field" :aria-label="tr('Find a group or member')" :placeholder="tr('Search groups or members')" />
+            <Button v-if="hasPermission('departments.edit')" @click="openAddGroup">{{ tr('Add group') }}</Button>
           </header>
           <div v-if="memberView === 'groups'">
-            <p v-if="!ministry.groups?.length" class="p-5 text-sm text-slate-600">No groups yet.</p>
-            <p v-else-if="!visibleGroups.length" class="p-5 text-sm text-slate-600">No matching groups. <button class="app-link-btn" @click="groupQuery = ''">Clear search</button></p>
+            <p v-if="!ministry.groups?.length" class="p-5 text-sm text-slate-600">{{ tr('No groups yet.') }}</p>
+            <p v-else-if="!visibleGroups.length" class="p-5 text-sm text-slate-600">{{ tr('No matching groups.') }} <button class="app-link-btn" @click="groupQuery = ''">{{ tr('Clear search') }}</button></p>
             <ul v-else class="divide-y divide-slate-100">
               <li v-for="group in visibleGroups" :key="group.id">
                 <details class="group">
@@ -377,10 +378,10 @@ const unassignGroup = async (groupId: number, name: string) => {
                     <span class="min-w-0 flex-1">
                       <span class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-900">
                         <span class="min-w-0 break-words">{{ group.name }}</span>
-                        <span v-if="group.automatic" class="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-900">Automatic</span>
+                        <span v-if="group.automatic" class="rounded-full bg-sky-100 px-2 py-0.5 text-xs text-sky-900">{{ tr('Automatic') }}</span>
                       </span>
-                      <span v-if="group.automatic" class="block py-1 text-xs text-sky-900">Combined mailing list</span>
-                      <span v-else-if="ministry.rosterEnabled && group.rosterable === false" class="text-xs text-slate-500">Not rostered</span>
+                      <span v-if="group.automatic" class="block py-1 text-xs text-sky-900">{{ tr('Combined mailing list') }}</span>
+                      <span v-else-if="ministry.rosterEnabled && group.rosterable === false" class="text-xs text-slate-500">{{ tr('Not rostered') }}</span>
                       <span class="block text-xs text-slate-600">{{ group.memberCount ?? group.members?.length ?? 0 }} {{ (group.memberCount ?? group.members?.length) === 1 ? 'member' : 'members' }}</span>
                     </span>
                     <span class="hidden shrink-0 -space-x-1 sm:flex" aria-hidden="true">
@@ -390,15 +391,15 @@ const unassignGroup = async (groupId: number, name: string) => {
                     <svg viewBox="0 0 24 24" class="size-5 shrink-0 text-slate-500 group-open:rotate-180" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                   </summary>
                   <div class="border-t border-slate-100 px-3 pb-3 sm:px-4">
-                    <p v-if="group.automatic" class="pt-3 text-sm text-slate-700">This list includes active members of all active groups. <span v-if="ministry.rosterEnabled">Only individual groups can be rostered.</span></p>
+                    <p v-if="group.automatic" class="pt-3 text-sm text-slate-700">{{ tr('This list includes active members of all active groups.') }} <span v-if="ministry.rosterEnabled">{{ tr('Only individual groups can be rostered.') }}</span></p>
                     <MinistryMemberList v-if="group.members?.length" :members="group.members" :profile-links="hasPermission('people.view')" />
-                    <p v-else class="py-3 text-sm text-slate-600">No members in this group yet.</p>
+                    <p v-else class="py-3 text-sm text-slate-600">{{ tr('No members in this group yet.') }}</p>
                     <div v-if="canViewGroup(group.id) || hasPermission('departments.edit')" class="flex flex-wrap items-center gap-2 pt-2">
                       <RouterLink v-if="canViewGroup(group.id)" class="app-link-btn" :to="{ name: 'group', params: { id: group.id } }">
-                        {{ !group.automatic && canManageMembers(group.id) ? 'Manage members' : 'View members' }}<span class="sr-only"> of {{ group.name }}</span>
+                        {{ !group.automatic && canManageMembers(group.id) ? tr('Manage members') : tr('View members') }}<span class="sr-only"> {{ tr('of') }} {{ group.name }}</span>
                       </RouterLink>
                       <button v-if="!group.automatic && hasPermission('departments.edit')" type="button" class="ml-auto text-xs text-slate-500 hover:text-red-700"
-                        :aria-label="'Remove ' + group.name + ' from ministry'" @click="unassignGroup(group.id, group.name)">Remove group from ministry</button>
+                        :aria-label="tr('Remove ') + group.name + tr(' from ministry')" @click="unassignGroup(group.id, group.name)">{{ tr('Remove group from ministry') }}</button>
                     </div>
                   </div>
                 </details>
@@ -406,63 +407,63 @@ const unassignGroup = async (groupId: number, name: string) => {
             </ul>
           </div>
           <div v-else class="app-panel-pad space-y-3 py-4">
-            <label class="block max-w-md text-sm font-medium text-slate-700">Find a member
-              <input v-model="memberQuery" type="search" class="app-field mt-1" placeholder="Search by name" />
+            <label class="block max-w-md text-sm font-medium text-slate-700">{{ tr('Find a member') }}
+              <input v-model="memberQuery" type="search" class="app-field mt-1" :placeholder="tr('Search by name')" />
             </label>
             <p v-if="memberQuery.trim()" class="text-xs text-slate-600" role="status">{{ visibleMembers.length }} {{ visibleMembers.length === 1 ? 'match' : 'matches' }}</p>
             <MinistryMemberList v-if="visibleMembers.length" :members="visibleMembers" :profile-links="hasPermission('people.view')" />
-            <p v-else class="text-sm text-slate-600">{{ memberQuery.trim() ? 'No members match that name.' : 'No ministry members yet.' }}</p>
+            <p v-else class="text-sm text-slate-600">{{ memberQuery.trim() ? tr('No members match that name.') : tr('No ministry members yet.') }}</p>
           </div>
         </section>
       </div>
     </div>
   </div>
 
-  <Dialog :show="editing" title="Edit ministry" :is-form="true" @close="editing = false" @submit="saveMinistry">
+  <Dialog :show="editing" :title="tr('Edit ministry')" :is-form="true" @close="editing = false" @submit="saveMinistry">
     <div class="space-y-3">
-      <label class="block text-sm"><span class="app-label">Name</span><input v-model="draft.name" class="app-field" /></label>
-      <label class="block text-sm"><span class="app-label">Description</span><textarea v-model="draft.description" class="app-field" rows="3"></textarea></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Name') }}</span><input v-model="draft.name" class="app-field" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Description') }}</span><textarea v-model="draft.description" class="app-field" rows="3"></textarea></label>
       <label v-if="accessIdentity?.superadmin" class="flex items-start gap-2 text-sm">
         <input v-model="draft.active" type="checkbox" class="mt-1 accent-sky-700">
-        <span>Active ministry<span class="block text-xs text-slate-600">Deactivation suspends inherited roles and hides the ministry from the menu. Reactivating restores current members’ roles.</span></span>
+        <span>{{ tr('Active ministry') }}<span class="block text-xs text-slate-600">{{ tr('Deactivation suspends inherited roles and hides the ministry from the menu. Reactivating restores current members’ roles.') }}</span></span>
       </label>
       <MinistryIconPicker v-if="editing" v-model="draft.icon" :ministry-type="draft.ministryType || ministry?.ministryType" />
       <MinistrySettingsFields v-if="editing" v-model:ministry-type="draft.ministryType" v-model:custom-type-label="draft.customTypeLabel"
         v-model:address-map-enabled="draft.addressMapEnabled"
         v-model:roster-enabled="draft.rosterEnabled" v-model:events-enabled="draft.eventsEnabled" v-model:tasks-enabled="draft.tasksEnabled"
         :current-label="ministry?.ministryTypeLabel || 'Unclassified'" />
-      <p v-if="typeStatus === 'loading'" role="status">Loading event types…</p>
-      <p v-else-if="typeStatus === 'failed'" role="alert">Event types unavailable. Existing links will be kept.
-        <button type="button" class="app-link-btn" @click="loadTypes">Retry</button>
+      <p v-if="typeStatus === 'loading'" role="status">{{ tr('Loading event types…') }}</p>
+      <p v-else-if="typeStatus === 'failed'" role="alert">{{ tr('Event types unavailable. Existing links will be kept.') }}
+        <button type="button" class="app-link-btn" @click="loadTypes">{{ tr('Retry') }}</button>
       </p>
       <MinistryEventTypeLinks v-else-if="editing" v-model="draft.eventTypeIds" :ministry-type="ministry?.ministryType" :types="eventTypes" />
     </div>
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth @click="editing = false">Cancel</Button></div>
-        <Button type="submit" :show-loader="saving">Save</Button>
+        <div class="grow"><Button stealth @click="editing = false">{{ tr('Cancel') }}</Button></div>
+        <Button type="submit" :show-loader="saving">{{ tr('Save') }}</Button>
       </div>
     </template>
   </Dialog>
 
-  <Dialog :show="addingGroup" title="Add group" size="lg" :is-form="true" @close="closeAddGroup" @submit="submitGroup">
+  <Dialog :show="addingGroup" :title="tr('Add group')" size="lg" :is-form="true" @close="closeAddGroup" @submit="submitGroup">
     <div class="space-y-4">
       <div class="app-segmented">
-        <button type="button" :class="{ 'is-active': groupMode === 'new' }" @click="groupMode = 'new'">New group</button>
-        <button type="button" :class="{ 'is-active': groupMode === 'existing' }" @click="groupMode = 'existing'">Existing group</button>
+        <button type="button" :class="{ 'is-active': groupMode === 'new' }" @click="groupMode = 'new'">{{ tr('New group') }}</button>
+        <button type="button" :class="{ 'is-active': groupMode === 'existing' }" @click="groupMode = 'existing'">{{ tr('Existing group') }}</button>
       </div>
       <div v-if="groupMode === 'new'" class="space-y-3">
-        <p class="text-sm text-gray-500">This group will belong to {{ ministry?.name }}.</p>
-        <label class="block text-sm"><span class="app-label">Name</span><input v-model="groupDraft.name" class="app-field" /></label>
-        <label class="block text-sm"><span class="app-label">Description</span><textarea v-model="groupDraft.description" class="app-field" rows="2"></textarea></label>
-        <label v-if="ministry?.rosterEnabled" class="block rounded-lg border p-3 text-sm"><span class="flex gap-2 font-semibold"><input type="checkbox" v-model="groupDraft.rosterable" /> Can be rostered for events</span><span class="mt-1 block text-slate-600">Turn off for a full ministry group used for announcements or membership.</span></label>
+        <p class="text-sm text-gray-500">{{ tr('This group will belong to') }} {{ ministry?.name }}.</p>
+        <label class="block text-sm"><span class="app-label">{{ tr('Name') }}</span><input v-model="groupDraft.name" class="app-field" /></label>
+        <label class="block text-sm"><span class="app-label">{{ tr('Description') }}</span><textarea v-model="groupDraft.description" class="app-field" rows="2"></textarea></label>
+        <label v-if="ministry?.rosterEnabled" class="block rounded-lg border p-3 text-sm"><span class="flex gap-2 font-semibold"><input type="checkbox" v-model="groupDraft.rosterable" /> {{ tr('Can be rostered for events') }}</span><span class="mt-1 block text-slate-600">{{ tr('Turn off for a full ministry group used for announcements or membership.') }}</span></label>
       </div>
       <div v-else class="space-y-2">
-        <p v-if="loadingGroups" role="status">Loading groups…</p>
-        <p v-else-if="groupLoadFailed" role="alert">Couldn't load groups. <button type="button" class="app-link-btn" @click="loadUnassigned">Retry</button></p>
+        <p v-if="loadingGroups" role="status">{{ tr('Loading groups…') }}</p>
+        <p v-else-if="groupLoadFailed" role="alert">{{ tr('Couldn\'t load groups.') }} <button type="button" class="app-link-btn" @click="loadUnassigned">{{ tr('Retry') }}</button></p>
         <template v-else>
-          <input v-if="unassigned.length" v-model="groupSearch" type="search" class="app-field" aria-label="Find an unassigned group" placeholder="Find an unassigned group" />
-          <p v-if="!matchingGroups.length">{{ unassigned.length ? 'No matching groups.' : 'No unassigned groups available.' }}</p>
+          <input v-if="unassigned.length" v-model="groupSearch" type="search" class="app-field" :aria-label="tr('Find an unassigned group')" :placeholder="tr('Find an unassigned group')" />
+          <p v-if="!matchingGroups.length">{{ unassigned.length ? tr('No matching groups.') : tr('No unassigned groups available.') }}</p>
         </template>
         <label
           v-for="group in loadingGroups || groupLoadFailed ? [] : matchingGroups"
@@ -477,9 +478,9 @@ const unassignGroup = async (groupId: number, name: string) => {
     </div>
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth type="button" @click="closeAddGroup">Cancel</Button></div>
+        <div class="grow"><Button stealth type="button" @click="closeAddGroup">{{ tr('Cancel') }}</Button></div>
         <Button type="submit" :show-loader="saving" :disabled="groupMode === 'existing' && !existingGroupId">
-          {{ groupMode === 'existing' ? 'Add to ministry' : 'Create group' }}
+          {{ groupMode === 'existing' ? tr('Add to ministry') : tr('Create group') }}
         </Button>
       </div>
     </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { axios } from '@/axios'
 import { trelloApi, trelloError, type TrelloBoard, type TrelloConnection, type TrelloMappingWorkspace, type TrelloWorkspace } from '@/api/trello'
@@ -52,11 +53,11 @@ const drafts = ref<ColumnMappingDraft[]>([])
 const heading = ref<HTMLElement | null>(null)
 
 const steps: { key: Step; label: string }[] = [
-  { key: 'ministry', label: 'Ministry board' },
+  { key: 'ministry', get label() { return tr('Ministry board') } },
   { key: 'board', label: 'Trello board' },
-  { key: 'direction', label: 'Direction' },
-  { key: 'columns', label: 'Columns' },
-  { key: 'review', label: 'Review' },
+  { key: 'direction', get label() { return tr('Direction') } },
+  { key: 'columns', get label() { return tr('Columns') } },
+  { key: 'review', get label() { return tr('Review') } },
 ]
 
 const availableMinistries = computed(() => ministries.value.filter(item =>
@@ -100,7 +101,7 @@ async function loadMinistries() {
     ministries.value = Array.isArray(data) ? data : []
   } catch {
     ministries.value = []
-    ministriesError.value = 'Could not load ministry boards.'
+    ministriesError.value = tr('Could not load ministry boards.')
   }
 }
 
@@ -256,16 +257,16 @@ onMounted(async () => {
   <section class="app-panel tr-card tr-wizard" aria-labelledby="trello-wizard-title">
     <div class="tr-section-header">
       <div>
-        <p class="tr-eyebrow">Board mapping</p>
+        <p class="tr-eyebrow">{{ tr('Board mapping') }}</p>
         <h2 id="trello-wizard-title" ref="heading" tabindex="-1">
-          {{ mappingId ? 'Edit column mapping' : 'Map a ministry board' }}
+          {{ mappingId ? tr('Edit column mapping') : tr('Map a ministry board') }}
         </h2>
-        <p class="tr-muted mt-1">One ministry board maps to one Trello board. Names are suggestions only.</p>
+        <p class="tr-muted mt-1">{{ tr('One ministry board maps to one Trello board. Names are suggestions only.') }}</p>
       </div>
-      <button type="button" class="tr-btn" :disabled="busy" @click="emit('close')">Close</button>
+      <button type="button" class="tr-btn" :disabled="busy" @click="emit('close')">{{ tr('Close') }}</button>
     </div>
 
-    <ol class="tr-steps mt-4" aria-label="Mapping wizard progress">
+    <ol class="tr-steps mt-4" :aria-label="tr('Mapping wizard progress')">
       <li v-for="(item, index) in steps" :key="item.key" :class="{ 'tr-step-done': steps.findIndex(entry => entry.key === step) > index, 'tr-step-current': item.key === step }">
         <span class="tr-step-number" aria-hidden="true">{{ index + 1 }}</span>
         <span>{{ item.label }}</span>
@@ -275,96 +276,96 @@ onMounted(async () => {
     <p v-if="error" role="alert" class="tr-alert mt-4" data-tone="danger">{{ error }}</p>
 
     <div v-if="step === 'ministry'" class="tr-form">
-      <p class="tr-muted">Choose the Flocki ministry board to connect. Boards that already have a Trello mapping stay hidden.</p>
-      <label v-if="liveConnections.length > 1" for="trello-wizard-connection" class="tr-label">Trello connection</label>
+      <p class="tr-muted">{{ tr('Choose the Flocki ministry board to connect. Boards that already have a Trello mapping stay hidden.') }}</p>
+      <label v-if="liveConnections.length > 1" for="trello-wizard-connection" class="tr-label">{{ tr('Trello connection') }}</label>
       <select v-if="liveConnections.length > 1" id="trello-wizard-connection" v-model="connectionId" class="app-field tr-input">
         <option v-for="connection in liveConnections" :key="connection.id!" :value="connection.id!">
           {{ connection.displayName || connection.username || 'Trello account' }}
         </option>
       </select>
       <p v-if="ministriesError" class="tr-alert" data-tone="danger">{{ ministriesError }}</p>
-      <label for="trello-wizard-ministry" class="tr-label">Ministry board</label>
+      <label for="trello-wizard-ministry" class="tr-label">{{ tr('Ministry board') }}</label>
       <select id="trello-wizard-ministry" v-model="ministryId" name="trello-ministry" class="app-field tr-input">
-        <option value="">Choose a ministry board</option>
+        <option value="">{{ tr('Choose a ministry board') }}</option>
         <option v-for="ministry in availableMinistries" :key="ministry.id" :value="String(ministry.id)">{{ ministry.name }}</option>
       </select>
-      <p v-if="!availableMinistries.length && !ministriesError" class="tr-help">No unmapped ministry boards with tasks enabled are available.</p>
+      <p v-if="!availableMinistries.length && !ministriesError" class="tr-help">{{ tr('No unmapped ministry boards with tasks enabled are available.') }}</p>
       <div class="tr-actions">
-        <button type="button" class="tr-btn tr-primary" :disabled="busy || !ministryId || !connectionId" @click="nextFromMinistry">Continue</button>
+        <button type="button" class="tr-btn tr-primary" :disabled="busy || !ministryId || !connectionId" @click="nextFromMinistry">{{ tr('Continue') }}</button>
       </div>
     </div>
 
     <div v-else-if="step === 'board'" class="tr-form">
-      <p class="tr-muted">Choose an open Trello board. Workspaces come from the authorised account’s boards.</p>
+      <p class="tr-muted">{{ tr('Choose an open Trello board. Workspaces come from the authorised account’s boards.') }}</p>
       <p v-if="boardsError" class="tr-alert" data-tone="danger">{{ boardsError }}</p>
-      <label for="trello-wizard-workspace" class="tr-label">Workspace</label>
+      <label for="trello-wizard-workspace" class="tr-label">{{ tr('Workspace') }}</label>
       <select id="trello-wizard-workspace" v-model="workspaceId" class="app-field tr-input">
-        <option value="">All workspaces</option>
+        <option value="">{{ tr('All workspaces') }}</option>
         <option v-for="item in workspaces" :key="item.id" :value="item.id">{{ item.name || item.id }}</option>
       </select>
-      <label for="trello-wizard-board" class="tr-label">Trello board</label>
+      <label for="trello-wizard-board" class="tr-label">{{ tr('Trello board') }}</label>
       <select id="trello-wizard-board" v-model="boardId" name="trello-board" class="app-field tr-input">
-        <option value="">Choose a Trello board</option>
+        <option value="">{{ tr('Choose a Trello board') }}</option>
         <option v-for="board in visibleBoards" :key="board.id" :value="board.id">{{ board.name || board.id }}</option>
       </select>
       <div class="tr-actions">
-        <button type="button" class="tr-btn" :disabled="busy" @click="go('ministry')">Back</button>
-        <button type="button" class="tr-btn tr-primary" :disabled="busy || !boardId" @click="nextFromBoard">Continue</button>
+        <button type="button" class="tr-btn" :disabled="busy" @click="go('ministry')">{{ tr('Back') }}</button>
+        <button type="button" class="tr-btn tr-primary" :disabled="busy || !boardId" @click="nextFromBoard">{{ tr('Continue') }}</button>
       </div>
     </div>
 
     <div v-else-if="step === 'direction'" class="tr-form">
-      <p class="tr-muted">Direction controls whether Flocki imports lists, writes to Trello, or both. You can change this later.</p>
+      <p class="tr-muted">{{ tr('Direction controls whether Flocki imports lists, writes to Trello, or both. You can change this later.') }}</p>
       <fieldset class="tr-direction">
-        <legend class="tr-label">Sync direction</legend>
+        <legend class="tr-label">{{ tr('Sync direction') }}</legend>
         <label v-for="value in (['bidirectional', 'import_only', 'export_only'] as TrelloDirection[])" :key="value" class="tr-check">
           <input v-model="direction" type="radio" name="trello-direction" :value="value" />
           <span>{{ DIRECTION_LABELS[value] }}</span>
         </label>
       </fieldset>
-      <p class="tr-help">Trello board members can indirectly edit synced tasks. Confidential boards should stay unmapped.</p>
+      <p class="tr-help">{{ tr('Trello board members can indirectly edit synced tasks. Confidential boards should stay unmapped.') }}</p>
       <div class="tr-actions">
-        <button v-if="!workspace" type="button" class="tr-btn" :disabled="busy" @click="go('board')">Back</button>
+        <button v-if="!workspace" type="button" class="tr-btn" :disabled="busy" @click="go('board')">{{ tr('Back') }}</button>
         <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="nextFromDirection">
-          {{ workspace ? 'Continue' : 'Create draft mapping' }}
+          {{ workspace ? tr('Continue') : tr('Create draft mapping') }}
         </button>
       </div>
     </div>
 
     <div v-else-if="step === 'columns'" class="tr-stack">
       <p class="tr-muted">
-        Map Trello lists to Flocki columns by permanent IDs. Several lists can share one column. Leave lists or columns unmapped if they should stay out of sync.
+        {{ tr('Map Trello lists to Flocki columns by permanent IDs. Several lists can share one column. Leave lists or columns unmapped if they should stay out of sync.') }}
       </p>
       <p v-if="workspace" class="tr-help">
         {{ ministryName(workspace.ministryId) }} · {{ workspace.trelloBoardName || workspace.trelloBoardId }} · {{ DIRECTION_LABELS[workspace.direction] }}
       </p>
       <div v-if="workspace?.suggestions.length" class="tr-suggestions">
-        <p class="font-semibold">Name suggestions</p>
-        <p class="tr-help">These matches are not applied until you choose them.</p>
+        <p class="font-semibold">{{ tr('Name suggestions') }}</p>
+        <p class="tr-help">{{ tr('These matches are not applied until you choose them.') }}</p>
         <ul>
           <li v-for="suggestion in workspace.suggestions" :key="suggestion.localColumnId + suggestion.trelloListId">
             <span>{{ columnName(suggestion.localColumnId) }} ↔ {{ listName(suggestion.trelloListId) }}</span>
             <button type="button" class="tr-btn tr-small" :disabled="busy" @click="applySuggestion(suggestion.localColumnId, suggestion.trelloListId)">
-              Use suggestion
+              {{ tr('Use suggestion') }}
             </button>
           </li>
         </ul>
       </div>
-      <div class="tr-map-table" role="table" aria-label="Column mappings">
+      <div class="tr-map-table" role="table" :aria-label="tr('Column mappings')">
         <div class="tr-map-head" role="row">
-          <span role="columnheader">Trello list</span>
-          <span role="columnheader">Flocki column</span>
-          <span v-if="inbound" role="columnheader">Inbound</span>
-          <span v-if="outbound" role="columnheader">Outbound</span>
-          <span v-if="outbound" role="columnheader">Default outbound</span>
+          <span role="columnheader">{{ tr('Trello list') }}</span>
+          <span role="columnheader">{{ tr('Flocki column') }}</span>
+          <span v-if="inbound" role="columnheader">{{ tr('Inbound') }}</span>
+          <span v-if="outbound" role="columnheader">{{ tr('Outbound') }}</span>
+          <span v-if="outbound" role="columnheader">{{ tr('Default outbound') }}</span>
         </div>
         <div v-for="draft in drafts" :key="draft.trelloListId" class="tr-map-row" role="row">
           <div role="cell">
             <strong>{{ listName(draft.trelloListId) }}</strong>
-            <p v-if="workspace?.trelloLists.find(item => item.id === draft.trelloListId)?.closed" class="tr-help">Closed list</p>
+            <p v-if="workspace?.trelloLists.find(item => item.id === draft.trelloListId)?.closed" class="tr-help">{{ tr('Closed list') }}</p>
           </div>
           <div role="cell">
-            <label class="sr-only" :for="'map-column-' + draft.trelloListId">Flocki column for {{ listName(draft.trelloListId) }}</label>
+            <label class="sr-only" :for="'map-column-' + draft.trelloListId">{{ tr('Flocki column for') }} {{ listName(draft.trelloListId) }}</label>
             <select
               :id="'map-column-' + draft.trelloListId"
               class="app-field tr-input"
@@ -372,62 +373,62 @@ onMounted(async () => {
               :disabled="busy"
               @change="changeColumn(draft.trelloListId, ($event.target as HTMLSelectElement).value)"
             >
-              <option value="">Unmapped</option>
+              <option value="">{{ tr('Unmapped') }}</option>
               <option v-for="column in workspace?.localColumns || []" :key="column.id" :value="String(column.id)">
-                {{ column.name }}{{ column.marksCompleted ? ' (completed)' : '' }}
+                {{ column.name }}{{ column.marksCompleted ? tr(' (completed)') : '' }}
               </option>
             </select>
           </div>
           <div v-if="inbound" role="cell">
             <label class="tr-check">
               <input type="checkbox" :checked="draft.inboundEnabled" :disabled="busy || draft.localColumnId == null" @change="changeInbound(draft.trelloListId, ($event.target as HTMLInputElement).checked)" />
-              <span>Import</span>
+              <span>{{ tr('Import') }}</span>
             </label>
           </div>
           <div v-if="outbound" role="cell">
             <label class="tr-check">
               <input type="checkbox" :checked="draft.outboundEnabled" :disabled="busy || draft.localColumnId == null || !!workspace?.trelloLists.find(item => item.id === draft.trelloListId)?.closed" @change="changeOutbound(draft.trelloListId, ($event.target as HTMLInputElement).checked)" />
-              <span>Write</span>
+              <span>{{ tr('Write') }}</span>
             </label>
           </div>
           <div v-if="outbound" role="cell">
             <label class="tr-check">
               <input type="radio" :name="'default-' + (draft.localColumnId ?? draft.trelloListId)" :checked="draft.defaultOutbound" :disabled="busy || draft.localColumnId == null || !draft.outboundEnabled" @change="changeDefault(draft.trelloListId)" />
-              <span>Default</span>
+              <span>{{ tr('Default') }}</span>
             </label>
           </div>
         </div>
       </div>
-      <p v-if="unmappedLists.length" class="tr-help">Unmapped lists: {{ unmappedLists.map(item => item.name || item.id).join(', ') }}</p>
-      <p v-if="unmappedColumns.length" class="tr-help">Unmapped columns: {{ unmappedColumns.map(item => item.name).join(', ') }}</p>
+      <p v-if="unmappedLists.length" class="tr-help">{{ tr('Unmapped lists:') }} {{ unmappedLists.map(item => item.name || item.id).join(', ') }}</p>
+      <p v-if="unmappedColumns.length" class="tr-help">{{ tr('Unmapped columns:') }} {{ unmappedColumns.map(item => item.name).join(', ') }}</p>
       <p v-if="validationError" class="tr-alert" data-tone="warning">{{ validationError }}</p>
       <div class="tr-actions">
-        <button type="button" class="tr-btn" :disabled="busy" @click="go('direction')">Back</button>
-        <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="nextFromColumns">Review mapping</button>
+        <button type="button" class="tr-btn" :disabled="busy" @click="go('direction')">{{ tr('Back') }}</button>
+        <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="nextFromColumns">{{ tr('Review mapping') }}</button>
       </div>
     </div>
 
     <div v-else class="tr-stack">
-      <p class="tr-muted">Review the mapping before saving. Saving stores the draft. Task sync is not started in this step.</p>
+      <p class="tr-muted">{{ tr('Review the mapping before saving. Saving stores the draft. Task sync is not started in this step.') }}</p>
       <dl class="tr-metadata">
-        <div><dt>Ministry board</dt><dd>{{ selectedMinistry?.name || (workspace ? ministryName(workspace.ministryId) : '—') }}</dd></div>
-        <div><dt>Trello board</dt><dd>{{ selectedBoard?.name || workspace?.trelloBoardName || boardId }}</dd></div>
-        <div><dt>Direction</dt><dd>{{ DIRECTION_LABELS[direction] }}</dd></div>
-        <div><dt>Mapped lists</dt><dd>{{ mappedDrafts.length }}</dd></div>
+        <div><dt>{{ tr('Ministry board') }}</dt><dd>{{ selectedMinistry?.name || (workspace ? ministryName(workspace.ministryId) : '—') }}</dd></div>
+        <div><dt>{{ tr('Trello board') }}</dt><dd>{{ selectedBoard?.name || workspace?.trelloBoardName || boardId }}</dd></div>
+        <div><dt>{{ tr('Direction') }}</dt><dd>{{ DIRECTION_LABELS[direction] }}</dd></div>
+        <div><dt>{{ tr('Mapped lists') }}</dt><dd>{{ mappedDrafts.length }}</dd></div>
       </dl>
       <ul class="tr-review-list">
         <li v-for="item in mappedDrafts" :key="item.trelloListId">
           {{ listName(item.trelloListId) }} → {{ columnName(item.localColumnId) }}
           <span class="tr-help">
-            {{ item.inboundEnabled ? 'inbound' : 'no inbound' }}
-            · {{ item.outboundEnabled ? (item.defaultOutbound ? 'default outbound' : 'outbound') : 'no outbound' }}
+            {{ item.inboundEnabled ? 'inbound' : tr('no inbound') }}
+            · {{ item.outboundEnabled ? (item.defaultOutbound ? tr('default outbound') : 'outbound') : tr('no outbound') }}
           </span>
         </li>
       </ul>
-      <p v-if="unmappedLists.length" class="tr-help">Unmapped lists stay valid: {{ unmappedLists.map(item => item.name || item.id).join(', ') }}</p>
+      <p v-if="unmappedLists.length" class="tr-help">{{ tr('Unmapped lists stay valid:') }} {{ unmappedLists.map(item => item.name || item.id).join(', ') }}</p>
       <div class="tr-actions">
-        <button type="button" class="tr-btn" :disabled="busy" @click="go('columns')">Back</button>
-        <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="saveMappings">Save mapping</button>
+        <button type="button" class="tr-btn" :disabled="busy" @click="go('columns')">{{ tr('Back') }}</button>
+        <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="saveMappings">{{ tr('Save mapping') }}</button>
       </div>
     </div>
   </section>

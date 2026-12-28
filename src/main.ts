@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { monitorVueApp } from './monitoring'
 import { refreshAccessIdentity, setAccessIdentity, type AccessIdentity } from '@/accessSession'
 import { createAuth } from '@websanova/vue-auth'
@@ -76,7 +77,7 @@ async function startApp() {
     await restoreBrowserSession()
     if (!auth.token()) clearProfileAvatarCache()
   } catch {
-    showStartupError(root, 'Couldn’t reconnect. Check your connection and try again.', () => { void startApp() })
+    showStartupError(root, tr('Couldn’t reconnect. Check your connection and try again.'), () => { void startApp() })
     return
   }
   app.use(router)

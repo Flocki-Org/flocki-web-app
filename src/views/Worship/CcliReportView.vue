@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import dayjs from 'dayjs'
 import { computed, ref } from 'vue'
@@ -31,7 +32,7 @@ const load = async () => {
       loaded.value = range
     }
   } catch {
-    if (request === loadSequence) loadError.value = "Couldn't build the report."
+    if (request === loadSequence) loadError.value = tr('Couldn\'t build the report.')
   } finally {
     if (request === loadSequence) loading.value = false
   }
@@ -56,7 +57,7 @@ const download = async () => {
       link.click()
     } finally { URL.revokeObjectURL(url) }
   } catch {
-    downloadError.value = 'Could not download the CSV. Try again.'
+    downloadError.value = tr('Could not download the CSV. Try again.')
   } finally { downloading.value = false }
 }
 </script>
@@ -64,44 +65,44 @@ const download = async () => {
 <template>
   <div class="app-page">
     <div class="app-page-header">
-      <router-link class="inline-flex text-gray-600 no-underline" :to="{ name: 'songs' }" aria-label="Back to songs">
+      <router-link class="inline-flex text-gray-600 no-underline" :to="{ name: 'songs' }" :aria-label="tr('Back to songs')">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>
       </router-link>
-      <h1 class="grow">CCLI report</h1>
-      <Button :disabled="!canDownload" @click="download">{{ downloading ? 'Downloading…' : 'Download CSV' }}</Button>
+      <h1 class="grow">{{ tr('CCLI report') }}</h1>
+      <Button :disabled="!canDownload" @click="download">{{ downloading ? tr('Downloading…') : tr('Download CSV') }}</Button>
     </div>
     <div class="app-page-section space-y-4">
       <p v-if="downloadError" class="text-sm text-rose-700" role="alert">{{ downloadError }}</p>
       <form class="flex max-w-xl flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4" @submit.prevent="load">
         <DateRangeFields v-model:start="start" v-model:end="end" class="w-full sm:flex-1" />
-        <Button type="submit" class="min-h-11">Update</Button>
+        <Button type="submit" class="min-h-11">{{ tr('Update') }}</Button>
       </form>
-      <p class="text-sm text-gray-500">Counts songs on saved plans. Cancelled dates are left out.</p>
-      <LoadingIndicator v-if="loading" label="Loading report…" />
+      <p class="text-sm text-gray-500">{{ tr('Counts songs on saved plans. Cancelled dates are left out.') }}</p>
+      <LoadingIndicator v-if="loading" :label="tr('Loading report…')" />
       <div v-else-if="loadError" class="app-empty-state" role="alert">
-        {{ loadError }} <button type="button" class="app-link-btn" @click="load">Try again</button>
+        {{ loadError }} <button type="button" class="app-link-btn" @click="load">{{ tr('Try again') }}</button>
       </div>
-      <p v-else-if="!current" role="status">Select Update to see and download the report for these dates.</p>
+      <p v-else-if="!current" role="status">{{ tr('Select Update to see and download the report for these dates.') }}</p>
       <div v-else class="app-panel">
-        <p class="p-4 text-sm">{{ rows.length }} distinct songs · {{ rows.reduce((total, row) => total + row.timesUsed, 0) }} uses · {{ rows.filter(row => !row.ccliNumber).length }} without a CCLI number</p>
+        <p class="p-4 text-sm">{{ rows.length }} {{ tr('distinct songs ·') }} {{ rows.reduce((total, row) => total + row.timesUsed, 0) }} {{ tr('uses ·') }} {{ rows.filter(row => !row.ccliNumber).length }} {{ tr('without a CCLI number') }}</p>
         <table class="app-data-table">
           <thead>
             <tr>
-              <th>Song</th>
-              <th>CCLI number</th>
-              <th>Times used</th>
-              <th>Last used</th>
+              <th>{{ tr('Song') }}</th>
+              <th>{{ tr('CCLI number') }}</th>
+              <th>{{ tr('Times used') }}</th>
+              <th>{{ tr('Last used') }}</th>
             </tr>
           </thead>
           <tbody>
             <tr v-if="rows.length === 0">
-              <td colspan="4" class="text-gray-500">No songs were used in this range.</td>
+              <td colspan="4" class="text-gray-500">{{ tr('No songs were used in this range.') }}</td>
             </tr>
             <tr v-for="row in rows" :key="row.songId">
               <td><router-link class="no-underline" :to="{ name: 'song', params: { id: row.songId } }">{{ row.name }}</router-link></td>
               <td>{{ row.ccliNumber }}</td>
               <td>{{ row.timesUsed }}</td>
-              <td>{{ row.lastUsed ? dayjs(row.lastUsed).format('D MMM YYYY') : '' }}</td>
+              <td>{{ row.lastUsed ? dayjs(row.lastUsed).locale(language).format('D MMM YYYY') : '' }}</td>
             </tr>
           </tbody>
         </table>

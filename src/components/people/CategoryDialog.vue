@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, inject, onMounted, ref } from 'vue'
 import type { AxiosInstance } from 'axios'
 import Dialog from '@/components/Widgets/Dialog.vue'
@@ -75,15 +76,15 @@ async function save() {
     if (remaining.length) {
       retrying.value = true
       emit('partial', remaining)
-      error.value = 'Could not update ' + remaining.length + (remaining.length === 1 ? ' profile.' : ' profiles.') + ' Retry to update only the remaining people.'
+      error.value = tr('Could not update ') + remaining.length + (remaining.length === 1 ? ' profile.' : ' profiles.') + ' Retry to update only the remaining people.'
       return
     }
     const label = categories.value.find(c => c.id === category)?.name
     emit('saved', 'Assigned “' + label + '” to ' + ids.length + (ids.length === 1 ? ' person.' : ' people.'))
   } catch (e) {
     const status = (e as { response?: { status?: number } }).response?.status
-    error.value = status === 409 ? 'That category already exists. Check for an inactive category or choose another name.'
-      : status === 403 ? 'You do not have permission to create categories.' : 'Could not create this category. Please try again.'
+    error.value = status === 409 ? tr('That category already exists. Check for an inactive category or choose another name.')
+      : status === 403 ? tr('You do not have permission to create categories.') : tr('Could not create this category. Please try again.')
   } finally {
     busy.value = false
   }
@@ -91,41 +92,41 @@ async function save() {
 </script>
 
 <template>
-  <Dialog :show="true" :title="assigning ? 'Assign category' : 'People categories'" is-form @close="!busy && emit('close')" @submit="save">
+  <Dialog :show="true" :title="assigning ? tr('Assign category') : tr('People categories')" is-form @close="!busy && emit('close')" @submit="save">
     <div class="space-y-4 text-sm text-slate-600">
-      <p v-if="assigning">{{ ids.length }} {{ ids.length === 1 ? 'person' : 'people' }} selected. Existing categories will be kept.</p>
-      <p v-else>Select people in the directory to assign a category. Each person can have more than one.</p>
-      <p v-if="loading" role="status">Loading categories…</p>
-      <p v-else-if="failed" role="alert">Could not load categories. <button type="button" class="app-link-btn" @click="load">Retry</button></p>
+      <p v-if="assigning">{{ ids.length }} {{ ids.length === 1 ? 'person' : 'people' }} {{ tr('selected. Existing categories will be kept.') }}</p>
+      <p v-else>{{ tr('Select people in the directory to assign a category. Each person can have more than one.') }}</p>
+      <p v-if="loading" role="status">{{ tr('Loading categories…') }}</p>
+      <p v-else-if="failed" role="alert">{{ tr('Could not load categories.') }} <button type="button" class="app-link-btn" @click="load">{{ tr('Retry') }}</button></p>
       <template v-else>
         <p v-if="!categories.length" class="rounded-lg bg-slate-50 p-3">
-          No categories yet. {{ canCreate ? 'Create your first category below.' : 'Ask someone with permission to create a category first.' }}
+          {{ tr('No categories yet.') }} {{ canCreate ? tr('Create your first category below.') : tr('Ask someone with permission to create a category first.') }}
         </p>
-        <ul v-else-if="!assigning" class="flex max-h-48 flex-wrap gap-2 overflow-auto" aria-label="Active categories">
+        <ul v-else-if="!assigning" class="flex max-h-48 flex-wrap gap-2 overflow-auto" :aria-label="tr('Active categories')">
           <li v-for="c in categories" :key="c.id" class="rounded-md bg-sky-50 px-2 py-1 text-sky-800 wrap-anywhere">{{ c.name }}</li>
         </ul>
         <label v-else-if="!creating" class="block">
-          <span class="app-label">Category</span>
+          <span class="app-label">{{ tr('Category') }}</span>
           <select v-model="categoryId" required :disabled="busy || retrying" class="app-field w-full">
-            <option value="" disabled>Choose a category</option>
+            <option value="" disabled>{{ tr('Choose a category') }}</option>
             <option v-for="c in categories" :key="c.id" :value="c.id">{{ c.name }}</option>
           </select>
         </label>
         <label v-if="creating" class="block">
-          <span class="app-label">New category name</span>
-          <input v-model="name" class="app-field w-full" placeholder="e.g. Newcomers" required :disabled="busy" />
-          <span v-if="duplicate" role="alert" class="block mt-2 text-rose-700">This category already exists.</span>
+          <span class="app-label">{{ tr('New category name') }}</span>
+          <input v-model="name" class="app-field w-full" :placeholder="tr('e.g. Newcomers')" required :disabled="busy" />
+          <span v-if="duplicate" role="alert" class="block mt-2 text-rose-700">{{ tr('This category already exists.') }}</span>
         </label>
         <button v-if="assigning && canCreate && categories.length && !retrying" type="button" class="app-link-btn"
-          :disabled="busy" @click="creating = !creating; error = ''">{{ creating ? 'Choose an existing category' : '+ Create a category' }}</button>
+          :disabled="busy" @click="creating = !creating; error = ''">{{ creating ? tr('Choose an existing category') : tr('+ Create a category') }}</button>
         <p v-if="error" role="alert" class="text-rose-700">{{ error }}</p>
       </template>
     </div>
     <template #controls>
       <div class="flex flex-wrap justify-end items-center gap-3">
-        <Button stealth :disabled="busy" @click="emit('close')">{{ assigning || canCreate ? 'Cancel' : 'Close' }}</Button>
+        <Button stealth :disabled="busy" @click="emit('close')">{{ assigning || canCreate ? tr('Cancel') : tr('Close') }}</Button>
         <Button v-if="!failed && !loading && (creating || (assigning && categories.length))" type="submit" :show-loader="busy" :disabled="!ready">
-          {{ retrying ? 'Retry' : creating ? (assigning ? 'Create and assign' : 'Create category') : 'Assign category' }}
+          {{ retrying ? tr('Retry') : creating ? (assigning ? tr('Create and assign') : tr('Create category')) : tr('Assign category') }}
         </Button>
       </div>
     </template>

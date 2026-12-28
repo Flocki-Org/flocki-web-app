@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, inject, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 
@@ -92,7 +93,7 @@ defineExpose({ commit: () => add() })
         :aria-activedescendant="showSuggestions && active >= 0 ? `${id}-option-${active}` : undefined"
         @focus="focused = true" @blur="focused = false" @keydown="onKey"
       />
-      <button type="button" :disabled="disabled || !text.trim()" class="app-link-btn shrink-0 disabled:opacity-40" :aria-label="`Add ${label.toLowerCase()}`" @mousedown.prevent @click="add()">Add</button>
+      <button type="button" :disabled="disabled || !text.trim()" class="app-link-btn shrink-0 disabled:opacity-40" :aria-label="`Add ${label.toLowerCase()}`" @mousedown.prevent @click="add()">{{ tr('Add') }}</button>
       <ul v-if="showSuggestions" :id="`${id}-options`" role="listbox" :aria-label="`${label} suggestions`" class="absolute left-0 right-0 top-full z-10 mt-1 max-h-40 overflow-auto rounded-lg border border-gray-200 bg-white p-1 shadow-md">
         <li v-for="(choice, index) in suggestions" :id="`${id}-option-${index}`" :key="choice" role="option" :aria-selected="index === active" class="cursor-pointer rounded px-3 py-2 text-sm hover:bg-gray-100" :class="{ 'bg-gray-100': index === active }" @mousedown.prevent @click="add(choice)">{{ choice }}</li>
       </ul>

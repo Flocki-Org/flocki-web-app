@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router'
 import { accessIdentity } from '@/accessSession'
@@ -148,32 +149,32 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', clickOutside))
       <svg class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" viewBox="0 0 24 24" aria-hidden="true">
         <path fill="currentColor" d="M9.5 3a6.5 6.5 0 1 0 4 11.6L20 21l1-1-6.4-6.5A6.5 6.5 0 0 0 9.5 3m0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9"/>
       </svg>
-      <input ref="input" v-model="text" type="search" role="combobox" aria-label="Search Flocki"
+      <input ref="input" v-model="text" type="search" role="combobox" :aria-label="tr('Search Flocki')"
         aria-autocomplete="list" aria-controls="global-search-results" :aria-expanded="isOpen && query.length > 0"
         :aria-activedescendant="active >= 0 ? 'global-hit-' + active : undefined"
-        maxlength="100" autocomplete="off" placeholder="Search Flocki…"
+        maxlength="100" autocomplete="off" :placeholder="tr('Search Flocki…')"
         class="block h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-2 text-sm text-slate-900 outline-none focus:border-sky-500 focus:bg-white"
         @focus="isOpen = true" @input="isOpen = true" @keydown.down.prevent="move(1)" @keydown.up.prevent="move(-1)">
     </form>
 
     <div v-if="isOpen && query.length" class="absolute inset-x-2 top-full z-30 mt-2 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl sm:inset-x-0">
-      <p v-if="query.length < 2" role="status" class="px-4 py-3 text-sm text-slate-500">Type at least two characters to search.</p>
-      <p v-else-if="busy" role="status" class="px-4 py-3 text-sm text-slate-500">Searching Flocki…</p>
+      <p v-if="query.length < 2" role="status" class="px-4 py-3 text-sm text-slate-500">{{ tr('Type at least two characters to search.') }}</p>
+      <p v-else-if="busy" role="status" class="px-4 py-3 text-sm text-slate-500">{{ tr('Searching Flocki…') }}</p>
       <div v-else-if="failed" class="px-4 py-3 text-sm">
-        <span role="status" class="text-slate-600">Search couldn’t load.</span>
-        <button type="button" class="ml-2 font-medium text-sky-700 underline" @click="retry++">Try again</button>
+        <span role="status" class="text-slate-600">{{ tr('Search couldn’t load.') }}</span>
+        <button type="button" class="ml-2 font-medium text-sky-700 underline" @click="retry++">{{ tr('Try again') }}</button>
       </div>
-      <p v-else-if="!hits.length" role="status" class="px-4 py-3 text-sm text-slate-600">No results for “{{ query }}”.</p>
+      <p v-else-if="!hits.length" role="status" class="px-4 py-3 text-sm text-slate-600">{{ tr('No results for “') }}{{ query }}”.</p>
       <div v-if="hits.length && !busy" class="flex items-center justify-between border-b border-slate-200 px-4 py-2.5">
-        <span class="text-xs font-semibold text-slate-700" role="status">{{ hits.length }} {{ hits.length === 1 ? 'result' : 'results' }} shown</span>
-        <span class="hidden text-xs text-slate-500 sm:inline" aria-hidden="true">↑ ↓ Navigate <span class="mx-1">·</span> ↵ Open</span>
+        <span class="text-xs font-semibold text-slate-700" role="status">{{ hits.length }} {{ hits.length === 1 ? 'result' : 'results' }} {{ tr('shown') }}</span>
+        <span class="hidden text-xs text-slate-500 sm:inline" aria-hidden="true">{{ tr('↑ ↓ Navigate') }} <span class="mx-1">·</span> {{ tr('↵ Open') }}</span>
       </div>
-      <div v-show="hits.length && !busy" ref="resultsList" id="global-search-results" role="listbox" aria-label="Search results"
+      <div v-show="hits.length && !busy" ref="resultsList" id="global-search-results" role="listbox" :aria-label="tr('Search results')"
         class="max-h-[min(57dvh,32rem)] overflow-y-auto overscroll-contain" @scroll.passive="updateOverflow">
         <div ref="resultsContent" role="presentation">
-          <div v-for="[kind, rows] of sections" :key="kind" role="group" :aria-label="labels[kind]">
+          <div v-for="[kind, rows] of sections" :key="kind" role="group" :aria-label="tr(labels[kind])">
             <div aria-hidden="true" class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs font-semibold text-slate-600">
-              <span>{{ labels[kind] }}</span>
+              <span>{{ tr(labels[kind]) }}</span>
               <span class="rounded-full bg-white px-2 py-0.5 tabular-nums ring-1 ring-inset ring-slate-200">{{ rows.length }}</span>
             </div>
             <button v-for="hit in rows" :id="'global-hit-' + hit.index" :key="hit.index" type="button" role="option"
@@ -199,7 +200,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', clickOutside))
       </div>
       <div v-if="hasMoreBelow && hits.length && !busy" aria-hidden="true"
         class="flex items-center justify-center gap-1.5 border-t border-sky-100 bg-sky-50 px-3 py-2 text-xs font-semibold text-sky-800">
-        More results below
+        {{ tr('More results below') }}
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round" stroke-linejoin="round" class="h-3.5 w-3.5"><path d="m6 9 6 6 6-6"/></svg>
       </div>

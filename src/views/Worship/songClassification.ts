@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 export interface SongClassification {
   themes: string[]
   tags: string[]
@@ -6,9 +7,9 @@ export interface SongClassification {
 }
 
 export const classificationFields = [
-  { key: 'themes', kind: 'themes', label: 'Themes', example: 'e.g. Substitutionary Atonement' },
-  { key: 'tags', kind: 'tags', label: 'Planning tags', example: 'e.g. Easter' },
-  { key: 'scriptureReferences', kind: 'scripture_references', label: 'Scripture', example: 'e.g. John 10:27-29' },
+  { key: 'themes', kind: 'themes', get label() { return tr('Themes') }, example: 'e.g. Substitutionary Atonement' },
+  { key: 'tags', kind: 'tags', get label() { return tr('Planning tags') }, example: 'e.g. Easter' },
+  { key: 'scriptureReferences', kind: 'scripture_references', get label() { return tr('Scripture') }, example: 'e.g. John 10:27-29' },
 ] as const
 
 export function classificationPreview(song: Partial<SongClassification>) {

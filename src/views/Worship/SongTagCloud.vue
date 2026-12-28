@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import type { AxiosInstance } from 'axios'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -60,23 +61,23 @@ function fontSize(count: number) {
 <template>
   <section class="app-panel tag-cloud-panel p-4 sm:p-6" aria-labelledby="tag-cloud-title">
     <header class="space-y-1">
-      <h2 id="tag-cloud-title" class="text-lg font-semibold">Browse song tags</h2>
-      <p class="text-sm text-gray-600">Bigger labels appear on more songs. Pick one to filter the library.</p>
+      <h2 id="tag-cloud-title" class="text-lg font-semibold">{{ tr('Browse song tags') }}</h2>
+      <p class="text-sm text-gray-600">{{ tr('Bigger labels appear on more songs. Pick one to filter the library.') }}</p>
     </header>
-    <div class="my-4 flex flex-wrap items-center gap-2" role="group" aria-label="Label category">
+    <div class="my-4 flex flex-wrap items-center gap-2" role="group" :aria-label="tr('Label category')">
       <button v-for="category in categories" :key="category.value" type="button"
         class="cloud-category" :aria-pressed="category.value === kind" @click="kind = category.value">
         {{ category.title }}
       </button>
     </div>
-    <LoadingIndicator v-if="loading" label="Loading song tags…" />
+    <LoadingIndicator v-if="loading" :label="tr('Loading song tags…')" />
     <p v-else-if="failed" role="alert" class="text-sm">
-      Couldn’t load the tags. <button class="underline" type="button" @click="load()">Try again</button>
+      {{ tr('Couldn’t load the tags.') }} <button class="underline" type="button" @click="load()">{{ tr('Try again') }}</button>
     </p>
-    <p v-else-if="!entries.length" class="text-sm text-gray-600">No labels in this category yet.</p>
+    <p v-else-if="!entries.length" class="text-sm text-gray-600">{{ tr('No labels in this category yet.') }}</p>
     <template v-else>
-      <input v-model="term" class="app-field mb-4 max-w-xs" aria-label="Find a label" placeholder="Find a label…" />
-      <p v-if="!visible.length" class="text-sm text-gray-600">No labels match.</p>
+      <input v-model="term" class="app-field mb-4 max-w-xs" :aria-label="tr('Find a label')" :placeholder="tr('Find a label…')" />
+      <p v-if="!visible.length" class="text-sm text-gray-600">{{ tr('No labels match.') }}</p>
       <ul v-else class="flex max-h-72 flex-wrap content-start items-center gap-2 overflow-y-auto p-1">
         <li v-for="entry in visible" :key="entry.label">
           <button type="button" class="cloud-label"

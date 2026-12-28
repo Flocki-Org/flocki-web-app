@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import { computed, ref } from "vue";
 import AvatarBadge from "@/components/AvatarBadge.vue";
 import dayjs from "dayjs";
@@ -89,7 +90,7 @@ function selectGroup(id: number) {
   group.value = id;
   if (id && managed.value.has(id)) reportGroup.value = id;
 }
-const date = (m: Meeting) => dayjs(m.date).format("ddd, D MMM YYYY");
+const date = (m: Meeting) => dayjs(m.date).locale(language.value).format("ddd, D MMM YYYY");
 const time = (m: Meeting) => m.time?.slice(0, 5) || "All day";
 const modes: Record<string, string> = {
   group: "Group register",
@@ -107,7 +108,7 @@ const matches = computed(() =>
         m.groupName,
         m.date,
         date(m),
-        dayjs(m.date).format("dddd D MMMM YYYY"),
+        dayjs(m.date).locale(language.value).format("dddd D MMMM YYYY"),
         dayjs(m.date).format("DD/MM/YYYY"),
         modes[m.mode],
       ]
@@ -151,15 +152,15 @@ const individual = computed(() =>
 </script>
 <template>
   <header class="spread title-row">
-    <h1 tabindex="-1">Attendance</h1>
+    <h1 tabindex="-1">{{ tr('Attendance') }}</h1>
     <select
       v-if="showGroups"
       class="field group-picker"
-      aria-label="Group"
+      :aria-label="tr('Group')"
       :value="tab === 'Registers' ? group : active"
       @change="selectGroup(Number(($event.target as HTMLSelectElement).value))"
     >
-      <option v-if="tab === 'Registers'" :value="0">All meetings</option>
+      <option v-if="tab === 'Registers'" :value="0">{{ tr('All meetings') }}</option>
       <option
         v-for="[id, name] in tab === 'Registers' ? groups : managed"
         :key="id"
@@ -169,18 +170,18 @@ const individual = computed(() =>
       </option>
     </select>
   </header>
-  <nav v-if="managed.size" class="sections" aria-label="Attendance">
+  <nav v-if="managed.size" class="sections" :aria-label="tr('Attendance')">
     <button
       v-for="[label, icon] in tabs"
       :key="label"
       :aria-current="tab === label ? 'page' : undefined"
       @click="tab = label"
     >
-      <Icon :name="icon" />{{ label }}
+      <Icon :name="icon" />{{ tr(label) }}
     </button>
   </nav>
   <p v-if="busy && !rows.length" role="status" class="blank">
-    Loading meetings…
+    {{ tr('Loading meetings…') }}
   </p>
   <template v-else-if="tab === 'Registers'">
     <div
@@ -221,9 +222,9 @@ const individual = computed(() =>
             <Icon name="clock" />{{
               next.draft
                 ? next.published
-                  ? "Correction in progress"
-                  : "Continue your draft"
-                : "Ready to record"
+                  ? tr('Correction in progress')
+                  : tr('Continue your draft')
+                : tr('Ready to record')
             }}
           </div>
           <h2>{{ next.title }}</h2>
@@ -234,7 +235,7 @@ const individual = computed(() =>
             <Icon name="calendar" />{{ date(next) }} · {{ time(next) }}
           </p>
           <button class="action" @click="emit('open', next)">
-            {{ next.draft ? "Continue" : "Take" }} attendance
+            {{ next.draft ? tr('Continue') : tr('Take') }} {{ tr('attendance') }}
             <Icon name="arrow" />
           </button>
         </div>
@@ -261,7 +262,7 @@ const individual = computed(() =>
               stroke-linecap="round"
             />
           </svg>
-          <b>{{ marked }} of {{ next.members.length }}</b> marked
+          <b>{{ marked }} {{ tr('of') }} {{ next.members.length }}</b> {{ tr('marked') }}
         </div>
       </section>
       <section v-else-if="!failed" class="card pad caught">
@@ -270,15 +271,15 @@ const individual = computed(() =>
           <h2>
             {{
               scoped.length
-                ? "Attendance is up to date"
-                : "No meetings in this period"
+                ? tr('Attendance is up to date')
+                : tr('No meetings in this period')
             }}
           </h2>
           <p>
             {{
               scoped.length
-                ? "No outstanding registers for these dates."
-                : "Load earlier dates to find a past meeting."
+                ? tr('No outstanding registers for these dates.')
+                : tr('Load earlier dates to find a past meeting.')
             }}
           </p>
         </div>
@@ -287,11 +288,11 @@ const individual = computed(() =>
         class="card pad snapshot"
         v-if="preview.length && (!group || managed.has(group))"
       >
-        <h2>Group attendance</h2>
+        <h2>{{ tr('Group attendance') }}</h2>
         <div class="metric">
           <strong>{{ attendanceRate(preview).rate }}</strong
           ><span
-            >{{ managed.get(active!) }}<br />Last {{ preview.length }}
+            >{{ managed.get(active!) }}<br />{{ tr('Last') }} {{ preview.length }}
             {{ preview.length === 1 ? "report" : "reports" }}</span
           >
         </div>
@@ -306,30 +307,30 @@ const individual = computed(() =>
                 height: m.members?.length ? attendanceRate([m]).rate : '0%',
               }"
             ></i
-            ><span>{{ dayjs(m.date).format("D MMM") }}</span>
+            ><span>{{ dayjs(m.date).locale(language).format("D MMM") }}</span>
           </div>
         </div>
       </section>
     </div>
     <div class="spread tools">
-      <h2>Meetings</h2>
+      <h2>{{ tr('Meetings') }}</h2>
       <div class="controls">
         <label class="field finder"
           ><Icon name="search" /><input
             v-model="query"
             type="search"
-            placeholder="Search"
-            aria-label="Search meetings"
+            :placeholder="tr('Search')"
+            :aria-label="tr('Search meetings')"
         /></label>
-        <select class="field" v-model="filter" aria-label="Meeting status">
-          <option value="All">All statuses</option>
-          <option value="To do">To do ({{ outstanding.length }})</option>
+        <select class="field" v-model="filter" :aria-label="tr('Meeting status')">
+          <option value="All">{{ tr('All statuses') }}</option>
+          <option value="To do">{{ tr('To do (') }}{{ outstanding.length }})</option>
           <option>Complete</option>
           <option>Tracking off</option>
         </select>
       </div>
     </div>
-    <section class="card list" aria-label="Meetings">
+    <section class="card list" :aria-label="tr('Meetings')">
       <button
         class="item"
         v-for="m in matches"
@@ -337,7 +338,7 @@ const individual = computed(() =>
         @click="emit('open', m)"
       >
         <span class="calendar" aria-hidden="true"
-          ><span>{{ dayjs(m.date).format("MMM") }}</span
+          ><span>{{ dayjs(m.date).locale(language).format("MMM") }}</span
           >{{ dayjs(m.date).format("D") }}</span
         >
         <span class="grow"
@@ -363,7 +364,7 @@ const individual = computed(() =>
         <Icon name="next" />
       </button>
       <p v-if="!matches.length && !failed" class="blank">
-        No matching meetings in this period.
+        {{ tr('No matching meetings in this period.') }}
       </p>
     </section>
   </template>
@@ -371,24 +372,24 @@ const individual = computed(() =>
     <div class="spread tools">
       <h2>{{ managed.get(active!) }}</h2>
       <small
-        >{{ reports.length }} completed ·
-        {{ history.filter(due).length }} outstanding</small
+        >{{ reports.length }} {{ tr('completed ·') }}
+        {{ history.filter(due).length }} {{ tr('outstanding') }}</small
       >
     </div>
     <p v-if="!reports.length" class="card blank">
-      Complete a group register to see attendance here.
+      {{ tr('Complete a group register to see attendance here.') }}
     </p>
     <template v-else-if="tab === 'Trends'">
       <section class="card pad metrics">
         <div>
-          <small>Regular attendance</small><strong>{{ rate.rate }}</strong
+          <small>{{ tr('Regular attendance') }}</small><strong>{{ rate.rate }}</strong
           ><small
-            >{{ rate.present }} of {{ rate.expected }} expected visits</small
+            >{{ rate.present }} {{ tr('of') }} {{ rate.expected }} {{ tr('expected visits') }}</small
           >
         </div>
         <div>
-          <small>Guest visits</small><strong>{{ guests }}</strong
-          ><small>Named and anonymous</small>
+          <small>{{ tr('Guest visits') }}</small><strong>{{ guests }}</strong
+          ><small>{{ tr('Named and anonymous') }}</small>
         </div>
       </section>
       <section class="card list">
@@ -405,8 +406,8 @@ const individual = computed(() =>
               {{ totals(m.published!, m.mode).first }}
               {{
                 totals(m.published!, m.mode).first === 1
-                  ? "first visit"
-                  : "first visits"
+                  ? tr('first visit')
+                  : tr('first visits')
               }}</small
             ></span
           >
@@ -415,13 +416,13 @@ const individual = computed(() =>
               :value="attendanceRate([m]).present"
               :max="m.members?.length || 1"
             />{{ attendanceRate([m]).present }} /
-            {{ m.members?.length }} regulars</span
+            {{ m.members?.length }} {{ tr('regulars') }}</span
           ><Icon name="next" />
         </button>
       </section>
     </template>
     <section v-else class="card list">
-      <p v-if="!people.length" class="blank">No regulars on these registers.</p>
+      <p v-if="!people.length" class="blank">{{ tr('No regulars on these registers.') }}</p>
       <button
         v-for="{ person, entries } in people"
         :key="person.id"
@@ -435,11 +436,11 @@ const individual = computed(() =>
         <span class="grow"
           ><b>{{ person.name }}</b
           ><small
-            >{{ entries.filter((e) => e.mark === 1).length }} of
-            {{ entries.length }} present<template
+            >{{ entries.filter((e) => e.mark === 1).length }} {{ tr('of') }}
+            {{ entries.length }} {{ tr('present') }}<template
               v-if="streak(history, person.id)"
             >
-              · {{ streak(history, person.id) }} consecutive
+              · {{ streak(history, person.id) }} {{ tr('consecutive') }}
               {{
                 streak(history, person.id) === 1 ? "absence" : "absences"
               }}</template
@@ -452,24 +453,24 @@ const individual = computed(() =>
             done: entries[0]?.mark === 1,
             waiting: entries[0]?.mark === 2,
           }"
-          >{{ labels[entries[0]?.mark || 0] }}</span
+          >{{ tr(labels[entries[0]?.mark || 0]) }}</span
         ><Icon name="next" />
       </button>
     </section>
   </template>
   <div class="spread load-more">
     <small
-      >{{ dayjs(end).subtract(89, "day").format("D MMM YYYY") }} –
-      {{ dayjs(until).format("D MMM YYYY") }}</small
+      >{{ dayjs(end).subtract(89, "day").locale(language).format("D MMM YYYY") }} –
+      {{ dayjs(until).locale(language).format("D MMM YYYY") }}</small
     ><button :disabled="busy" @click="emit('older')">
-      Load previous 90 days
+      {{ tr('Load previous 90 days') }}
     </button>
   </div>
   <dialog ref="historyDialog" aria-labelledby="history-name">
     <div class="spread">
       <h2 id="history-name">{{ member?.name }}</h2>
       <button
-        aria-label="Close history"
+        :aria-label="tr('Close history')"
         class="icon-only"
         @click="historyDialog?.close()"
       >
@@ -488,7 +489,7 @@ const individual = computed(() =>
       <span class="grow"
         >{{ date(meeting)
         }}<small>{{ meeting.title }} · {{ time(meeting) }}</small></span
-      >{{ labels[mark] }}<Icon name="next" />
+      >{{ tr(labels[mark]) }}<Icon name="next" />
     </button>
   </dialog>
 </template>

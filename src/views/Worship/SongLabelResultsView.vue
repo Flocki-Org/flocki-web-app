@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, inject, onBeforeUnmount, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
@@ -75,28 +76,28 @@ function detail(id: number) {
   <div class="app-page">
     <div class="app-page-section space-y-4">
       <RouterLink :to="{ name: 'songs' }" class="inline-flex items-center gap-2 text-sm font-semibold text-slate-600 hover:text-indigo-800">
-        <span aria-hidden="true">←</span> Song library
+        <span aria-hidden="true">←</span> {{ tr('Song library') }}
       </RouterLink>
       <header class="rounded-2xl border border-indigo-100 bg-indigo-50/60 px-5 py-5 sm:px-7">
         <p class="text-xs font-semibold uppercase tracking-wide text-indigo-700">
-          {{ label ? songLabelCategories[label.kind] : 'Worship' }} <span v-if="label">· exact label</span>
+          {{ label ? songLabelCategories[label.kind] : tr('Worship') }} <span v-if="label">{{ tr('· exact label') }}</span>
         </p>
         <h1 class="mt-1 break-words text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
-          {{ label?.label || 'Songs by label' }}
+          {{ label?.label || tr('Songs by label') }}
         </h1>
-        <p v-if="label" class="mt-2 text-sm text-slate-600">Only songs assigned this exact label are shown.</p>
+        <p v-if="label" class="mt-2 text-sm text-slate-600">{{ tr('Only songs assigned this exact label are shown.') }}</p>
       </header>
-      <LoadingIndicator v-if="loading" label="Loading songs with this label…" />
-      <p v-else-if="!label" class="app-panel p-5 text-sm text-slate-600">Choose a theme, planning tag or Scripture label to see its songs.</p>
+      <LoadingIndicator v-if="loading" :label="tr('Loading songs with this label…')" />
+      <p v-else-if="!label" class="app-panel p-5 text-sm text-slate-600">{{ tr('Choose a theme, planning tag or Scripture label to see its songs.') }}</p>
       <div v-else-if="failed" role="alert" class="app-panel p-5 text-sm text-slate-700">
-        Couldn’t load songs with this label.
-        <button type="button" class="ml-1 font-semibold text-indigo-700 underline" @click="load">Try again</button>
+        {{ tr('Couldn’t load songs with this label.') }}
+        <button type="button" class="ml-1 font-semibold text-indigo-700 underline" @click="load">{{ tr('Try again') }}</button>
       </div>
-      <section v-else-if="result" class="app-panel overflow-hidden" aria-label="Exact label matches">
+      <section v-else-if="result" class="app-panel overflow-hidden" :aria-label="tr('Exact label matches')">
         <p class="border-b border-slate-100 px-4 py-3 text-sm font-semibold text-slate-700" role="status">
           {{ result.total }} {{ result.total === 1 ? 'song' : 'songs' }}
         </p>
-        <p v-if="!result.items.length" class="p-5 text-sm text-slate-600">No songs are assigned this exact label.</p>
+        <p v-if="!result.items.length" class="p-5 text-sm text-slate-600">{{ tr('No songs are assigned this exact label.') }}</p>
         <ul v-else class="divide-y divide-slate-100">
           <li v-for="song in result.items" :key="song.id">
             <RouterLink :to="detail(song.id)" class="flex min-h-13 items-center gap-3 px-4 py-3 no-underline hover:bg-slate-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-indigo-600">

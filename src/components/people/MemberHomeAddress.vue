@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, onMounted, inject } from 'vue'
 import type { AxiosInstance } from 'axios'
 import Dialog from '@/components/Widgets/Dialog.vue'
@@ -20,7 +21,7 @@ onMounted(async () => {
     if (data) address.value = { ...emptyAddress(), ...data }
     ready.value = true
   } catch {
-    error.value = 'Could not load this address.'
+    error.value = tr('Could not load this address.')
   }
 })
 
@@ -32,7 +33,7 @@ async function save() {
     await axios.put(path, address.value)
     emit('close')
   } catch {
-    error.value = 'Could not save this address.'
+    error.value = tr('Could not save this address.')
   } finally {
     saving.value = false
   }
@@ -44,11 +45,11 @@ async function save() {
     <p v-if="error" role="alert">{{ error }}</p>
     <template v-if="ready">
       <AddressEntry v-if="editable" v-model="address" />
-      <p v-else>{{ [address.building, address.unit, [address.streetNumber, address.street].filter(Boolean).join(' '), address.suburb, address.city, address.postalCode].filter(Boolean).join(', ') || 'No home address' }}</p>
+      <p v-else>{{ [address.building, address.unit, [address.streetNumber, address.street].filter(Boolean).join(' '), address.suburb, address.city, address.postalCode].filter(Boolean).join(', ') || tr('No home address') }}</p>
     </template>
     <template #controls>
-      <button class="app-link-btn" type="button" @click="emit('close')">Close</button>
-      <button v-if="editable && ready" class="app-link-btn" type="button" :disabled="saving" @click="save">Save address</button>
+      <button class="app-link-btn" type="button" @click="emit('close')">{{ tr('Close') }}</button>
+      <button v-if="editable && ready" class="app-link-btn" type="button" :disabled="saving" @click="save">{{ tr('Save address') }}</button>
     </template>
   </Dialog>
 </template>

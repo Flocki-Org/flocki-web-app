@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import { computed } from 'vue'
 import dayjs from 'dayjs'
 import type { Occurrence, PlanItem } from '@/api/events'
@@ -41,42 +42,42 @@ function person(item: PlanItem) {
   return clean(item.personDisplayName) || clean(item.personName)
 }
 function itemTitle(item: PlanItem) {
-  return clean(item.songName) || clean(item.title) || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType))
+  return clean(item.songName) || clean(item.title) || (songNeedsTitle(item) ? tr('Song to be chosen') : planItemLabel(item.itemType))
 }
 </script>
 
 <template>
-  <article class="service-print" aria-label="Printed service plan">
+  <article class="service-print" :aria-label="tr('Printed service plan')">
     <header class="run-header">
-      <p class="run-kicker">{{ statusText }}</p>
+      <p class="run-kicker">{{ tr(statusText) }}</p>
       <h1>{{ title }}</h1>
       <p v-if="occurrence" class="run-date">
-        {{ dayjs(occurrence.date).format('dddd D MMMM YYYY') }}<template v-if="time"> · {{ time }}</template>
+        {{ dayjs(occurrence.date).locale(language).format('dddd D MMMM YYYY') }}<template v-if="time"> · {{ time }}</template>
       </p>
       <p v-if="occurrence?.status === 'cancelled' && clean(occurrence.cancelReason)" class="run-meta">{{ occurrence.cancelReason }}</p>
       <dl v-if="venue || serviceLeader || clean(serviceTheme) || items.length" class="run-facts">
-        <div v-if="serviceLeader && !isTemplate"><dt>Service leader</dt><dd>{{ serviceLeader }}</dd></div>
-        <div v-if="venue"><dt>Venue</dt><dd>{{ venue }}</dd></div>
-        <div v-if="clean(serviceTheme) && !isTemplate"><dt>Service theme</dt><dd>{{ serviceTheme }}</dd></div>
-        <div v-if="items.length"><dt>Planned duration</dt><dd>{{ duration }} min</dd></div>
+        <div v-if="serviceLeader && !isTemplate"><dt>{{ tr('Service leader') }}</dt><dd>{{ serviceLeader }}</dd></div>
+        <div v-if="venue"><dt>{{ tr('Venue') }}</dt><dd>{{ venue }}</dd></div>
+        <div v-if="clean(serviceTheme) && !isTemplate"><dt>{{ tr('Service theme') }}</dt><dd>{{ serviceTheme }}</dd></div>
+        <div v-if="items.length"><dt>{{ tr('Planned duration') }}</dt><dd>{{ duration }} {{ tr('min') }}</dd></div>
       </dl>
     </header>
 
-    <section v-if="primarySermon && !isTemplate" class="sermon-summary" aria-label="Sermon">
-      <p class="run-kicker">Sermon</p>
+    <section v-if="primarySermon && !isTemplate" class="sermon-summary" :aria-label="tr('Sermon')">
+      <p class="run-kicker">{{ tr('Sermon') }}</p>
       <h2 v-if="clean(primarySermon.title)">{{ primarySermon.title }}</h2>
-      <p v-if="clean(primarySermon.scriptureReference)" class="sermon-passage"><span class="sr-only">Passage: </span>{{ primarySermon.scriptureReference }}</p>
-      <p v-if="person(primarySermon)" class="run-meta"><strong>Preacher:</strong> {{ person(primarySermon) }}</p>
+      <p v-if="clean(primarySermon.scriptureReference)" class="sermon-passage"><span class="sr-only">{{ tr('Passage:') }} </span>{{ primarySermon.scriptureReference }}</p>
+      <p v-if="person(primarySermon)" class="run-meta"><strong>{{ tr('Preacher:') }}</strong> {{ person(primarySermon) }}</p>
     </section>
 
     <table v-if="items.length" class="run-order">
-      <caption>Running order</caption>
+      <caption>{{ tr('Running order') }}</caption>
       <colgroup><col class="run-start"><col><col class="run-person"><col class="run-duration"></colgroup>
       <thead><tr>
-        <th scope="col">{{ scheduled ? 'Start' : '#' }}</th>
-        <th scope="col">Item</th>
-        <th scope="col">Assigned to</th>
-        <th scope="col" class="number">Time</th>
+        <th scope="col">{{ scheduled ? tr('Start') : '#' }}</th>
+        <th scope="col">{{ tr('Item') }}</th>
+        <th scope="col">{{ tr('Assigned to') }}</th>
+        <th scope="col" class="number">{{ tr('Time') }}</th>
       </tr></thead>
       <tbody>
         <template v-for="(item, index) in items" :key="index">
@@ -95,22 +96,22 @@ function itemTitle(item: PlanItem) {
             <p class="run-meta">
               <template v-if="itemTitle(item) !== planItemLabel(item.itemType)">{{ planItemLabel(item.itemType) }}</template>
               <template v-if="item.itemType === 'song' && clean(item.songKey || item.songDefaultKey)">
-                {{ itemTitle(item) !== planItemLabel(item.itemType) ? ' · ' : '' }}Key {{ item.songKey || item.songDefaultKey }}
+                {{ itemTitle(item) !== planItemLabel(item.itemType) ? ' · ' : '' }}{{ tr('Key') }} {{ item.songKey || item.songDefaultKey }}
               </template>
               <template v-if="clean(item.scriptureReference)">
                 {{ itemTitle(item) !== planItemLabel(item.itemType) ? ' · ' : '' }}{{ item.scriptureReference }}
               </template>
             </p>
-            <p v-if="clean(item.leaderCue)" class="item-notes"><strong>Leader cue:</strong> {{ item.leaderCue }}</p>
+            <p v-if="clean(item.leaderCue)" class="item-notes"><strong>{{ tr('Leader cue:') }}</strong> {{ item.leaderCue }}</p>
             <p v-if="clean(item.notes)" class="item-notes">{{ item.notes }}</p>
           </td>
           <td>{{ [clean(item.assignedGroupName), person(item)].filter(Boolean).join(' · ') || '—' }}</td>
-          <td class="number">{{ item.duringItemKey || item.durationMinutes == null ? '—' : item.durationMinutes + ' min' }}</td>
+          <td class="number">{{ item.duringItemKey || item.durationMinutes == null ? '—' : item.durationMinutes + tr(' min') }}</td>
         </tr>
         </template>
       </tbody>
     </table>
-    <p v-else class="empty-order">No items have been added to the running order.</p>
+    <p v-else class="empty-order">{{ tr('No items have been added to the running order.') }}</p>
   </article>
 </template>
 

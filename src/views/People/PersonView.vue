@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import './profile.css'
 import MemberActions from './MemberActions.vue'
 import PeopleFlows from './PeopleFlows.vue'
@@ -75,13 +76,13 @@ const handleCroppedImage = (dataUrl) => {
 
 const labelize = (value) => {
   if (!value) return ''
-  return String(value).replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
+  return tr(String(value).replaceAll('_', ' ').replace(/\b\w/g, (letter) => letter.toUpperCase()))
 }
 
 const formatCustomValue = (value) => {
   if (Array.isArray(value)) return value.join(', ')
-  if (value === true) return 'Yes'
-  if (value === false) return 'No'
+  if (value === true) return tr('Yes')
+  if (value === false) return tr('No')
   if (value === null || value === undefined || value === '') return ''
   return String(value)
 }
@@ -217,7 +218,7 @@ const archivePerson = async () => {
     await axios.post(`/people/${person.value.id}/archive`)
     loadPerson(person.value.id)
   } catch {
-    actionError.value = "Couldn't archive this person."
+    actionError.value = tr('Couldn\'t archive this person.')
   }
 }
 
@@ -228,7 +229,7 @@ const restorePerson = async () => {
     await axios.post(`/people/${person.value.id}/restore`)
     loadPerson(person.value.id)
   } catch {
-    actionError.value = "Couldn't restore this person."
+    actionError.value = tr('Couldn\'t restore this person.')
   }
 }
 
@@ -254,7 +255,7 @@ const messageOf = (err: unknown, fallback: string) => {
 
 const addHouseholdMember = async () => {
   if (!person.value || !pickedMember.value) {
-    memberError.value = 'Choose a person.'
+    memberError.value = tr('Choose a person.')
     return
   }
   savingMember.value = true
@@ -305,7 +306,7 @@ const removeHouseholdMember = async (memberId: number, name: string) => {
   const household = householdOf()
   if (!person.value || !household) return
   if (household.leader?.id === memberId) {
-    actionError.value = 'Choose another household leader before removing this person.'
+    actionError.value = tr('Choose another household leader before removing this person.')
     return
   }
   if (!confirm(`Remove ${name} from this household?`)) return
@@ -318,7 +319,7 @@ const removeHouseholdMember = async (memberId: number, name: string) => {
 }
 
 const handleImageUploadFailed = (stage?: string) => {
-  profileImageError.value = stage === 'load' ? "Couldn't open the household photo. Please try again." : 'Uploading of image failed';
+  profileImageError.value = stage === 'load' ? tr('Couldn\'t open the household photo. Please try again.') : tr('Uploading of image failed');
   uploadProfileImage.value = false;
   setTimeout(() => {
     uploadProfileImageFailed.value = false;
@@ -331,43 +332,43 @@ const handleImageUploadFailed = (stage?: string) => {
 </script>
 
 <template>
-  <Toaster message="Saved." type="success" :show="savedNotice" @close="savedNotice = false"></Toaster>
+  <Toaster :message="tr('Saved.')" type="success" :show="savedNotice" @close="savedNotice = false"></Toaster>
   <Toaster :message="actionError" type="error" :show="Boolean(actionError)" @close="actionError = ''"></Toaster>
   <Toaster :message="profileImageError" type="error" :show="uploadProfileImageFailed" @close="uploadProfileImageFailed = false"></Toaster>
-  <Toaster message="New Profile Image Uploaded" type="success" :show="uploadProfileImageSuccess" @close="uploadProfileImageSuccess = false" ></Toaster>
+  <Toaster :message="tr('New Profile Image Uploaded')" type="success" :show="uploadProfileImageSuccess" @close="uploadProfileImageSuccess = false" ></Toaster>
 
-  <LoadingIndicator v-if="isLoadingPerson" label="Loading person…" />
+  <LoadingIndicator v-if="isLoadingPerson" :label="tr('Loading person…')" />
   <div v-else-if="!person" class="app-page">
     <div class="app-page-section">
-      <router-link :to="{ name: 'people' }">Back to people</router-link>
-      <p class="my-4" role="alert">Couldn’t load this profile.</p>
-      <button type="button" class="app-action-secondary" @click="loadPerson(route.params.id)">Retry</button>
+      <router-link :to="{ name: 'people' }">{{ tr('Back to people') }}</router-link>
+      <p class="my-4" role="alert">{{ tr('Couldn’t load this profile.') }}</p>
+      <button type="button" class="app-action-secondary" @click="loadPerson(route.params.id)">{{ tr('Retry') }}</button>
     </div>
   </div>
   <div v-else class="app-page profile-page" id="person">
     <p v-if="unavailable.length" class="rounded-lg bg-amber-50 p-3 text-sm" role="alert">
-      Couldn't load {{ unavailable.join(', ') }}. This profile is incomplete.
-      <button type="button" class="app-link-btn" @click="loadPerson(route.params.id)">Retry</button>
+      {{ tr('Couldn\'t load') }} {{ unavailable.join(', ') }}{{ tr('. This profile is incomplete.') }}
+      <button type="button" class="app-link-btn" @click="loadPerson(route.params.id)">{{ tr('Retry') }}</button>
     </p>
     <div class="app-page-header" @focusout="closeHeaderMenus" @keydown.esc="menuOpen = dropdownVisible = false">
-      <router-link class="grid size-9 shrink-0 place-items-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-sky-700" :to="{ name: 'people' }" aria-label="Back to people">
+      <router-link class="grid size-9 shrink-0 place-items-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-sky-700" :to="{ name: 'people' }" :aria-label="tr('Back to people')">
         <svg style="width:24px;height:24px" viewBox="0 0 24 24">
           <path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z"></path>
         </svg>
       </router-link>
       <div v-if="person" class="relative shrink-0" @keydown.esc="dropdownVisible = false">
-        <button type="button" class="rounded-full" aria-label="Profile photo" :aria-expanded="dropdownVisible" @click="menuOpen = false; toggleDropdown()">
+        <button type="button" class="rounded-full" :aria-label="tr('Profile photo')" :aria-expanded="dropdownVisible" @click="menuOpen = false; toggleDropdown()">
           <PersonAvatar :person="person" size="xl" @error="onProfileImageError" />
         </button>
         <ul v-if="dropdownVisible" class="absolute left-0 top-full z-20 mt-2 w-max text-sm rounded-md border bg-white shadow-lg">
           <li v-if="personImageSrc && !profileImageFailed">
-            <a href="#" class="block px-4 py-2 hover:bg-gray-200" @click.prevent="viewProfileImage">View Profile Image</a>
+            <a href="#" class="block px-4 py-2 hover:bg-gray-200" @click.prevent="viewProfileImage">{{ tr('View Profile Image') }}</a>
           </li>
           <li>
-            <a href="#" class="block px-4 py-2 hover:bg-gray-200" @click.prevent="viewUploadProfileImage">Choose Profile Image</a>
+            <a href="#" class="block px-4 py-2 hover:bg-gray-200" @click.prevent="viewUploadProfileImage">{{ tr('Choose Profile Image') }}</a>
           </li>
           <li v-if="canCropFromHousehold">
-            <a href="#" class="block whitespace-nowrap px-4 py-2 hover:bg-gray-200" @click.prevent="cropFromHousehold">From household photo</a>
+            <a href="#" class="block whitespace-nowrap px-4 py-2 hover:bg-gray-200" @click.prevent="cropFromHousehold">{{ tr('From household photo') }}</a>
           </li>
         </ul>
       </div>
@@ -379,7 +380,7 @@ const handleImageUploadFailed = (stage?: string) => {
         </span>
       </h1>
       <div class="relative shrink-0">
-        <button type="button" class="w-10 h-8 inline-flex justify-center items-center rounded-md border border-sky-400 hover:border-sky-300 text-sky-400 bg-transparent hover:bg-sky-50 transition-all" aria-label="Person actions" :aria-expanded="menuOpen" @click="dropdownVisible = false; menuOpen = !menuOpen">
+        <button type="button" class="w-10 h-8 inline-flex justify-center items-center rounded-md border border-sky-400 hover:border-sky-300 text-sky-400 bg-transparent hover:bg-sky-50 transition-all" :aria-label="tr('Person actions')" :aria-expanded="menuOpen" @click="dropdownVisible = false; menuOpen = !menuOpen">
           <svg style="width:16px;height:16px" viewBox="0 0 24 24">
             <path fill="currentColor" d="M16,12A2,2 0 0,1 18,10A2,2 0 0,1 20,12A2,2 0 0,1 18,14A2,2 0 0,1 16,12M10,12A2,2 0 0,1 12,10A2,2 0 0,1 14,12A2,2 0 0,1 12,14A2,2 0 0,1 10,12M4,12A2,2 0 0,1 6,10A2,2 0 0,1 8,12A2,2 0 0,1 6,14A2,2 0 0,1 4,12Z"></path>
           </svg>
@@ -387,11 +388,11 @@ const handleImageUploadFailed = (stage?: string) => {
         <ul v-if="menuOpen" class="absolute right-0 z-10 mt-1 w-44 rounded-md border border-gray-100 bg-white py-1 text-sm shadow-lg">
           <li v-if="person?.id && hasPermission('roles.view', 'global')">
             <RouterLink :to="{ name: 'users-and-access', query: { person: String(person.id) } }"
-              class="block w-full px-3 py-2 text-left hover:bg-gray-50" @click="menuOpen = false">View effective access</RouterLink>
+              class="block w-full px-3 py-2 text-left hover:bg-gray-50" @click="menuOpen = false">{{ tr('View effective access') }}</RouterLink>
           </li>
-          <li><button type="button" class="block w-full px-3 py-2 text-left hover:bg-gray-50" @click="menuOpen = false; editSection = 'basic'">Edit details</button></li>
-          <li v-if="person?.lifecycleStatus === 'archived'"><button type="button" class="block w-full px-3 py-2 text-left hover:bg-gray-50" @click="restorePerson">Restore person</button></li>
-          <li v-else><button type="button" class="block w-full px-3 py-2 text-left text-red-600 hover:bg-gray-50" @click="archivePerson">Archive person</button></li>
+          <li><button type="button" class="block w-full px-3 py-2 text-left hover:bg-gray-50" @click="menuOpen = false; editSection = 'basic'">{{ tr('Edit details') }}</button></li>
+          <li v-if="person?.lifecycleStatus === 'archived'"><button type="button" class="block w-full px-3 py-2 text-left hover:bg-gray-50" @click="restorePerson">{{ tr('Restore person') }}</button></li>
+          <li v-else><button type="button" class="block w-full px-3 py-2 text-left text-red-600 hover:bg-gray-50" @click="archivePerson">{{ tr('Archive person') }}</button></li>
         </ul>
       </div>
     </div>
@@ -400,8 +401,8 @@ const handleImageUploadFailed = (stage?: string) => {
       <div class="app-detail-primary">
         <div class="profile-card">
           <div class="profile-heading">
-            <h2 class="grow text-gray-700">Basic Information</h2>
-            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" aria-label="Edit basic information" @click="editSection = 'basic'">
+            <h2 class="grow text-gray-700">{{ tr('Basic Information') }}</h2>
+            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" :aria-label="tr('Edit basic information')" @click="editSection = 'basic'">
               <svg style="width:16px;height:16px" viewBox="0 0 24 24">
                 <path fill="currentColor" d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"></path>
               </svg>
@@ -410,28 +411,28 @@ const handleImageUploadFailed = (stage?: string) => {
           <table class="table-auto w-full text-left text-sm">
             <tbody>
               <tr v-if="!isLoadingPerson && (person?.preferredName || person?.title || person?.middleName)">
-                <td>Name</td>
+                <td>{{ tr('Name') }}</td>
                 <td>
                   <span v-if="person.title">{{ person.title }}&nbsp;</span>{{ person.firstName }}
                   <span v-if="person.middleName"> {{ person.middleName }}</span>
                   {{ person.lastName }}
-                  <span v-if="person.preferredName && person.preferredName !== person.firstName" class="text-gray-400"> · goes by {{ person.preferredName }}</span>
+                  <span v-if="person.preferredName && person.preferredName !== person.firstName" class="text-gray-400"> {{ tr('· goes by') }} {{ person.preferredName }}</span>
                 </td>
               </tr>
               <tr>
-                <td>Date of birth</td>
+                <td>{{ tr('Date of birth') }}</td>
                 <td>
-                  <template v-if="!!person.dateOfBirth">{{ $filters.humanDate(person.dateOfBirth) }} ({{ $filters.durationInYearsOrMonths(person.dateOfBirth) }} old)</template><template v-else>—</template>
+                  <template v-if="!!person.dateOfBirth">{{ $filters.humanDate(person.dateOfBirth) }} ({{ $filters.durationInYearsOrMonths(person.dateOfBirth) }} {{ tr('old)') }}</template><template v-else>—</template>
                 </td>
               </tr>
               <tr>
-                <td>Gender</td>
+                <td>{{ tr('Gender') }}</td>
                 <td>
                   {{ person?.gender || '—' }}
                 </td>
               </tr>
               <tr>
-                <td>Marital status</td>
+                <td>{{ tr('Marital status') }}</td>
                 <td>
                   {{ person?.maritalStatus || (person?.marriageDate ? '' : '—') }}
                   <template v-if="!!person.marriageDate">
@@ -440,34 +441,34 @@ const handleImageUploadFailed = (stage?: string) => {
                 </td>
               </tr>
               <tr>
-                <td>Email address</td>
+                <td>{{ tr('Email address') }}</td>
                 <td>
 
                   <ul v-if="person?.emails?.length" class="space-y-1">
                     <li v-for="item in person.emails" :key="item.id || item.email" class="break-all">
                       <a v-if="item.email" class="profile-contact" :href="'mailto:' + item.email">{{ item.email }}</a><span v-else>—</span>
-                      <span v-if="item.isPrimary" class="ml-1 text-xs font-medium text-sky-700">Primary</span>
+                      <span v-if="item.isPrimary" class="ml-1 text-xs font-medium text-sky-700">{{ tr('Primary') }}</span>
                     </li>
                   </ul>
                   <span v-else class="break-all"><a v-if="person?.email" class="profile-contact" :href="'mailto:' + person?.email">{{ person?.email }}</a><span v-else>—</span></span>
                 </td>
               </tr>
               <tr>
-                <td>Phone number</td>
+                <td>{{ tr('Phone number') }}</td>
                 <td>
 
                   <ul v-if="person?.phones?.length" class="space-y-1">
                     <li v-for="item in person.phones" :key="item.id || item.number" class="break-all">
                       <a v-if="item.number" class="profile-contact" :href="'tel:' + item.number">{{ item.number }}</a><span v-else>—</span>
                       <span class="text-gray-400">{{ labelize(item.phoneType) }}</span>
-                      <span v-if="item.isPrimary" class="ml-1 text-xs font-medium text-sky-700">Primary</span>
+                      <span v-if="item.isPrimary" class="ml-1 text-xs font-medium text-sky-700">{{ tr('Primary') }}</span>
                     </li>
                   </ul>
                   <span v-else class="break-all"><a v-if="person?.mobileNumber" class="profile-contact" :href="'tel:' + person?.mobileNumber">{{ person?.mobileNumber }}</a><span v-else>—</span></span>
                 </td>
               </tr>
               <tr>
-                <td>Social profiles</td>
+                <td>{{ tr('Social profiles') }}</td>
                 <td>
                   <template v-if="person?.socialMediaLinks?.length">
                     <a v-for="link in person.socialMediaLinks" :key="link.url" class="mr-3 break-all" :href="link.url" target="_blank" rel="noreferrer">{{ link.type || link.url }}</a>
@@ -476,9 +477,9 @@ const handleImageUploadFailed = (stage?: string) => {
                 </td>
               </tr>
               <tr>
-                <td>Registered</td>
+                <td>{{ tr('Registered') }}</td>
                 <td>
-                  <template v-if="!!person.registeredDate">{{ $filters.humanDate(person.registeredDate) }} ({{ $filters.humanize(person.registeredDate) }} ago)</template><template v-else>—</template>
+                  <template v-if="!!person.registeredDate">{{ $filters.humanDate(person.registeredDate) }} ({{ $filters.humanize(person.registeredDate) }} {{ tr('ago)') }}</template><template v-else>—</template>
                 </td>
               </tr>
             </tbody>
@@ -486,8 +487,8 @@ const handleImageUploadFailed = (stage?: string) => {
         </div>
         <div class="profile-card">
           <div class="profile-heading">
-            <h2 class="grow text-gray-700">Church Life</h2>
-            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" aria-label="Edit church life" @click="editSection = 'church'">
+            <h2 class="grow text-gray-700">{{ tr('Church Life') }}</h2>
+            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" :aria-label="tr('Edit church life')" @click="editSection = 'church'">
               <svg style="width:16px;height:16px" viewBox="0 0 24 24">
                 <path fill="currentColor" d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"></path>
               </svg>
@@ -496,15 +497,15 @@ const handleImageUploadFailed = (stage?: string) => {
           <table class="table-auto w-full text-left text-sm">
             <tbody>
               <tr>
-                <td>Status</td>
+                <td>{{ tr('Status') }}</td>
                 <td>{{ labelize(person?.lifecycleStatus) || '—' }}<span v-if="person?.membershipStatus && person.membershipStatus !== person.lifecycleStatus"> · {{ labelize(person.membershipStatus) }}</span></td>
               </tr>
               <tr>
-                <td>Member since</td>
+                <td>{{ tr('Member since') }}</td>
                 <td>{{ person?.memberSince ? $filters.humanDate(person.memberSince) : '—' }}</td>
               </tr>
               <tr>
-                <td>Baptism</td>
+                <td>{{ tr('Baptism') }}</td>
                 <td>
                   <template v-if="person?.baptismStatus || person?.baptismDate || person?.baptismLocation">
                     {{ labelize(person.baptismStatus) }}
@@ -515,7 +516,7 @@ const handleImageUploadFailed = (stage?: string) => {
                 </td>
               </tr>
               <tr>
-                <td>Categories</td>
+                <td>{{ tr('Categories') }}</td>
                 <td>
                   <div v-if="person?.categories?.length" class="flex flex-wrap gap-1.5">
                     <span v-for="category in person.categories" :key="category.id" class="rounded-full bg-gray-100 px-2.5 py-0.5 text-xs font-medium text-gray-700">{{ category.name }}</span>
@@ -524,9 +525,9 @@ const handleImageUploadFailed = (stage?: string) => {
                 </td>
               </tr>
               <tr>
-                <td>Ministry</td>
+                <td>{{ tr('Ministry') }}</td>
                 <td>
-                  <span v-if="unavailable.includes('ministries')">Unavailable</span>
+                  <span v-if="unavailable.includes('ministries')">{{ tr('Unavailable') }}</span>
                   <ul v-else-if="ministryLinks.length" class="space-y-1">
                     <li v-for="ministry in ministryLinks" :key="ministry.departmentId">
                       <router-link :to="{ name: 'ministry', params: { id: ministry.departmentId } }">{{ ministry.name }}</router-link>
@@ -538,9 +539,9 @@ const handleImageUploadFailed = (stage?: string) => {
                 </td>
               </tr>
               <tr>
-                <td>Groups</td>
+                <td>{{ tr('Groups') }}</td>
                 <td>
-                  <span v-if="unavailable.includes('groups')">Unavailable</span>
+                  <span v-if="unavailable.includes('groups')">{{ tr('Unavailable') }}</span>
                   <ul v-else-if="person?.groups?.length" class="space-y-1">
                     <li v-for="group in person.groups" :key="group.groupId">
                       <router-link :to="{ name: 'group', params: { id: group.groupId } }">{{ group.groupName }}</router-link>
@@ -555,8 +556,8 @@ const handleImageUploadFailed = (stage?: string) => {
         </div>
         <div v-if="hasPermission('addresses.view') || person?.canEditHomeAddress" class="profile-card">
           <div class="profile-heading">
-            <h2 class="grow text-gray-700">Address</h2>
-            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" v-if="hasPermission('addresses.edit') || person?.canEditHomeAddress" aria-label="Edit address" @click="editSection = 'address'">
+            <h2 class="grow text-gray-700">{{ tr('Address') }}</h2>
+            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" v-if="hasPermission('addresses.edit') || person?.canEditHomeAddress" :aria-label="tr('Edit address')" @click="editSection = 'address'">
               <svg style="width:16px;height:16px" viewBox="0 0 24 24">
                 <path fill="currentColor" d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"></path>
               </svg>
@@ -568,20 +569,20 @@ const handleImageUploadFailed = (stage?: string) => {
           <div class="address app-panel-pad mb-6 text-sm text-gray-600" v-else-if="person && person.households && person.households[0] && person.households[0].address">
             <AddressDisplay :address="person.households[0].address" addressFormat="[[streetNumber]] [[street]] [[newline]] [[suburb]], [[city]], [[postalCode]]" />
           </div>
-          <p v-else class="app-panel-pad pb-4 text-sm text-gray-500">No address yet.</p>
+          <p v-else class="app-panel-pad pb-4 text-sm text-gray-500">{{ tr('No address yet.') }}</p>
           <MapPreference v-if="accessIdentity?.superadmin && person?.id" :key="person.id" :person-id="person.id" />
 
         </div>
         <div v-if="person" class="profile-card">
           <div class="profile-heading">
-            <h2 class="grow text-gray-700">Emergency contacts</h2>
-            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" aria-label="Edit emergency contacts" @click="editSection = 'emergency'">
+            <h2 class="grow text-gray-700">{{ tr('Emergency contacts') }}</h2>
+            <button type="button" class="w-8 h-8 inline-flex justify-center items-center rounded-md border border-gray-300 hover:border-gray-200 text-gray-400 bg-transparent hover:bg-gray-50 transition-all" :aria-label="tr('Edit emergency contacts')" @click="editSection = 'emergency'">
               <svg style="width:16px;height:16px" viewBox="0 0 24 24">
                 <path fill="currentColor" d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"></path>
               </svg>
             </button>
           </div>
-          <p v-if="!person.emergencyContacts?.length" class="app-panel-pad pb-6 text-sm text-gray-400">No emergency contacts yet.</p>
+          <p v-if="!person.emergencyContacts?.length" class="app-panel-pad pb-6 text-sm text-gray-400">{{ tr('No emergency contacts yet.') }}</p>
           <ul class="divide-y divide-gray-100">
             <li v-for="contact in person.emergencyContacts" :key="contact.id || contact.name" class="px-4 py-3 sm:px-6 lg:px-10">
               <p class="text-sm font-medium text-gray-800">{{ contact.name }}</p>
@@ -601,14 +602,14 @@ const handleImageUploadFailed = (stage?: string) => {
         <div v-if="person" class="profile-card">
           <div class="profile-heading">
             <router-link v-if="person.households?.[0]" class="grow no-underline" :to="{name: 'household', params: {id: person.households[0].id} }">
-              <h2 class="text-gray-700">{{ person.households[0].name || (person.lastName + ' household') }}</h2>
+              <h2 class="text-gray-700">{{ person.households[0].name || (person.lastName + tr(' household')) }}</h2>
             </router-link>
-            <h2 v-else class="grow text-gray-700">Household</h2>
-            <router-link v-if="person.households?.[0]" class="app-link-btn" :to="{ name: 'household', params: { id: person.households[0].id } }">View</router-link>
+            <h2 v-else class="grow text-gray-700">{{ tr('Household') }}</h2>
+            <router-link v-if="person.households?.[0]" class="app-link-btn" :to="{ name: 'household', params: { id: person.households[0].id } }">{{ tr('View') }}</router-link>
           </div>
-          <p v-if="!person.households?.[0]" class="app-panel-pad pb-6 text-sm text-gray-500">This person is not in a household yet. Adding a family member starts one, with this person as the leader.</p>
+          <p v-if="!person.households?.[0]" class="app-panel-pad pb-6 text-sm text-gray-500">{{ tr('This person is not in a household yet. Adding a family member starts one, with this person as the leader.') }}</p>
           <div v-if="householdImageSrc" class="px-4 py-3">
-            <CachedImage class="mx-auto max-h-72 w-full rounded-lg object-contain" :src="householdImageSrc" alt="Household photo" />
+            <CachedImage class="mx-auto max-h-72 w-full rounded-lg object-contain" :src="householdImageSrc" :alt="tr('Household photo')" />
           </div>
           <div>
             <template v-if="!isLoadingPerson && person">
@@ -626,13 +627,13 @@ const handleImageUploadFailed = (stage?: string) => {
                                 <span class="truncate font-medium text-gray-800">{{ householdPerson.firstName + " " + householdPerson.lastName }}</span>
                               </span>
                             </UserProfilePopup>
-                            <span v-if="householdPerson.id === person.households[0].leader?.id" class="shrink-0 whitespace-nowrap rounded-full bg-teal-50 px-2 py-1 text-xs text-teal-800">Leader</span>
+                            <span v-if="householdPerson.id === person.households[0].leader?.id" class="shrink-0 whitespace-nowrap rounded-full bg-teal-50 px-2 py-1 text-xs text-teal-800">{{ tr('Leader') }}</span>
                             <MemberActions v-else :name="householdPerson.firstName + ' ' + householdPerson.lastName">
-                              <router-link class="rounded px-3 py-2 text-left hover:bg-gray-50" :to="{name:'person', params:{id:householdPerson.id}}">View profile</router-link>
-                              <button type="button" class="rounded px-3 py-2 text-left text-red-700 hover:bg-red-50" @click="removeHouseholdMember(householdPerson.id, householdPerson.firstName + ' ' + householdPerson.lastName)">Remove</button>
+                              <router-link class="rounded px-3 py-2 text-left hover:bg-gray-50" :to="{name:'person', params:{id:householdPerson.id}}">{{ tr('View profile') }}</router-link>
+                              <button type="button" class="rounded px-3 py-2 text-left text-red-700 hover:bg-red-50" @click="removeHouseholdMember(householdPerson.id, householdPerson.firstName + ' ' + householdPerson.lastName)">{{ tr('Remove') }}</button>
                             </MemberActions>
                           </div>
-                          <div class="pl-11 text-sm text-gray-400"><p v-if="householdPerson.gender" style="display:inline">{{ householdPerson.gender }} </p><p v-if="householdPerson.dateOfBirth" style="display:inline"> ({{ $filters.durationInYearsOrMonths(householdPerson.dateOfBirth) }} old)</p></div>
+                          <div class="pl-11 text-sm text-gray-400"><p v-if="householdPerson.gender" style="display:inline">{{ householdPerson.gender }} </p><p v-if="householdPerson.dateOfBirth" style="display:inline"> ({{ $filters.durationInYearsOrMonths(householdPerson.dateOfBirth) }} {{ tr('old)') }}</p></div>
                           <div v-if="householdPerson.mobileNumber" class="inline-flex items-center pl-11">
                             <svg class="mr-1 text-gray-400" style="width:14px;height:14px" viewBox="0 0 24 24">
                               <path fill="currentColor" d="M6.62,10.79C8.06,13.62 10.38,15.94 13.21,17.38L15.41,15.18C15.69,14.9 16.08,14.82 16.43,14.93C17.55,15.3 18.75,15.5 20,15.5A1,1 0 0,1 21,16.5V20A1,1 0 0,1 20,21A17,17 0 0,1 3,4A1,1 0 0,1 4,3H7.5A1,1 0 0,1 8.5,4C8.5,5.25 8.7,6.45 9.07,7.57C9.18,7.92 9.1,8.31 8.82,8.59L6.62,10.79Z"></path>
@@ -653,21 +654,21 @@ const handleImageUploadFailed = (stage?: string) => {
               </template>
             </template>
           </div>
-          <div class="border-t border-gray-100 px-4 py-3"><button type="button" class="app-link-btn" @click="openAddMember">+ Add family member</button></div>
+          <div class="border-t border-gray-100 px-4 py-3"><button type="button" class="app-link-btn" @click="openAddMember">{{ tr('+ Add family member') }}</button></div>
         </div>
         <div class="profile-card">
           <div class="profile-heading">
-            <h2 class="grow text-gray-700">Notes</h2>
+            <h2 class="grow text-gray-700">{{ tr('Notes') }}</h2>
           </div>
           <div v-if="person?.pastoralNotes" class="app-panel-pad mb-4">
-            <div class="text-xs font-medium uppercase tracking-wide text-gray-400">Pastoral</div>
+            <div class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ tr('Pastoral') }}</div>
             <p class="mt-1 whitespace-pre-wrap text-sm text-gray-600">{{ person.pastoralNotes }}</p>
           </div>
           <div v-if="person?.biography" class="app-panel-pad mb-6">
-            <div class="text-xs font-medium uppercase tracking-wide text-gray-400">Biography</div>
+            <div class="text-xs font-medium uppercase tracking-wide text-gray-400">{{ tr('Biography') }}</div>
             <p class="mt-1 whitespace-pre-wrap text-sm text-gray-600">{{ person.biography }}</p>
           </div>
-          <p v-if="!person?.pastoralNotes && !person?.biography" class="app-panel-pad mb-6 text-sm text-gray-400">No notes yet.</p>
+          <p v-if="!person?.pastoralNotes && !person?.biography" class="app-panel-pad mb-6 text-sm text-gray-400">{{ tr('No notes yet.') }}</p>
         </div>
       </div>
     </div>
@@ -690,7 +691,7 @@ const handleImageUploadFailed = (stage?: string) => {
     <div class="bg-white p-4 rounded-lg shadow-lg relative w-full max-w-3xl overflow-hidden">
       <button @click="closeProfileImageView" class="absolute top-2 right-2 text-gray-600 hover:text-gray-800 text-2xl">×</button>
       <div class="flex items-center justify-center">
-        <CachedImage :src="personImageSrc" class="w-auto reduce-height" alt="Profile Image" />
+        <CachedImage :src="personImageSrc" class="w-auto reduce-height" :alt="tr('Profile Image')" />
       </div>
     </div>
   </div>
@@ -702,24 +703,24 @@ const handleImageUploadFailed = (stage?: string) => {
                           @imageCropperUploadFailed="handleImageUploadFailed" />
 
     <div v-if="croppedImage">
-      <h2>Cropped Image Preview</h2>
-      <img :src="croppedImage" alt="Cropped Image" />
+      <h2>{{ tr('Cropped Image Preview') }}</h2>
+      <img :src="croppedImage" :alt="tr('Cropped Image')" />
     </div>
   </div>
   <PersonEditor :show="editSection !== null" :section="editSection || 'basic'" :person="person" @close="editSection = null" @saved="onSaved" />
-  <Dialog :show="addingMember" title="Add a family member" :is-form="true" @close="addingMember = false" @submit="addHouseholdMember">
+  <Dialog :show="addingMember" :title="tr('Add a family member')" :is-form="true" @close="addingMember = false" @submit="addHouseholdMember">
     <p v-if="memberError" class="mb-3 text-sm text-red-600">{{ memberError }}</p>
-    <p class="mb-3 text-sm text-gray-500">They join this person's household. The household keeps one address and one leader.</p>
+    <p class="mb-3 text-sm text-gray-500">{{ tr('They join this person\'s household. The household keeps one address and one leader.') }}</p>
     <PersonSearch :exclude-ids="[person?.id, ...(person?.households?.[0]?.people || []).map((member) => member.id)].filter(Boolean)" @select="pickedMember = $event" />
     <p v-if="pickedMember" class="mt-3 text-sm text-gray-800">{{ pickedMember.firstName }} {{ pickedMember.lastName }}</p>
     <div v-if="!person?.households?.[0] && !person?.addresses?.[0]?.id" class="mt-4">
-      <p class="mb-3 text-sm text-gray-500">A new household needs an address.</p>
+      <p class="mb-3 text-sm text-gray-500">{{ tr('A new household needs an address.') }}</p>
       <AddressEntry v-model="householdAddress" />
     </div>
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth @click="addingMember = false">Cancel</Button></div>
-        <Button type="submit" :show-loader="savingMember">Add to household</Button>
+        <div class="grow"><Button stealth @click="addingMember = false">{{ tr('Cancel') }}</Button></div>
+        <Button type="submit" :show-loader="savingMember">{{ tr('Add to household') }}</Button>
       </div>
     </template>
   </Dialog>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import type { AxiosInstance } from 'axios'
 import { computed, inject, ref, watch } from 'vue'
 import { findChartGaps, findPlanGaps, type ReadinessItem, type SongChartDetails } from './servicePlanReadiness'
@@ -59,13 +60,13 @@ watch([open, songKey, retry], async ([shown], _, onCleanup) => {
 <template>
   <details class="rounded-xl border border-slate-200 bg-white" @toggle="open = ($event.currentTarget as HTMLDetailsElement).open">
     <summary class="cursor-pointer rounded-xl px-4 py-3 text-sm font-semibold text-slate-800">
-      Readiness check
+      {{ tr('Readiness check') }}
       <span v-if="gaps.length" class="ml-1.5 text-xs font-medium text-amber-800">
-        {{ gaps.length }} {{ gaps.length === 1 ? 'item' : 'items' }} to review
+        {{ gaps.length }} {{ gaps.length === 1 ? 'item' : 'items' }} {{ tr('to review') }}
       </span>
     </summary>
     <div v-if="open" class="space-y-3 border-t border-slate-100 px-4 py-3 text-sm text-slate-600">
-      <p>Check assignments, song choices and chart keys before the service. These checks don’t prevent saving or finalising the plan.</p>
+      <p>{{ tr('Check assignments, song choices and chart keys before the service. These checks don’t prevent saving or finalising the plan.') }}</p>
       <ul v-if="gaps.length" class="divide-y divide-slate-100">
         <li v-for="gap in gaps" :key="gap.id" class="flex items-start justify-between gap-3 py-2">
           <div class="min-w-0">
@@ -73,15 +74,15 @@ watch([open, songKey, retry], async ([shown], _, onCleanup) => {
             <p class="break-words">{{ gap.message }}</p>
           </div>
           <button type="button" class="shrink-0 font-semibold text-indigo-700 hover:underline"
-            :aria-label="`Edit item ${gap.position}: ${gap.label}`" @click="emit('edit-item', gap.id)">Edit</button>
+            :aria-label="`Edit item ${gap.position}: ${gap.label}`" @click="emit('edit-item', gap.id)">{{ tr('Edit') }}</button>
         </li>
       </ul>
-      <p v-if="loading" role="status">Checking song charts…</p>
+      <p v-if="loading" role="status">{{ tr('Checking song charts…') }}</p>
       <p v-else-if="unavailable" role="status">
-        Couldn’t check charts for {{ unavailable }} {{ unavailable === 1 ? 'song' : 'songs' }}.
-        <button type="button" class="font-semibold text-indigo-700 hover:underline" @click="retry++">Retry</button>
+        {{ tr('Couldn’t check charts for') }} {{ unavailable }} {{ unavailable === 1 ? 'song' : 'songs' }}.
+        <button type="button" class="font-semibold text-indigo-700 hover:underline" @click="retry++">{{ tr('Retry') }}</button>
       </p>
-      <p v-else-if="!gaps.length" role="status">{{ items.length ? 'No gaps found in these checks.' : 'Add items to start checking the plan.' }}</p>
+      <p v-else-if="!gaps.length" role="status">{{ items.length ? tr('No gaps found in these checks.') : tr('Add items to start checking the plan.') }}</p>
     </div>
   </details>
 </template>

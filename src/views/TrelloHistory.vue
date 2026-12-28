@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { onMounted, onUnmounted, ref } from 'vue'
 import {
   jobIsOpen,
@@ -58,40 +59,40 @@ onUnmounted(() => {
     <div class="app-panel tr-card">
       <div class="tr-section-header">
         <div>
-          <h2 id="trello-history-title">History and health</h2>
-          <p class="tr-muted mt-1">Queue health comes from the current API. Job progress is shown for activation and reconciliation started from this page.</p>
+          <h2 id="trello-history-title">{{ tr('History and health') }}</h2>
+          <p class="tr-muted mt-1">{{ tr('Queue health comes from the current API. Job progress is shown for activation and reconciliation started from this page.') }}</p>
         </div>
-        <button type="button" class="tr-btn" @click="load">Refresh</button>
+        <button type="button" class="tr-btn" @click="load">{{ tr('Refresh') }}</button>
       </div>
       <p v-if="error" role="alert" class="tr-alert mt-4" data-tone="danger">{{ error }}</p>
-      <p v-else-if="loading && !health" class="tr-empty" role="status">Loading sync health…</p>
+      <p v-else-if="loading && !health" class="tr-empty" role="status">{{ tr('Loading sync health…') }}</p>
       <dl v-else-if="health" class="tr-metadata">
-        <div><dt>Outbox pending</dt><dd>{{ health.outboxPending }}</dd></div>
-        <div><dt>Inbox pending</dt><dd>{{ health.inboxPending }}</dd></div>
-        <div><dt>Outbox dead letters</dt><dd>{{ health.outboxDead }}</dd></div>
-        <div><dt>Inbox dead letters</dt><dd>{{ health.inboxDead }}</dd></div>
-        <div><dt>Oldest outbox age</dt><dd>{{ health.oldestOutboxAgeSeconds }}s</dd></div>
-        <div><dt>Oldest inbox age</dt><dd>{{ health.oldestInboxAgeSeconds }}s</dd></div>
+        <div><dt>{{ tr('Outbox pending') }}</dt><dd>{{ health.outboxPending }}</dd></div>
+        <div><dt>{{ tr('Inbox pending') }}</dt><dd>{{ health.inboxPending }}</dd></div>
+        <div><dt>{{ tr('Outbox dead letters') }}</dt><dd>{{ health.outboxDead }}</dd></div>
+        <div><dt>{{ tr('Inbox dead letters') }}</dt><dd>{{ health.inboxDead }}</dd></div>
+        <div><dt>{{ tr('Oldest outbox age') }}</dt><dd>{{ health.oldestOutboxAgeSeconds }}s</dd></div>
+        <div><dt>{{ tr('Oldest inbox age') }}</dt><dd>{{ health.oldestInboxAgeSeconds }}s</dd></div>
       </dl>
     </div>
 
     <div class="app-panel tr-card">
-      <h2>Mapped board status</h2>
-      <p v-if="!mappings.length" class="tr-empty">No mapped boards yet.</p>
-      <ul v-else class="tr-plain-list" aria-label="Mapped board health">
+      <h2>{{ tr('Mapped board status') }}</h2>
+      <p v-if="!mappings.length" class="tr-empty">{{ tr('No mapped boards yet.') }}</p>
+      <ul v-else class="tr-plain-list" :aria-label="tr('Mapped board health')">
         <li v-for="mapping in mappings" :key="mapping.id">
           <strong>{{ mapping.trelloBoardName || mapping.trelloBoardId }}</strong>
           · {{ mappingStatusLabel(mapping.status) }}
           <span v-if="mapping.initialMode"> · {{ mapping.initialMode }}</span>
-          <span v-if="mapping.activationCutoff"> · cutoff {{ mapping.activationCutoff }}</span>
+          <span v-if="mapping.activationCutoff"> {{ tr('· cutoff') }} {{ mapping.activationCutoff }}</span>
         </li>
       </ul>
     </div>
 
     <div class="app-panel tr-card">
-      <h2>Recent jobs</h2>
-      <p v-if="!jobs.length" class="tr-empty">No activation or reconciliation jobs have been started from this browser yet.</p>
-      <ul v-else class="tr-plain-list" aria-label="Recent Trello jobs">
+      <h2>{{ tr('Recent jobs') }}</h2>
+      <p v-if="!jobs.length" class="tr-empty">{{ tr('No activation or reconciliation jobs have been started from this browser yet.') }}</p>
+      <ul v-else class="tr-plain-list" :aria-label="tr('Recent Trello jobs')">
         <li v-for="job in jobs" :key="job.id">
           <strong>{{ job.kind }}</strong> · {{ job.status }}
           · {{ job.progress?.done ?? 0 }}/{{ job.progress?.total ?? '—' }}

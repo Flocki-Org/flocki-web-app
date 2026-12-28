@@ -1,3 +1,4 @@
+import { language } from '@/i18n'
 import dayjs from 'dayjs'
 import { getFullImageUrl } from '@/imageUtils'
 
@@ -117,7 +118,7 @@ export function formatMergeValue(value: unknown, field?: string) {
   if (typeof value === 'boolean') return value ? 'Yes' : 'No'
   if (Array.isArray(value)) return value.map((item) => formatMergeValue(item)).filter(Boolean).join(', ')
   if (field && DATE_FIELDS.has(field) && typeof value === 'string' && dayjs(value).isValid()) {
-    return dayjs(value).format('D MMM YYYY')
+    return dayjs(value).locale(language.value).format('D MMM YYYY')
   }
   if (typeof value === 'string' && /_/.test(value) && value === value.toLowerCase()) {
     return value.replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase())

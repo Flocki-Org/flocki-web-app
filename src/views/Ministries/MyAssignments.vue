@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import dayjs from 'dayjs'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -24,8 +25,8 @@ const filter = computed(() => route.query.pending === '1' ? 'pending' :
 const filters = computed(() => {
   const rows = schedule.value?.assignments ?? []
   return [
-    { key: 'all', label: 'All assignments', count: rows.length },
-    { key: 'pending', label: 'Awaiting reply', count: pending.value },
+    { key: 'all', get label() { return tr('All assignments') }, count: rows.length },
+    { key: 'pending', get label() { return tr('Awaiting reply') }, count: pending.value },
     ...options.map(o => ({ key: o.value, label: o.label, count: rows.filter(row => row.response === o.value).length })),
   ]
 })
@@ -42,7 +43,7 @@ function selectFilter(key: string) {
 const displayedAssignments = computed(() => (schedule.value?.assignments ?? [])
   .filter(item => filter.value === 'all' || (item.response || 'pending') === filter.value)
   .sort((a,b) => a.date.localeCompare(b.date) || (a.time || '').localeCompare(b.time || '')))
-const dateTime = (value: string) => dayjs(value.slice(0,16)).format('D MMM YYYY, HH:mm')
+const dateTime = (value: string) => dayjs(value.slice(0,16)).locale(language.value).format('D MMM YYYY, HH:mm')
 const from = ref('')
 const until = ref('')
 const updating = ref(false)
@@ -60,13 +61,13 @@ async function availability(id?:number) {
     } else {
       const period = await rostersApi.addAbsence(from.value,until.value)
       window.absences.push(period)
-      if(period.conflicts?.length) message = "Your coordinator has been alerted. Review your reply for " +
+      if(period.conflicts?.length) message = tr('Your coordinator has been alerted. Review your reply for ') +
         period.conflicts.map(c=>c.label+" on "+displayDate(c.date)).join(", ")+"."
       from.value = until.value = ''
     }
     await load()
     notice.value = message
-  } catch {error.value = id ? "Couldn't remove this absence. Try again." : "Couldn't save your availability. Check the dates and try again."}
+  } catch {error.value = id ? tr('Couldn\'t remove this absence. Try again.') : tr('Couldn\'t save your availability. Check the dates and try again.')}
   finally {updating.value = false}
 }
 let sequence = 0
@@ -86,7 +87,7 @@ async function load() {
   } catch {
     if (request === sequence) {
       schedule.value = undefined
-      error.value = 'Couldn’t load your assignments.'
+      error.value = tr('Couldn’t load your assignments.')
     }
   } finally {
     if (request === sequence) loading.value = false
@@ -110,8 +111,8 @@ async function answer(item: MyAssignment, choice: RosterAnswer) {
     if (request !== sequence) return
     const status = (e as { response?: { status?: number } }).response?.status
     error.value = status === 404 || status === 409
-      ? 'This assignment changed. Refresh to see your latest schedule.'
-      : 'Couldn’t save your response. Try again.'
+      ? tr('This assignment changed. Refresh to see your latest schedule.')
+      : tr('Couldn’t save your response. Try again.')
   } finally { saving.value = undefined }
 }
 </script>
@@ -120,83 +121,83 @@ async function answer(item: MyAssignment, choice: RosterAnswer) {
   <main class="app-page">
     <div class="assignments">
       <header>
-        <h1>My Assignments</h1>
+        <h1>{{ tr('My Assignments') }}</h1>
         <button v-if="schedule?.linked && schedule.absences" class="availability" :aria-expanded="showAvailability"
           aria-controls="availability" @click="showAvailability = !showAvailability">
           <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true">
             <rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18M10 13l4 5m0-5-4 5"/>
           </svg>
-          My unavailable dates <span v-if="schedule.absences.length">{{ schedule.absences.length }}</span>
+          {{ tr('My unavailable dates') }} <span v-if="schedule.absences.length">{{ schedule.absences.length }}</span>
         </button>
       </header>
       <section v-if="schedule?.linked && schedule.absences" v-show="showAvailability" id="availability" class="panel">
-        <h2>When are you unavailable?</h2>
-        <p>Use South African time. Existing commitments stay in place until you change your reply.</p>
+        <h2>{{ tr('When are you unavailable?') }}</h2>
+        <p>{{ tr('Use South African time. Existing commitments stay in place until you change your reply.') }}</p>
         <form @submit.prevent="availability()">
-          <label>From<input required class="app-field" type="datetime-local" v-model="from"></label>
-          <label>Until<input required class="app-field" type="datetime-local" v-model="until" :min="from"></label>
-          <button class="solid" :disabled="loading || savingChanges || !from || until <= from">Mark unavailable</button>
+          <label>{{ tr('From') }}<input required class="app-field" type="datetime-local" v-model="from"></label>
+          <label>{{ tr('Until') }}<input required class="app-field" type="datetime-local" v-model="until" :min="from"></label>
+          <button class="solid" :disabled="loading || savingChanges || !from || until <= from">{{ tr('Mark unavailable') }}</button>
         </form>
-        <p v-if="from && until && until <= from" class="warning">Choose an end time after the start time.</p>
+        <p v-if="from && until && until <= from" class="warning">{{ tr('Choose an end time after the start time.') }}</p>
         <div v-for="a in schedule.absences" :key="a.id" class="absence">
           <span>{{ dateTime(a.start) }} – {{ dateTime(a.finish) }}</span>
-          <button class="quiet" :disabled="savingChanges || loading" @click="availability(a.id)">Remove</button>
+          <button class="quiet" :disabled="savingChanges || loading" @click="availability(a.id)">{{ tr('Remove') }}</button>
         </div>
       </section>
       <div v-if="schedule?.linked" class="panel tools">
-        <nav aria-label="Schedule dates">
-          <button aria-label="Previous 30 days" class="arrow" :disabled="!offset || savingChanges || loading" @click="navigate(Math.max(0, offset - 30))">‹</button>
+        <nav :aria-label="tr('Schedule dates')">
+          <button :aria-label="tr('Previous 30 days')" class="arrow" :disabled="!offset || savingChanges || loading" @click="navigate(Math.max(0, offset - 30))">‹</button>
           <div class="dates">
-            <span v-if="!offset">Next 30 days</span>
-            <button v-else class="quiet" :disabled="savingChanges || loading" @click="navigate(0)">Back to today</button>
-            <strong>{{ dayjs(schedule.start).format('D MMM' + (schedule.start.slice(0,4) === schedule.end.slice(0,4) ? '' : ' YYYY')) }} – {{ dayjs(schedule.end).format('D MMM YYYY') }}</strong>
+            <span v-if="!offset">{{ tr('Next 30 days') }}</span>
+            <button v-else class="quiet" :disabled="savingChanges || loading" @click="navigate(0)">{{ tr('Back to today') }}</button>
+            <strong>{{ dayjs(schedule.start).locale(language).format('D MMM' + (schedule.start.slice(0,4) === schedule.end.slice(0,4) ? '' : ' YYYY')) }} – {{ dayjs(schedule.end).locale(language).format('D MMM YYYY') }}</strong>
           </div>
-          <button aria-label="Next 30 days" class="arrow" :disabled="offset + 30 > 3650 || savingChanges || loading" @click="navigate(offset + 30)">›</button>
-          <span v-if="pending" class="pending-count">{{ pending }} awaiting reply</span>
+          <button :aria-label="tr('Next 30 days')" class="arrow" :disabled="offset + 30 > 3650 || savingChanges || loading" @click="navigate(offset + 30)">›</button>
+          <span v-if="pending" class="pending-count">{{ pending }} {{ tr('awaiting reply') }}</span>
         </nav>
-        <div class="filters" role="group" aria-label="Filter by response">
+        <div class="filters" role="group" :aria-label="tr('Filter by response')">
           <button v-for="f in filters" :key="f.key" :aria-pressed="filter === f.key" :disabled="savingChanges || loading" @click="selectFilter(f.key)">
             {{ f.label }} <span :class="f.key">{{ f.count }}</span>
           </button>
         </div>
-        <select aria-label="Filter assignments by response" :value="filter" :disabled="savingChanges || loading" @change="selectFilter(($event.target as HTMLSelectElement).value)">
+        <select :aria-label="tr('Filter assignments by response')" :value="filter" :disabled="savingChanges || loading" @change="selectFilter(($event.target as HTMLSelectElement).value)">
           <option v-for="f in filters" :key="f.key" :value="f.key">{{ f.label }} ({{ f.count }})</option>
         </select>
       </div>
-      <p v-if="error" role="alert" class="warning">{{ error }} <button class="quiet" :disabled="savingChanges" @click="load">Refresh</button></p>
+      <p v-if="error" role="alert" class="warning">{{ error }} <button class="quiet" :disabled="savingChanges" @click="load">{{ tr('Refresh') }}</button></p>
       <p v-if="notice" role="status" class="notice">{{ notice }}</p>
-      <p v-if="loading" role="status" class="empty">Loading your assignments…</p>
+      <p v-if="loading" role="status" class="empty">{{ tr('Loading your assignments…') }}</p>
       <template v-else-if="schedule">
-        <p v-if="!schedule.linked" class="panel empty">Ask your church administrator to link your account to your People profile to see your assignments.</p>
+        <p v-if="!schedule.linked" class="panel empty">{{ tr('Ask your church administrator to link your account to your People profile to see your assignments.') }}</p>
         <div v-else-if="!displayedAssignments.length" class="panel empty">
-          <p>{{ filter === 'pending' ? 'All caught up for these dates.' : schedule.assignments.length ? 'No assignments match this response.' : 'You have no assignments during these dates.' }}</p>
-          <button v-if="filter !== 'all'" class="quiet" @click="selectFilter('all')">Show all assignments</button>
+          <p>{{ filter === 'pending' ? tr('All caught up for these dates.') : schedule.assignments.length ? tr('No assignments match this response.') : tr('You have no assignments during these dates.') }}</p>
+          <button v-if="filter !== 'all'" class="quiet" @click="selectFilter('all')">{{ tr('Show all assignments') }}</button>
         </div>
         <ul v-else class="panel duties">
           <li v-for="item in displayedAssignments" :key="item.id">
             <time :datetime="item.date" :aria-label="displayDate(item.date,true)">
-              <span>{{ dayjs(item.date).format('MMM') }}</span>
+              <span>{{ dayjs(item.date).locale(language).format('MMM') }}</span>
               <strong>{{ dayjs(item.date).format('D') }}</strong>
             </time>
             <div class="duty">
-              <div class="when">{{ dayjs(item.date).format('dddd') }}<template v-if="item.time"> · {{ item.time.slice(0,5) }}</template></div>
+              <div class="when">{{ dayjs(item.date).locale(language).format('dddd') }}<template v-if="item.time"> · {{ item.time.slice(0,5) }}</template></div>
               <h2>{{ item.label }}</h2>
               <p>{{ [item.ministry, item.team, item.service].filter(Boolean).join(' · ') }}</p>
               <RouterLink v-if="item.seriesId && item.originalDate && item.response !== 'declined'"
-                :to="{name:'service-plan', params:{seriesId:item.seriesId,date:item.originalDate}}">Open service plan</RouterLink>
+                :to="{name:'service-plan', params:{seriesId:item.seriesId,date:item.originalDate}}">{{ tr('Open service plan') }}</RouterLink>
             </div>
             <span class="status" :class="[answerTone(item.response), item.response || 'pending']">{{ answerLabel(item.response) }}</span>
-            <p v-if="item.note" class="note"><strong>Assignment note</strong> {{ item.note }}</p>
-            <p v-if="item.unavailable && item.response !== 'declined'" class="warning">You marked this time as unavailable. Decline here or update your unavailable dates to accept.</p>
+            <p v-if="item.note" class="note"><strong>{{ tr('Assignment note') }}</strong> {{ item.note }}</p>
+            <p v-if="item.unavailable && item.response !== 'declined'" class="warning">{{ tr('You marked this time as unavailable. Decline here or update your unavailable dates to accept.') }}</p>
             <div class="actions">
-              <div v-if="!item.response || changing === item.id" class="choices" role="group" :aria-label="'Your response for ' + item.label">
+              <div v-if="!item.response || changing === item.id" class="choices" role="group" :aria-label="tr('Your response for ') + item.label">
                 <button v-for="option in options" :key="option.value" :class="'choose-'+option.value"
                   :disabled="savingChanges || item.response === option.value || (item.unavailable && option.value !== 'declined')"
                   @click="answer(item, option.value)">{{ option.action }}</button>
-                <button v-if="item.response" class="quiet" :disabled="savingChanges" @click="changing = undefined">Cancel</button>
+                <button v-if="item.response" class="quiet" :disabled="savingChanges" @click="changing = undefined">{{ tr('Cancel') }}</button>
               </div>
-              <button v-else class="change" :disabled="savingChanges" @click="changing = item.id">Change response</button>
-              <p v-if="saving === item.id" role="status">Saving…</p>
+              <button v-else class="change" :disabled="savingChanges" @click="changing = item.id">{{ tr('Change response') }}</button>
+              <p v-if="saving === item.id" role="status">{{ tr('Saving…') }}</p>
             </div>
           </li>
         </ul>

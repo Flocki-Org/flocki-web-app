@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { axios } from '@/axios'
 import type { ColumnMappingPayload, LocalColumnOption, TrelloDirection, TrelloListOption } from '@/trelloMapping'
 
@@ -233,8 +234,8 @@ export function trelloError(error: unknown, fallback = 'Could not complete this 
 }
 
 export function classifyTrelloHealth(connection: TrelloConnection | null): { kind: TrelloErrorKind | 'ok'; message: string } {
-  if (!connection) return { kind: 'ok', message: 'Trello is not connected.' }
-  if (connection.status === 'pending') return { kind: 'configuration', message: 'Trello authorisation is not finished. Complete consent, then refresh this page.' }
+  if (!connection) return { kind: 'ok', message: tr('Trello is not connected.') }
+  if (connection.status === 'pending') return { kind: 'configuration', message: tr('Trello authorisation is not finished. Complete consent, then refresh this page.') }
   if (connection.status === 'reauthorisation_required') {
     return { kind: 'configuration', message: connection.lastError || 'Reauthorise Trello to restore access.' }
   }
@@ -243,19 +244,19 @@ export function classifyTrelloHealth(connection: TrelloConnection | null): { kin
     const operational = /unavailable|timeout|temporar|retry|network|refresh failed/i.test(message)
     return { kind: operational ? 'operational' : 'configuration', message }
   }
-  if (connection.status === 'paused') return { kind: 'ok', message: 'Trello is connected and paused.' }
-  if (connection.status === 'disconnected') return { kind: 'ok', message: 'Trello is disconnected.' }
-  if (connection.status === 'connected') return { kind: 'ok', message: 'Trello is connected.' }
-  return { kind: 'unknown', message: 'Trello status is unavailable.' }
+  if (connection.status === 'paused') return { kind: 'ok', message: tr('Trello is connected and paused.') }
+  if (connection.status === 'disconnected') return { kind: 'ok', message: tr('Trello is disconnected.') }
+  if (connection.status === 'connected') return { kind: 'ok', message: tr('Trello is connected.') }
+  return { kind: 'unknown', message: tr('Trello status is unavailable.') }
 }
 
 export function connectionLabel(connection: TrelloConnection) {
-  if (connection.status === 'reauthorisation_required') return 'Reconnect required'
-  if (connection.status === 'degraded') return 'Needs attention'
-  if (connection.status === 'paused') return 'Paused'
-  if (connection.status === 'pending') return 'Authorising'
-  if (connection.status === 'connected') return 'Connected'
-  if (connection.status === 'disconnected') return 'Disconnected'
+  if (connection.status === 'reauthorisation_required') return tr('Reconnect required')
+  if (connection.status === 'degraded') return tr('Needs attention')
+  if (connection.status === 'paused') return tr('Paused')
+  if (connection.status === 'pending') return tr('Authorising')
+  if (connection.status === 'connected') return tr('Connected')
+  if (connection.status === 'disconnected') return tr('Disconnected')
   return connection.status
 }
 
@@ -294,7 +295,7 @@ export const CONFLICT_FIELD_LABELS: Record<string, string> = {
 }
 
 export function mappingStatusLabel(status: string) {
-  return MAPPING_STATUS_LABELS[status] || status
+  return tr(MAPPING_STATUS_LABELS[status] || status)
 }
 
 export function formatConflictValue(value: unknown) {

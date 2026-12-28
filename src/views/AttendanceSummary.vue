@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from "vue";
 import {
   totals,
@@ -30,9 +31,9 @@ const names = (mark: number) =>
       <div v-if="live && meeting.groupId" class="distribution">
         <div class="spread">
           <b
-            >{{ register.marks.length - stats.unmarked }} of
-            {{ register.marks.length }} marked</b
-          ><span>{{ stats.unmarked }} unmarked</span>
+            >{{ register.marks.length - stats.unmarked }} {{ tr('of') }}
+            {{ register.marks.length }} {{ tr('marked') }}</b
+          ><span>{{ stats.unmarked }} {{ tr('unmarked') }}</span>
         </div>
         <div class="track">
           <i
@@ -45,21 +46,21 @@ const names = (mark: number) =>
         </div>
       </div>
       <div v-if="!live" class="total spread">
-        Total attended<strong>{{ stats.total ?? "—" }}</strong>
+        {{ tr('Total attended') }}<strong>{{ stats.total ?? "—" }}</strong>
       </div>
       <dl>
         <template v-if="meeting.groupId">
           <div class="spread">
-            <dt :class="{ dot: live }">Regulars{{ live ? " present" : "" }}</dt>
+            <dt :class="{ dot: live }">{{ tr('Regulars') }}{{ live ? tr(' present') : "" }}</dt>
             <dd>{{ stats.present }}</dd>
           </div>
           <template v-if="live">
             <div class="spread">
-              <dt class="dot red">Absent</dt>
+              <dt class="dot red">{{ tr('Absent') }}</dt>
               <dd>{{ stats.absent }}</dd>
             </div>
             <div class="spread">
-              <dt class="dot amber">Apologies</dt>
+              <dt class="dot amber">{{ tr('Apologies') }}</dt>
               <dd>{{ stats.apologies }}</dd>
             </div>
           </template>
@@ -73,45 +74,45 @@ const names = (mark: number) =>
           <dd>{{ stats.known }}</dd>
         </div>
         <div v-if="meeting.mode !== 'room'" class="spread">
-          <dt>Named visitors</dt>
+          <dt>{{ tr('Named visitors') }}</dt>
           <dd>{{ stats.named }}</dd>
         </div>
         <div v-if="meeting.mode !== 'names'" class="spread">
-          <dt>Anonymous guests</dt>
+          <dt>{{ tr('Anonymous guests') }}</dt>
           <dd>{{ register.anonymous }}</dd>
         </div>
         <div
           v-if="['room', 'both'].includes(meeting.mode) && stats.roomValid"
           class="spread"
         >
-          <dt>Other unnamed attendees</dt>
+          <dt>{{ tr('Other unnamed attendees') }}</dt>
           <dd>{{ Math.max(0, register.room - stats.minimum) }}</dd>
         </div>
       </dl>
       <p v-if="!live || stats.first" class="info">
-        First time at church · {{ stats.first }} of
+        {{ tr('First time at church ·') }} {{ stats.first }} {{ tr('of') }}
         {{ stats.named + register.anonymous }}
         {{ stats.named + register.anonymous === 1 ? "guest" : "guests"
         }}<br v-if="!live" /><span v-if="!live"
-          >Already included in the total.</span
+          >{{ tr('Already included in the total.') }}</span
         >
       </p>
       <div v-if="live" class="total spread">
-        Total attended<strong>{{ stats.total ?? "—" }}</strong>
+        {{ tr('Total attended') }}<strong>{{ stats.total ?? "—" }}</strong>
       </div>
       <div v-else-if="meeting.groupId" class="rule">
         <div class="spread">
-          <b>Group attendance</b
+          <b>{{ tr('Group attendance') }}</b
           ><b v-if="register.marks.length"
             >{{ Math.round((stats.present * 100) / register.marks.length) }}%</b
           >
         </div>
         <small
-          >{{ stats.present }} of {{ register.marks.length }} present ·
-          {{ stats.absent }} absent · {{ stats.apologies }}
+          >{{ stats.present }} {{ tr('of') }} {{ register.marks.length }} {{ tr('present ·') }}
+          {{ stats.absent }} {{ tr('absent ·') }} {{ stats.apologies }}
           {{ stats.apologies === 1 ? "apology" : "apologies"
           }}<template v-if="stats.unmarked">
-            · {{ stats.unmarked }} unmarked</template
+            · {{ stats.unmarked }} {{ tr('unmarked') }}</template
           ></small
         >
       </div>
@@ -135,13 +136,13 @@ const names = (mark: number) =>
         </p>
       </div>
       <div v-if="stats.named">
-        <h3>Named visitors · {{ stats.named }}</h3>
+        <h3>{{ tr('Named visitors ·') }} {{ stats.named }}</h3>
         <div
           v-for="(entry, i) in register.extra.filter((e) => !e.personId)"
           :key="i"
           class="spread"
         >
-          <span>{{ entry.name }}{{ entry.first ? " · First visit" : "" }}</span>
+          <span>{{ entry.name }}{{ entry.first ? tr(' · First visit') : "" }}</span>
           <button
             v-if="
               !review &&
@@ -151,13 +152,13 @@ const names = (mark: number) =>
             "
             @click="$emit('convert', entry)"
           >
-            Convert to person
+            {{ tr('Convert to person') }}
           </button>
         </div>
       </div>
       <div>
-        <h3 class="inline-info"><Icon name="note" /> Meeting note</h3>
-        <p class="note-text">{{ register.note || "No note added." }}</p>
+        <h3 class="inline-info"><Icon name="note" /> {{ tr('Meeting note') }}</h3>
+        <p class="note-text">{{ register.note || tr('No note added.') }}</p>
       </div>
     </section>
   </div>

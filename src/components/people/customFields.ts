@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 export const fieldKinds = [
   ['text', 'Short text'], ['long_text', 'Long text'], ['number', 'Whole number'],
   ['decimal', 'Decimal'], ['date', 'Date'], ['boolean', 'Yes / no'],
@@ -33,5 +34,5 @@ export function formatAnswer(field: Answer) {
 }
 export function errorMessage(error: unknown) {
   const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
-  return typeof detail === 'string' ? detail : 'Something went wrong. Please try again.'
+  return typeof detail === 'string' ? detail : tr('Something went wrong. Please try again.')
 }

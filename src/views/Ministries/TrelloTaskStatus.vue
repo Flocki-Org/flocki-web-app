@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 import { trelloStatusLabel, trelloTaskLink, type TrelloTaskLink } from '@/trelloTaskStatus'
 
@@ -16,7 +17,7 @@ const link = computed(() => trelloTaskLink(props.trello))
       target="_blank"
       rel="noopener noreferrer"
       @click.stop
-    >Open in Trello</a>
+    >{{ tr('Open in Trello') }}</a>
   </span>
 </template>
 

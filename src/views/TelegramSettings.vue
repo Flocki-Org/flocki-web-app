@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { axios } from '@/axios'
 import telegramMark from '@/assets/telegram-mark.svg'
@@ -60,9 +61,9 @@ const reconnectRequired = computed(() => state.value?.status === 'connecting' ||
 const connectionLabel = computed(() => reconnectRequired.value ? 'Reconnect required' : state.value?.status === 'error' ? 'Needs attention' : state.value?.enabled ? 'Enabled' : state.value?.configured ? 'Paused' : 'Disconnected')
 const connectionTone = computed(() => reconnectRequired.value || state.value?.status === 'error' ? 'warning' : state.value?.enabled ? 'success' : 'neutral')
 const setupSteps = computed(() => [
-  { label: 'Connect bot', done: !!state.value?.configured && !reconnectRequired.value },
-  { label: 'Enable delivery', done: !!state.value?.enabled && !reconnectRequired.value },
-  { label: 'Map groups (optional)', done: mappedCount.value > 0 },
+  { get label() { return tr('Connect bot') }, done: !!state.value?.configured && !reconnectRequired.value },
+  { get label() { return tr('Enable delivery') }, done: !!state.value?.enabled && !reconnectRequired.value },
+  { get label() { return tr('Map groups (optional)') }, done: mappedCount.value > 0 },
 ])
 const statusTone = (status: string) => ['sent', 'active'].includes(status) ? 'success'
   : ['failed', 'blocked'].includes(status) ? 'danger'
@@ -77,7 +78,7 @@ async function copyChallenge() {
     await navigator.clipboard.writeText(challenge.value.command)
     copied.value = true
   } catch {
-    notice.value = 'Select the mapping command and copy it manually.'
+    notice.value = tr('Select the mapping command and copy it manually.')
   } finally {
     copying.value = false
   }
@@ -86,7 +87,7 @@ async function copyChallenge() {
 function formatWhen(value: string | null) {
   if (!value) return '—'
   const date = new Date(value)
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString()
+  return Number.isNaN(date.getTime()) ? value : date.toLocaleString(formatLocale.value)
 }
 
 function showActionError(error: unknown, operation?: 'connect' | 'rotate', attemptedToken?: string) {
@@ -145,7 +146,7 @@ async function loadGroups() {
     groups.value = rows
   } catch {
     groups.value = []
-    groupsError.value = 'Could not load Flocki groups for mapping.'
+    groupsError.value = tr('Could not load Flocki groups for mapping.')
   }
 }
 
@@ -232,7 +233,7 @@ function disable() {
 }
 
 function disconnect() {
-  if (!window.confirm('Disconnect Telegram, remove the stored bot token, and revoke links and mappings?')) return
+  if (!window.confirm(tr('Disconnect Telegram, remove the stored bot token, and revoke links and mappings?'))) return
   return run(async () => {
     state.value = await telegramApi.disconnect()
     mappings.value = []
@@ -244,13 +245,13 @@ function disconnect() {
 function sendTest() {
   const chatId = Number(testChatId.value)
   if (!testChatId.value.trim() || !Number.isSafeInteger(chatId) || chatId === 0) {
-    actionError.value = 'Enter a numeric Telegram chat id for the test message.'
+    actionError.value = tr('Enter a numeric Telegram chat id for the test message.')
     actionKind.value = 'configuration'
     return
   }
   return run(async () => {
     await telegramApi.test(chatId)
-    notice.value = 'Test message sent.'
+    notice.value = tr('Test message sent.')
   })
 }
 
@@ -262,16 +263,16 @@ function createChallenge() {
     if (Number(challengeGroupId.value) !== groupId) return
     challenge.value = result
     copied.value = false
-    notice.value = 'Mapping challenge created. A Telegram administrator must send the command in the group.'
+    notice.value = tr('Mapping challenge created. A Telegram administrator must send the command in the group.')
   })
 }
 
 function revokeMapping(mapping: TelegramMapping) {
-  if (!window.confirm('Revoke this Telegram group mapping?')) return
+  if (!window.confirm(tr('Revoke this Telegram group mapping?'))) return
   return run(async () => {
     await telegramApi.revokeMapping(mapping.id)
     await loadMappings()
-    notice.value = 'Group mapping revoked.'
+    notice.value = tr('Group mapping revoked.')
   })
 }
 
@@ -279,7 +280,7 @@ function retryDelivery(delivery: TelegramDelivery) {
   return run(async () => {
     await telegramApi.retryDelivery(delivery.id)
     await loadDeliveries()
-    notice.value = 'Delivery queued again.'
+    notice.value = tr('Delivery queued again.')
   })
 }
 
@@ -311,7 +312,7 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
   <main class="app-page tg-page">
     <div class="app-page-section tg-shell">
       <div class="tg-breadcrumb">
-        <RouterLink :to="{ name: 'integrations' }">Integrations</RouterLink>
+        <RouterLink :to="{ name: 'integrations' }">{{ tr('Integrations') }}</RouterLink>
         <span aria-hidden="true">/</span><span>Telegram</span>
       </div>
       <header class="tg-header">
@@ -319,7 +320,7 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
           <img :src="telegramMark" alt="" width="48" height="48" />
           <div class="min-w-0">
             <h1>Telegram</h1>
-            <p>Connect your church and keep people informed.</p>
+            <p>{{ tr('Connect your church and keep people informed.') }}</p>
           </div>
         </div>
         <span v-if="state && !loading" class="tg-pill" :data-tone="connectionTone">
@@ -327,29 +328,29 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
         </span>
       </header>
 
-      <div v-if="loading" class="app-panel tg-skeleton" role="status" aria-label="Loading Telegram settings">
+      <div v-if="loading" class="app-panel tg-skeleton" role="status" :aria-label="tr('Loading Telegram settings')">
         <span class="tg-skeleton-line w-1/3"></span><span class="tg-skeleton-line w-2/3"></span>
         <span class="tg-skeleton-field"></span><span class="tg-skeleton-line w-1/4"></span>
-        <span class="sr-only">Loading Telegram settings…</span>
+        <span class="sr-only">{{ tr('Loading Telegram settings…') }}</span>
       </div>
       <div v-else-if="loadError" class="app-panel tg-card" role="alert">
         <div class="tg-alert" :data-tone="loadKind === 'operational' ? 'warning' : 'danger'">
-          <p class="font-semibold">{{ loadKind === 'operational' ? 'Operational error' : loadKind === 'permission' ? 'Permission error' : 'Configuration error' }}</p>
+          <p class="font-semibold">{{ loadKind === 'operational' ? tr('Operational error') : loadKind === 'permission' ? tr('Permission error') : tr('Configuration error') }}</p>
           <p>{{ loadError }}</p>
         </div>
-        <button type="button" class="tg-btn mt-4" @click="loadStatus">Try again</button>
+        <button type="button" class="tg-btn mt-4" @click="loadStatus">{{ tr('Try again') }}</button>
       </div>
 
       <template v-else-if="state">
         <div v-if="canManage && (!state.configured || !state.enabled || reconnectRequired)" class="app-panel tg-progress">
-          <div class="tg-progress-label">Setup checklist</div>
+          <div class="tg-progress-label">{{ tr('Setup checklist') }}</div>
           <ol class="tg-steps" aria-label="Telegram setup progress">
             <li v-for="(step, index) in setupSteps" :key="step.label" :class="{ 'tg-step-done': step.done, 'tg-step-current': !step.done && setupSteps.slice(0, index).every(item => item.done) }">
               <span class="tg-step-number" aria-hidden="true">
                 <svg v-if="step.done" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="m5 10 3 3 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <template v-else>{{ index + 1 }}</template>
               </span>
-              <span>{{ step.label }}<span v-if="step.done" class="sr-only"> complete</span></span>
+              <span>{{ step.label }}<span v-if="step.done" class="sr-only"> {{ tr('complete') }}</span></span>
             </li>
           </ol>
         </div>
@@ -360,47 +361,47 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
             <svg v-if="name === 'Connection'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M10 13a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1m2 6a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1" stroke-linecap="round"/></svg>
             <svg v-else-if="name === 'Group mapping'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3H3Zm13-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>{{ name }}</span>
+            <span>{{ tr(name) }}</span>
           </button>
         </nav>
 
         <p v-if="notice" role="status" class="tg-alert" data-tone="success">{{ notice }}</p>
         <p v-if="actionError" role="alert" class="tg-alert" :data-tone="actionKind === 'operational' ? 'warning' : 'danger'">
-          {{ actionKind === 'operational' ? 'Operational error: ' : actionKind === 'configuration' ? 'Configuration error: ' : '' }}{{ actionError }}
+          {{ actionKind === 'operational' ? tr('Operational error: ') : actionKind === 'configuration' ? tr('Configuration error: ') : '' }}{{ actionError }}
         </p>
 
         <div v-if="!canManage" class="app-panel tg-card">
-          <h2>{{ state.botDisplayName || state.botUsername || 'No bot connected' }}</h2>
+          <h2>{{ state.botDisplayName || state.botUsername || tr('No bot connected') }}</h2>
           <p class="tg-muted">{{ health.message }}<span v-if="state.botUsername"> · @{{ state.botUsername }}</span></p>
-          <p class="tg-alert mt-4" data-tone="neutral">An administrator with integration access can change the bot, mappings, and delivery.</p>
+          <p class="tg-alert mt-4" data-tone="neutral">{{ tr('An administrator with integration access can change the bot, mappings, and delivery.') }}</p>
         </div>
 
         <section v-if="canManage && tab === 'Connection'" class="tg-stack" :aria-busy="busy">
           <div v-if="!state.configured || reconnectRequired" class="app-panel tg-onboarding">
             <div class="tg-card">
-              <p class="tg-eyebrow">{{ reconnectRequired ? 'Connection recovery' : 'Get started' }}</p>
-              <h2>{{ reconnectRequired ? 'Finish connecting the bot' : 'Connect a bot' }}</h2>
-              <p v-if="reconnectRequired" class="tg-alert mt-4" data-tone="warning">Telegram setup needs attention. Use the same bot token to reconnect, or disconnect to remove the bot.</p>
-              <p v-else class="tg-muted mt-2">Use a dedicated Telegram bot for your church. Once connected, Flocki can deliver notifications and roster invitations.</p>
+              <p class="tg-eyebrow">{{ reconnectRequired ? tr('Connection recovery') : tr('Get started') }}</p>
+              <h2>{{ reconnectRequired ? tr('Finish connecting the bot') : tr('Connect a bot') }}</h2>
+              <p v-if="reconnectRequired" class="tg-alert mt-4" data-tone="warning">{{ tr('Telegram setup needs attention. Use the same bot token to reconnect, or disconnect to remove the bot.') }}</p>
+              <p v-else class="tg-muted mt-2">{{ tr('Use a dedicated Telegram bot for your church. Once connected, Flocki can deliver notifications and roster invitations.') }}</p>
               <form class="tg-form" @submit.prevent="connect()">
-                <label for="telegram-bot-token" class="tg-label">Bot token</label>
-                <input id="telegram-bot-token" v-model="token" name="telegram-token" type="password" autocomplete="off" spellcheck="false" class="app-field tg-input" placeholder="Paste your BotFather token" :disabled="busy" aria-describedby="telegram-token-help" />
-                <p id="telegram-token-help" class="tg-help">Your token is stored securely and is never displayed after you connect.</p>
+                <label for="telegram-bot-token" class="tg-label">{{ tr('Bot token') }}</label>
+                <input id="telegram-bot-token" v-model="token" name="telegram-token" type="password" autocomplete="off" spellcheck="false" class="app-field tg-input" :placeholder="tr('Paste your BotFather token')" :disabled="busy" aria-describedby="telegram-token-help" />
+                <p id="telegram-token-help" class="tg-help">{{ tr('Your token is stored securely and is never displayed after you connect.') }}</p>
                 <div class="tg-actions">
                   <button type="submit" class="tg-btn tg-primary" :disabled="busy || !token.trim()">
-                    {{ reconnectRequired ? 'Reconnect Telegram' : 'Connect Telegram' }}
+                    {{ reconnectRequired ? tr('Reconnect Telegram') : tr('Connect Telegram') }}
                   </button>
-                  <button v-if="state.configured" type="button" class="tg-btn tg-danger" :disabled="busy" @click="disconnect">Disconnect</button>
+                  <button v-if="state.configured" type="button" class="tg-btn tg-danger" :disabled="busy" @click="disconnect">{{ tr('Disconnect') }}</button>
                 </div>
               </form>
             </div>
             <aside class="tg-guide">
               <div class="tg-guide-icon"><img :src="telegramMark" alt="" width="32" height="32" /></div>
-              <h3>Before you connect</h3>
+              <h3>{{ tr('Before you connect') }}</h3>
               <ol class="tg-instructions">
-                <li><span>1</span><div><strong>Create a bot with BotFather</strong><p>Open <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">@BotFather</a> in Telegram and create your church bot with <code>/newbot</code>.</p></div></li>
-                <li><span>2</span><div><strong>Copy your bot token</strong><p>Paste the token into Flocki. We’ll verify the bot and register its webhook.</p></div></li>
-                <li><span>3</span><div><strong>Choose where to send</strong><p>Enable delivery, link people and map groups, then set your notification rules.</p></div></li>
+                <li><span>1</span><div><strong>{{ tr('Create a bot with BotFather') }}</strong><p>{{ tr('Open') }} <a href="https://t.me/BotFather" target="_blank" rel="noopener noreferrer">{{ tr('@BotFather') }}</a> {{ tr('in Telegram and create your church bot with') }} <code>/newbot</code>.</p></div></li>
+                <li><span>2</span><div><strong>{{ tr('Copy your bot token') }}</strong><p>{{ tr('Paste the token into Flocki. We’ll verify the bot and register its webhook.') }}</p></div></li>
+                <li><span>3</span><div><strong>{{ tr('Choose where to send') }}</strong><p>{{ tr('Enable delivery, link people and map groups, then set your notification rules.') }}</p></div></li>
               </ol>
             </aside>
           </div>
@@ -411,27 +412,27 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
                 <div class="tg-bot"> 
                   <div class="tg-bot-icon"><img :src="telegramMark" alt="" width="35" height="35" /></div>
                   <div class="min-w-0">
-                    <p class="tg-eyebrow">Connected bot</p>
+                    <p class="tg-eyebrow">{{ tr('Connected bot') }}</p>
                     <h2 class="break-words">{{ state.botDisplayName || state.botUsername || 'Telegram bot' }}</h2>
                     <p v-if="state.botUsername" class="tg-muted break-all">@{{ state.botUsername }}</p>
                   </div>
                 </div>
-                <button type="button" class="tg-btn" :disabled="busy" @click="verify">Verify</button>
+                <button type="button" class="tg-btn" :disabled="busy" @click="verify">{{ tr('Verify') }}</button>
               </div>
               <div class="tg-card tg-delivery-switch">
                 <div>
                   <div class="flex flex-wrap items-center gap-2">
-                    <h3>Message delivery</h3>
+                    <h3>{{ tr('Message delivery') }}</h3>
                     <span class="tg-pill" :data-tone="connectionTone"><span class="tg-dot" aria-hidden="true"></span>{{ connectionLabel }}</span>
                   </div>
-                  <p class="tg-muted mt-1">{{ state.status === 'error' ? 'Verify the connection before resuming delivery.' : state.enabled ? 'Flocki can send messages according to your notification rules.' : 'No Telegram notifications or actions are sent until you enable delivery.' }}</p>
+                  <p class="tg-muted mt-1">{{ state.status === 'error' ? tr('Verify the connection before resuming delivery.') : state.enabled ? 'Flocki can send messages according to your notification rules.' : tr('No Telegram notifications or actions are sent until you enable delivery.') }}</p>
                 </div>
-                <button v-if="!state.enabled" type="button" class="tg-btn tg-primary" :disabled="busy || state.status !== 'connected'" @click="enable">Enable</button>
-                <button v-else type="button" class="tg-btn" :disabled="busy" @click="disable">Disable</button>
+                <button v-if="!state.enabled" type="button" class="tg-btn tg-primary" :disabled="busy || state.status !== 'connected'" @click="enable">{{ tr('Enable') }}</button>
+                <button v-else type="button" class="tg-btn" :disabled="busy" @click="disable">{{ tr('Disable') }}</button>
               </div>
               <div v-if="health.kind === 'configuration' || health.kind === 'operational'" class="tg-card pt-0">
                 <p class="tg-alert" :data-tone="health.kind === 'operational' ? 'warning' : 'danger'" role="alert">
-                  {{ health.kind === 'configuration' ? 'Configuration error: ' : 'Operational error: ' }}{{ health.message }}
+                  {{ health.kind === 'configuration' ? tr('Configuration error: ') : tr('Operational error: ') }}{{ health.message }}
                 </p>
               </div>
             </div>
@@ -442,153 +443,153 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
                   <div class="tg-icon-box" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3H3Zm13-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" stroke-linecap="round" stroke-linejoin="round"/></svg>
                   </div>
-                  <div><h3>Group destinations</h3><p class="tg-help">{{ mappedCount }} active {{ mappedCount === 1 ? 'mapping' : 'mappings' }}</p></div>
+                  <div><h3>{{ tr('Group destinations') }}</h3><p class="tg-help">{{ mappedCount }} {{ tr('active') }} {{ mappedCount === 1 ? 'mapping' : 'mappings' }}</p></div>
                 </div>
-                <p class="tg-muted">Connect a Flocki group to a Telegram chat.</p>
-                <button type="button" class="tg-btn tg-text" @click="openTab('Group mapping')">Manage group mappings <span aria-hidden="true">→</span></button>
+                <p class="tg-muted">{{ tr('Connect a Flocki group to a Telegram chat.') }}</p>
+                <button type="button" class="tg-btn tg-text" @click="openTab('Group mapping')">{{ tr('Manage group mappings') }} <span aria-hidden="true">→</span></button>
               </section>
               <section class="app-panel tg-card tg-destination">
                 <div class="tg-card-heading">
                   <div class="tg-icon-box" aria-hidden="true">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="3.5"/><path d="M5 21v-2a7 7 0 0 1 14 0v2M4 4l2 2m14-2-2 2" stroke-linecap="round"/></svg>
                   </div>
-                  <div><h3>Personal notifications</h3><p class="tg-help">Direct messages &amp; roster replies</p></div>
+                  <div><h3>{{ tr('Personal notifications') }}</h3><p class="tg-help">{{ tr('Direct messages \x26 roster replies') }}</p></div>
                 </div>
-                <p class="tg-muted">Invite and approve people from their Flocki profiles.</p>
-                <RouterLink :to="{ name: 'notification-rules' }" class="tg-btn tg-text">Notification rules <span aria-hidden="true">→</span></RouterLink>
+                <p class="tg-muted">{{ tr('Invite and approve people from their Flocki profiles.') }}</p>
+                <RouterLink :to="{ name: 'notification-rules' }" class="tg-btn tg-text">{{ tr('Notification rules') }} <span aria-hidden="true">→</span></RouterLink>
               </section>
             </div>
 
             <section class="app-panel tg-card">
-              <h3>Send a test message</h3>
-              <p class="tg-muted mt-1">Use a private chat ID that has already started the bot.</p>
+              <h3>{{ tr('Send a test message') }}</h3>
+              <p class="tg-muted mt-1">{{ tr('Use a private chat ID that has already started the bot.') }}</p>
               <form class="tg-inline-form" @submit.prevent="sendTest">
-                <label for="telegram-test-chat" class="tg-label">Telegram chat ID</label>
+                <label for="telegram-test-chat" class="tg-label">{{ tr('Telegram chat ID') }}</label>
                 <div class="tg-inline-controls">
-                  <input id="telegram-test-chat" v-model="testChatId" name="telegram-chat-id" class="app-field tg-input" inputmode="numeric" placeholder="Enter chat ID" :disabled="busy || !state.enabled" />
-                  <button type="submit" class="tg-btn" :disabled="busy || !state.enabled || state.status !== 'connected' || !testChatId">Send test</button>
+                  <input id="telegram-test-chat" v-model="testChatId" name="telegram-chat-id" class="app-field tg-input" inputmode="numeric" :placeholder="tr('Enter chat ID')" :disabled="busy || !state.enabled" />
+                  <button type="submit" class="tg-btn" :disabled="busy || !state.enabled || state.status !== 'connected' || !testChatId">{{ tr('Send test') }}</button>
                 </div>
-                <p v-if="!state.enabled" class="tg-help">Enable Telegram delivery to send a test.</p>
+                <p v-if="!state.enabled" class="tg-help">{{ tr('Enable Telegram delivery to send a test.') }}</p>
               </form>
             </section>
 
             <details class="app-panel tg-advanced">
-              <summary><span><strong>Advanced settings</strong><small>Connection details, credentials and disconnect</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linecap="round"/></svg></summary>
+              <summary><span><strong>{{ tr('Advanced settings') }}</strong><small>{{ tr('Connection details, credentials and disconnect') }}</small></span><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linecap="round"/></svg></summary>
               <div class="tg-card border-t border-slate-100 space-y-5">
                 <dl class="tg-metadata">
-                  <div><dt>Last verification</dt><dd>{{ formatWhen(state.verifiedAt) }}</dd></div>
-                  <div><dt>Webhook registered</dt><dd>{{ formatWhen(state.webhookRegisteredAt) }}</dd></div>
-                  <div class="sm:col-span-2"><dt>Webhook URL</dt><dd class="break-all">{{ state.webhookUrl || '—' }}</dd></div>
+                  <div><dt>{{ tr('Last verification') }}</dt><dd>{{ formatWhen(state.verifiedAt) }}</dd></div>
+                  <div><dt>{{ tr('Webhook registered') }}</dt><dd>{{ formatWhen(state.webhookRegisteredAt) }}</dd></div>
+                  <div class="sm:col-span-2"><dt>{{ tr('Webhook URL') }}</dt><dd class="break-all">{{ state.webhookUrl || '—' }}</dd></div>
                 </dl>
                 <form class="tg-form border-t border-slate-100 pt-4" @submit.prevent="rotate()">
-                  <h3>Rotate credentials</h3>
-                  <p class="tg-muted">The new token must belong to the same bot. The previous webhook secret stops working.</p>
-                  <label for="telegram-new-token" class="tg-label">New bot token</label>
+                  <h3>{{ tr('Rotate credentials') }}</h3>
+                  <p class="tg-muted">{{ tr('The new token must belong to the same bot. The previous webhook secret stops working.') }}</p>
+                  <label for="telegram-new-token" class="tg-label">{{ tr('New bot token') }}</label>
                   <div class="tg-inline-controls">
-                    <input id="telegram-new-token" v-model="rotateToken" name="telegram-rotate-token" type="password" autocomplete="off" class="app-field tg-input" placeholder="New BotFather token" :disabled="busy"/>
-                    <button type="submit" class="tg-btn" :disabled="busy || !rotateToken.trim()">Rotate token</button>
+                    <input id="telegram-new-token" v-model="rotateToken" name="telegram-rotate-token" type="password" autocomplete="off" class="app-field tg-input" :placeholder="tr('New BotFather token')" :disabled="busy"/>
+                    <button type="submit" class="tg-btn" :disabled="busy || !rotateToken.trim()">{{ tr('Rotate token') }}</button>
                   </div>
                 </form>
                 <div class="tg-disconnect">
-                  <div><h3>Disconnect Telegram</h3><p class="tg-muted mt-1">Removes the stored bot token and revokes links and mappings.</p></div>
-                  <button type="button" class="tg-btn tg-danger" :disabled="busy" @click="disconnect">Disconnect</button>
+                  <div><h3>{{ tr('Disconnect Telegram') }}</h3><p class="tg-muted mt-1">{{ tr('Removes the stored bot token and revokes links and mappings.') }}</p></div>
+                  <button type="button" class="tg-btn tg-danger" :disabled="busy" @click="disconnect">{{ tr('Disconnect') }}</button>
                 </div>
               </div>
             </details>
           </template>
           <div v-if="pendingReplace" class="tg-alert" data-tone="warning" role="alert">
-            <p class="font-semibold">This bot already has a webhook.</p>
-            <p class="mt-1">Confirm replacement only if this church should take over the bot. This will replace its existing webhook.</p>
-            <button type="button" class="tg-btn tg-primary mt-3" :disabled="busy" @click="confirmReplace">Replace foreign webhook</button>
+            <p class="font-semibold">{{ tr('This bot already has a webhook.') }}</p>
+            <p class="mt-1">{{ tr('Confirm replacement only if this church should take over the bot. This will replace its existing webhook.') }}</p>
+            <button type="button" class="tg-btn tg-primary mt-3" :disabled="busy" @click="confirmReplace">{{ tr('Replace foreign webhook') }}</button>
           </div>
         </section>
 
         <section v-if="canManage && tab === 'Group mapping'" class="tg-stack" :aria-busy="busy || mappingLoading">
           <div class="app-panel tg-card">
             <div class="tg-section-header">
-              <div><h2>Mapped groups</h2><p class="tg-muted mt-1">Choose where group notifications can be delivered.</p></div>
-              <button type="button" class="tg-btn" :disabled="busy || mappingLoading" @click="loadMappings">Refresh mappings</button>
+              <div><h2>{{ tr('Mapped groups') }}</h2><p class="tg-muted mt-1">{{ tr('Choose where group notifications can be delivered.') }}</p></div>
+              <button type="button" class="tg-btn" :disabled="busy || mappingLoading" @click="loadMappings">{{ tr('Refresh mappings') }}</button>
             </div>
             <p v-if="mappingsError" role="alert" class="tg-alert mt-4" data-tone="danger">{{ mappingsError }}</p>
-            <p v-else-if="mappingLoading && !mappings.length" class="tg-empty" role="status">Loading group mappings…</p>
+            <p v-else-if="mappingLoading && !mappings.length" class="tg-empty" role="status">{{ tr('Loading group mappings…') }}</p>
             <div v-else-if="!mappings.length" class="tg-empty">
               <div class="tg-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3H3Zm13-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" stroke-linecap="round"/></svg></div>
-              <strong>No Telegram groups are mapped yet.</strong><p>Create your first mapping below.</p>
+              <strong>{{ tr('No Telegram groups are mapped yet.') }}</strong><p>{{ tr('Create your first mapping below.') }}</p>
             </div>
-            <ul v-else class="tg-list" aria-label="Mapped Telegram groups">
+            <ul v-else class="tg-list" :aria-label="tr('Mapped Telegram groups')">
               <li v-for="mapping in mappings" :key="mapping.id" class="tg-list-row">
                 <div class="tg-list-icon"><img :src="telegramMark" alt="" width="25" height="25"/></div>
                 <div class="tg-list-main">
                   <p class="font-semibold text-slate-800 break-words">{{ groupName(mapping.groupId) }} <span class="text-slate-400" aria-hidden="true">→</span> {{ mapping.title || 'Telegram chat' }}</p>
-                  <p class="tg-help">{{ mapping.chatType === 'supergroup' ? 'Telegram group' : mapping.chatType }}<span v-if="mapping.threadId"> · Topic {{ mapping.threadId }}</span> · Verified {{ formatWhen(mapping.verifiedAt) }}</p>
+                  <p class="tg-help">{{ mapping.chatType === 'supergroup' ? 'Telegram group' : mapping.chatType }}<span v-if="mapping.threadId"> {{ tr('· Topic') }} {{ mapping.threadId }}</span> {{ tr('· Verified') }} {{ formatWhen(mapping.verifiedAt) }}</p>
                 </div>
                 <div class="tg-list-actions">
                   <span class="tg-pill" :data-tone="statusTone(mapping.state)">{{ statusLabels[mapping.state] || mapping.state }}</span>
-                  <button v-if="mapping.state === 'active'" type="button" class="tg-btn tg-danger tg-small" :disabled="busy" @click="revokeMapping(mapping)">Revoke mapping</button>
+                  <button v-if="mapping.state === 'active'" type="button" class="tg-btn tg-danger tg-small" :disabled="busy" @click="revokeMapping(mapping)">{{ tr('Revoke mapping') }}</button>
                 </div>
               </li>
             </ul>
           </div>
           <div class="app-panel tg-onboarding">
             <div class="tg-card">
-              <p class="tg-eyebrow">New destination</p>
-              <h2>Map a group</h2>
-              <p class="tg-muted mt-2">Select a Flocki group to generate a temporary mapping command.</p>
+              <p class="tg-eyebrow">{{ tr('New destination') }}</p>
+              <h2>{{ tr('Map a group') }}</h2>
+              <p class="tg-muted mt-2">{{ tr('Select a Flocki group to generate a temporary mapping command.') }}</p>
               <p v-if="groupsError" class="tg-alert mt-3" data-tone="danger">{{ groupsError }}</p>
               <div class="tg-form">
-                <label for="telegram-map-group" class="tg-label">Flocki group</label>
+                <label for="telegram-map-group" class="tg-label">{{ tr('Flocki group') }}</label>
                 <select id="telegram-map-group" v-model="challengeGroupId" name="telegram-group" class="app-field tg-input" :disabled="busy || !state.enabled">
-                  <option value="">Choose a group</option>
+                  <option value="">{{ tr('Choose a group') }}</option>
                   <option v-for="group in groups" :key="group.id" :value="String(group.id)">{{ group.name }}</option>
                 </select>
-                <p v-if="!state.enabled" class="tg-help">Enable Telegram before mapping a group.</p>
-                <button type="button" class="tg-btn tg-primary self-start" :disabled="busy || !challengeGroupId || !state.enabled || state.status !== 'connected'" @click="createChallenge">Create challenge</button>
+                <p v-if="!state.enabled" class="tg-help">{{ tr('Enable Telegram before mapping a group.') }}</p>
+                <button type="button" class="tg-btn tg-primary self-start" :disabled="busy || !challengeGroupId || !state.enabled || state.status !== 'connected'" @click="createChallenge">{{ tr('Create challenge') }}</button>
               </div>
               <div v-if="challenge" class="tg-command mt-4">
-                <p class="font-semibold">Your mapping command</p>
+                <p class="font-semibold">{{ tr('Your mapping command') }}</p>
                 <p class="tg-help mt-1">{{ challenge.instructions }}</p>
-                <div class="tg-command-box"><code>{{ challenge.command }}</code><button type="button" class="tg-btn tg-small" :disabled="copying" @click="copyChallenge">{{ copied ? 'Copied' : 'Copy' }}</button></div>
-                <p class="tg-help">Expires {{ formatWhen(challenge.expiresAt) }}.</p>
+                <div class="tg-command-box"><code>{{ challenge.command }}</code><button type="button" class="tg-btn tg-small" :disabled="copying" @click="copyChallenge">{{ copied ? tr('Copied') : tr('Copy') }}</button></div>
+                <p class="tg-help">{{ tr('Expires') }} {{ formatWhen(challenge.expiresAt) }}.</p>
               </div>
             </div>
             <aside class="tg-guide">
-              <h3>How mapping works</h3>
+              <h3>{{ tr('How mapping works') }}</h3>
               <ol class="tg-instructions">
-                <li><span>1</span><div><strong>Add the bot to the chat</strong><p>Invite your church bot to the Telegram group.</p></div></li>
-                <li><span>2</span><div><strong>Send the mapping command</strong><p>A Telegram administrator must send the command in that group or topic.</p></div></li>
-                <li><span>3</span><div><strong>Refresh and configure rules</strong><p>Return here, refresh mappings, then choose when to send under <RouterLink :to="{ name: 'notification-rules' }">Notification rules</RouterLink>.</p></div></li>
+                <li><span>1</span><div><strong>{{ tr('Add the bot to the chat') }}</strong><p>{{ tr('Invite your church bot to the Telegram group.') }}</p></div></li>
+                <li><span>2</span><div><strong>{{ tr('Send the mapping command') }}</strong><p>{{ tr('A Telegram administrator must send the command in that group or topic.') }}</p></div></li>
+                <li><span>3</span><div><strong>{{ tr('Refresh and configure rules') }}</strong><p>{{ tr('Return here, refresh mappings, then choose when to send under') }} <RouterLink :to="{ name: 'notification-rules' }">{{ tr('Notification rules') }}</RouterLink>.</p></div></li>
               </ol>
-              <p class="tg-help border-t border-slate-200 pt-3">Group membership does not grant Flocki access. Shared messages stay minimal. Telegram channels are not supported.</p>
+              <p class="tg-help border-t border-slate-200 pt-3">{{ tr('Group membership does not grant Flocki access. Shared messages stay minimal. Telegram channels are not supported.') }}</p>
             </aside>
           </div>
         </section>
 
         <section v-if="canManage && tab === 'Delivery history'" class="app-panel tg-card" :aria-busy="busy || deliveryLoading">
           <div class="tg-section-header">
-            <div><h2>Delivery history</h2><p class="tg-muted mt-1">Review recent Telegram notifications and retry eligible deliveries.</p></div>
-            <button type="button" class="tg-btn" :disabled="busy || deliveryLoading" @click="loadDeliveries">Refresh deliveries</button>
+            <div><h2>{{ tr('Delivery history') }}</h2><p class="tg-muted mt-1">{{ tr('Review recent Telegram notifications and retry eligible deliveries.') }}</p></div>
+            <button type="button" class="tg-btn" :disabled="busy || deliveryLoading" @click="loadDeliveries">{{ tr('Refresh deliveries') }}</button>
           </div>
           <div class="tg-filter">
-            <label for="telegram-delivery-filter" class="tg-label">Status</label>
+            <label for="telegram-delivery-filter" class="tg-label">{{ tr('Status') }}</label>
             <select id="telegram-delivery-filter" v-model="deliveryStatus" name="delivery-status" class="app-field tg-input" @change="loadDeliveries">
-              <option value="">All</option><option value="pending">Pending</option><option value="sent">Sent</option>
-              <option value="failed">Failed</option><option value="blocked">Blocked</option><option value="skipped">Skipped</option>
+              <option value="">{{ tr('All') }}</option><option value="pending">{{ tr('Pending') }}</option><option value="sent">{{ tr('Sent') }}</option>
+              <option value="failed">{{ tr('Failed') }}</option><option value="blocked">{{ tr('Blocked') }}</option><option value="skipped">{{ tr('Skipped') }}</option>
             </select>
           </div>
           <p v-if="deliveriesError" role="alert" class="tg-alert mt-4" data-tone="danger">{{ deliveriesError }}</p>
-          <p v-else-if="deliveryLoading" class="tg-empty" role="status">Loading deliveries…</p>
-          <div v-else-if="!deliveries.length" class="tg-empty"><strong>No Telegram deliveries match this filter.</strong><p>Messages will appear here once Flocki starts sending.</p></div>
+          <p v-else-if="deliveryLoading" class="tg-empty" role="status">{{ tr('Loading deliveries…') }}</p>
+          <div v-else-if="!deliveries.length" class="tg-empty"><strong>{{ tr('No Telegram deliveries match this filter.') }}</strong><p>{{ tr('Messages will appear here once Flocki starts sending.') }}</p></div>
           <ul v-else class="tg-list" aria-label="Telegram deliveries">
             <li v-for="delivery in deliveries" :key="delivery.id" class="tg-list-row">
               <div class="tg-list-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5h18v12h-9l-5 4v-4H3z" stroke-linejoin="round"/><path d="M7 9h10m-10 4h6" stroke-linecap="round"/></svg></div>
               <div class="tg-list-main">
                 <p class="font-semibold text-slate-800">{{ deliveryLabels[delivery.targetKind] || 'Telegram notification' }}</p>
-                <p class="tg-help">Destination {{ delivery.targetId }} · {{ delivery.attempts }} {{ delivery.attempts === 1 ? 'attempt' : 'attempts' }} · {{ formatWhen(delivery.updatedAt) }}</p>
+                <p class="tg-help">{{ tr('Destination') }} {{ delivery.targetId }} · {{ delivery.attempts }} {{ delivery.attempts === 1 ? 'attempt' : 'attempts' }} · {{ formatWhen(delivery.updatedAt) }}</p>
                 <p v-if="delivery.lastError" class="tg-error-detail">{{ delivery.lastError }}</p>
               </div>
               <div class="tg-list-actions">
                 <span class="tg-pill" :data-tone="statusTone(delivery.status)">{{ statusLabels[delivery.status] || delivery.status }}</span>
-                <button v-if="['failed', 'blocked', 'pending'].includes(delivery.status)" type="button" class="tg-btn tg-small" :disabled="busy" @click="retryDelivery(delivery)">Retry</button>
+                <button v-if="['failed', 'blocked', 'pending'].includes(delivery.status)" type="button" class="tg-btn tg-small" :disabled="busy" @click="retryDelivery(delivery)">{{ tr('Retry') }}</button>
               </div>
             </li>
           </ul>

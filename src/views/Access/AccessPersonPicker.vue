@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { axios } from '@/axios'
 
@@ -47,12 +48,12 @@ function select(person: PersonChoice) {
 <template>
   <div>
     <label class="block text-sm font-semibold text-slate-800">
-      {{ label || 'Find a person' }}
-      <input v-model="query" type="search" autocomplete="off" placeholder="Search the church directory"
+      {{ label || tr('Find a person') }}
+      <input v-model="query" type="search" autocomplete="off" :placeholder="tr('Search the church directory')"
         class="app-field mt-1.5" />
     </label>
-    <p v-if="loading" class="mt-2 text-sm text-slate-500" role="status">Finding people…</p>
-    <p v-else-if="failed" class="mt-2 text-sm text-red-700" role="alert">The directory is unavailable. Change the search to try again.</p>
+    <p v-if="loading" class="mt-2 text-sm text-slate-500" role="status">{{ tr('Finding people…') }}</p>
+    <p v-else-if="failed" class="mt-2 text-sm text-red-700" role="alert">{{ tr('The directory is unavailable. Change the search to try again.') }}</p>
     <ul v-else-if="allowed.length" class="mt-2 max-h-56 divide-y divide-slate-100 overflow-auto rounded-lg border border-slate-200 bg-white">
       <li v-for="person in allowed" :key="person.id">
         <button type="button" class="w-full px-3 py-2.5 text-left hover:bg-indigo-50 focus-visible:bg-indigo-50" @click="select(person)">
@@ -61,6 +62,6 @@ function select(person: PersonChoice) {
         </button>
       </li>
     </ul>
-    <p v-else-if="tried" class="mt-2 text-sm text-slate-500">No eligible people matched.</p>
+    <p v-else-if="tried" class="mt-2 text-sm text-slate-500">{{ tr('No eligible people matched.') }}</p>
   </div>
 </template>

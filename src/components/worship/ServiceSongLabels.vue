@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 
 const props = defineProps<{
@@ -29,12 +30,12 @@ const hidden = computed(() => groups.value.reduce((count, group) => count + grou
           <template v-for="(label, index) in group.preview" :key="label">
             <span v-if="index"> · </span><span :class="group.matched.has(label) ? 'font-semibold text-indigo-800' : ''">{{ label }}</span>
           </template>
-          <span v-if="!group.preview.length" aria-label="None">—</span>
+          <span v-if="!group.preview.length" :aria-label="tr('None')">—</span>
         </dd>
       </div>
     </dl>
     <details v-if="hidden" class="mt-1.5">
-      <summary class="cursor-pointer font-semibold text-indigo-700">+{{ hidden }} more {{ hidden === 1 ? 'label' : 'labels' }}</summary>
+      <summary class="cursor-pointer font-semibold text-indigo-700">+{{ hidden }} {{ tr('more') }} {{ hidden === 1 ? 'label' : 'labels' }}</summary>
       <dl class="mt-1 space-y-1 text-slate-700">
         <div v-for="group in groups.filter(g => g.overflow.length)" :key="group.name" class="break-words">
           <dt class="inline font-semibold">{{ group.name }}: </dt><dd class="inline">{{ group.overflow.join(' · ') }}</dd>

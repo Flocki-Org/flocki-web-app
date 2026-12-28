@@ -1,3 +1,4 @@
+import { language, tr } from '@/i18n'
 import dayjs from 'dayjs'
 import type { Occurrence } from '@/api/events'
 
@@ -15,8 +16,8 @@ export function celebrations(rows: Record<string, any>[], field: string, today =
     const monthDay = String(person[field] ?? '').slice(5,10)
     const next = Array.from({ length: 31 }, (_, i) => start.add(i, 'day')).find(d => d.format('MM-DD') === monthDay)
     const days = next?.diff(start, 'day') ?? Infinity
-    return { person, days, label: days === 0 ? 'Today' : days === 1 ? 'Tomorrow' :
-      next ? 'In ' + days + ' days · ' + next.format('D MMM') : '' }
+    return { person, days, label: days === 0 ? tr('Today') : days === 1 ? tr('Tomorrow') :
+      next ? tr('In {days} days · {date}', { days, date: next.locale(language.value).format('D MMM') }) : '' }
   }).sort((a,b) => a.days - b.days)
 }
 

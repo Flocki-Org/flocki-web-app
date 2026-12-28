@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { PlanItem } from '@/api/events'
 import { sameSheetKey, sheetTypeLabels, type SongSheet } from '@/components/worship/songSheets'
 
@@ -15,7 +16,7 @@ export function findPlanGaps(items: ReadinessItem[]): ReadinessIssue[] {
       return [{ ...row, label: item.title?.trim() || item.scriptureReference?.trim() || 'Scripture reading', message: 'No reader or group assigned.' }]
     }
     if (item.itemType === 'song' && !item.songId && !item.title?.trim()) {
-      return [{ ...row, label: 'Song to be chosen', message: 'No song or title selected.' }]
+      return [{ ...row, get label() { return tr('Song to be chosen') }, message: 'No song or title selected.' }]
     }
     return []
   })

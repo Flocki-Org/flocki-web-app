@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, inject, ref } from 'vue'
 import type { AxiosInstance } from 'axios'
 import Button from '@/components/Forms/Button.vue'
@@ -45,7 +46,7 @@ async function save() {
   inputs.value.forEach(input => input.commit())
   const payload = draft.value
   if (classificationFields.some(({ key }) => payload[key].length > 24 || payload[key].some(entry => entry.length > 100))) {
-    error.value = 'Use up to 24 entries per group, with up to 100 characters per entry.'
+    error.value = tr('Use up to 24 entries per group, with up to 100 characters per entry.')
     return
   }
   const labelReasons = classificationFields.flatMap(({ key, kind }) => payload[key].flatMap(label => {
@@ -60,7 +61,7 @@ async function save() {
     emit('saved', data)
     open.value = false
   } catch {
-    error.value = "Couldn't save these labels. Your edits are still here, so you can try again."
+    error.value = tr('Couldn\'t save these labels. Your edits are still here, so you can try again.')
   } finally {
     saving.value = false
   }
@@ -70,13 +71,13 @@ async function save() {
 <template>
   <section class="app-panel p-5 lg:col-span-3" aria-labelledby="song-classification-heading">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 id="song-classification-heading" class="text-base font-semibold text-gray-900">Themes, tags and Scripture</h2>
+      <h2 id="song-classification-heading" class="text-base font-semibold text-gray-900">{{ tr('Themes, tags and Scripture') }}</h2>
       <div class="flex flex-wrap gap-2">
-        <Button v-if="hasEntries" stealth @click="reportOpen = true">Label report</Button>
-        <Button v-if="editable" stealth @click="edit">{{ hasEntries ? 'Edit labels' : 'Add labels' }}</Button>
+        <Button v-if="hasEntries" stealth @click="reportOpen = true">{{ tr('Label report') }}</Button>
+        <Button v-if="editable" stealth @click="edit">{{ hasEntries ? tr('Edit labels') : tr('Add labels') }}</Button>
       </div>
     </div>
-    <p v-if="!hasEntries" class="mt-2 text-sm text-gray-500">No labels yet.</p>
+    <p v-if="!hasEntries" class="mt-2 text-sm text-gray-500">{{ tr('No labels yet.') }}</p>
     <dl v-else class="mt-3 grid gap-4 sm:grid-cols-3">
       <div v-for="{ key, kind, label } in classificationFields" :key="key">
         <dt class="text-xs font-semibold text-gray-500">{{ label }}</dt>
@@ -85,7 +86,7 @@ async function save() {
             <button v-if="viewReasons.has(labelIdentity(kind, entry))" type="button"
               class="max-w-full break-words rounded-full bg-indigo-50 px-2.5 py-1 text-sm text-indigo-900 hover:bg-indigo-100"
               :aria-expanded="expanded === labelIdentity(kind, entry)"
-              :title="viewReasons.get(labelIdentity(kind, entry))?.reason || 'Needs review'"
+              :title="viewReasons.get(labelIdentity(kind, entry))?.reason || tr('Needs review')"
               @click="expanded = expanded === labelIdentity(kind, entry) ? null : labelIdentity(kind, entry)">
               {{ entry }} <span aria-hidden="true">ⓘ</span>
             </button>
@@ -94,31 +95,31 @@ async function save() {
             <div v-if="expanded === labelIdentity(kind, entry) && viewReasons.has(labelIdentity(kind, entry))"
               class="w-full break-words rounded-md bg-slate-50 p-2.5 text-sm text-slate-700">
               <p v-if="viewReasons.get(labelIdentity(kind, entry))?.connection" class="mb-1 text-xs font-semibold text-indigo-800">
-                {{ viewReasons.get(labelIdentity(kind, entry))?.connection === 'direct_quote' ? 'Direct quote' : 'Clear allusion' }}
+                {{ viewReasons.get(labelIdentity(kind, entry))?.connection === 'direct_quote' ? tr('Direct quote') : tr('Clear allusion') }}
               </p>
-              <p>{{ viewReasons.get(labelIdentity(kind, entry))?.reason || 'No reason added yet.' }}</p>
-              <p v-if="viewReasons.get(labelIdentity(kind, entry))?.needsReview" class="text-xs font-semibold text-amber-800">Needs review</p>
-              <router-link class="mt-1 inline-block text-xs text-indigo-700 underline" :to="songLabelRoute(kind, entry)">Find songs with this label</router-link>
+              <p>{{ viewReasons.get(labelIdentity(kind, entry))?.reason || tr('No reason added yet.') }}</p>
+              <p v-if="viewReasons.get(labelIdentity(kind, entry))?.needsReview" class="text-xs font-semibold text-amber-800">{{ tr('Needs review') }}</p>
+              <router-link class="mt-1 inline-block text-xs text-indigo-700 underline" :to="songLabelRoute(kind, entry)">{{ tr('Find songs with this label') }}</router-link>
             </div>
           </template>
-          <span v-if="!classification[key]?.length" class="text-sm text-gray-400">None</span>
+          <span v-if="!classification[key]?.length" class="text-sm text-gray-400">{{ tr('None') }}</span>
         </dd>
       </div>
     </dl>
-    <Dialog :show="reportOpen" title="Song label report" size="lg" @close="reportOpen = false">
+    <Dialog :show="reportOpen" :title="tr('Song label report')" size="lg" @close="reportOpen = false">
       <p v-if="songName" class="mb-4 text-sm font-semibold text-slate-700">{{ songName }}</p>
       <SongLabelReport :classification="classification" />
     </Dialog>
-    <Dialog :show="open" title="Edit song labels" :is-form="true" @close="!saving && (open = false)" @submit="save">
+    <Dialog :show="open" :title="tr('Edit song labels')" :is-form="true" @close="!saving && (open = false)" @submit="save">
       <div class="space-y-4">
-        <p class="text-sm text-gray-600">Choose a suggested label or type a new one and press Enter. Add Scripture as a book, chapter and verse or verse range.</p>
+        <p class="text-sm text-gray-600">{{ tr('Choose a suggested label or type a new one and press Enter. Add Scripture as a book, chapter and verse or verse range.') }}</p>
         <section v-for="{ key, kind, label, example } in classificationFields" :key="key" class="space-y-2">
           <SongLabelInput :id="`song-classification-${key}`" ref="inputs"
             v-model="draft[key]" :kind="key === 'scriptureReferences' ? undefined : key"
             :label="label" :example="example" :disabled="saving"
           />
           <details v-if="draft[key].length">
-            <summary class="w-fit cursor-pointer text-xs font-semibold text-indigo-700">Add or edit reasons</summary>
+            <summary class="w-fit cursor-pointer text-xs font-semibold text-indigo-700">{{ tr('Add or edit reasons') }}</summary>
             <div class="mt-2 flex flex-wrap gap-1.5">
               <button v-for="entry in draft[key]" :key="entry" type="button" :disabled="saving"
                 class="max-w-full break-words rounded-full border border-indigo-200 px-2.5 py-1 text-xs text-indigo-800"
@@ -127,19 +128,19 @@ async function save() {
             </div>
             <div v-if="activeLabel?.kind === kind && draft[key].includes(activeLabel.label)" class="mt-2 space-y-2 rounded-lg bg-slate-50 p-3">
               <label class="block text-sm font-medium">
-                Why does “{{ activeLabel.label }}” apply? <span class="font-normal text-slate-500">(optional)</span>
+                {{ tr('Why does “') }}{{ activeLabel.label }}{{ tr('” apply?') }} <span class="font-normal text-slate-500">{{ tr('(optional)') }}</span>
                 <textarea v-model="activeLabel.reason" :disabled="saving" rows="2" maxlength="600" class="app-field mt-1" />
               </label>
               <label v-if="kind === 'scripture_references'" class="block text-sm">
-                Scripture connection
+                {{ tr('Scripture connection') }}
                 <select v-model="activeLabel.connection" :disabled="saving" class="app-field mt-1">
-                  <option :value="null">Not specified</option>
-                  <option value="direct_quote">Direct quote</option>
-                  <option value="clear_allusion">Clear allusion</option>
+                  <option :value="null">{{ tr('Not specified') }}</option>
+                  <option value="direct_quote">{{ tr('Direct quote') }}</option>
+                  <option value="clear_allusion">{{ tr('Clear allusion') }}</option>
                 </select>
               </label>
               <label class="flex items-center gap-2 text-sm">
-                <input v-model="activeLabel.needsReview" type="checkbox" :disabled="saving" /> Needs review
+                <input v-model="activeLabel.needsReview" type="checkbox" :disabled="saving" /> {{ tr('Needs review') }}
               </label>
             </div>
           </details>
@@ -148,8 +149,8 @@ async function save() {
       </div>
       <template #controls>
         <div class="flex justify-end gap-2">
-          <Button stealth :disabled="saving" @click="open = false">Cancel</Button>
-          <Button type="submit" :disabled="saving">{{ saving ? 'Saving…' : 'Save labels' }}</Button>
+          <Button stealth :disabled="saving" @click="open = false">{{ tr('Cancel') }}</Button>
+          <Button type="submit" :disabled="saving">{{ saving ? tr('Saving…') : tr('Save labels') }}</Button>
         </div>
       </template>
     </Dialog>

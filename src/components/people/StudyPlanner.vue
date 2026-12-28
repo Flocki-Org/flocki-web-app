@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { axios } from '@/axios'
 import StudyCanvas from './StudyCanvas.vue'
@@ -133,91 +134,91 @@ function summary(p: Resident) {
 
 <template>
   <Teleport to="body" :disabled="!expanded">
-    <section class="planner" :class="{expanded}" aria-label="Bible study planning">
-      <nav aria-label="Planning views">
-        <button v-for="tab in modes" :key="tab" :aria-pressed="mode === tab" @click="mode = tab">{{ tab }}</button>
-        <button class="expand" @click="expanded = !expanded">{{ expanded ? 'Exit full screen' : 'Full screen' }}</button>
+    <section class="planner" :class="{expanded}" :aria-label="tr('Bible study planning')">
+      <nav :aria-label="tr('Planning views')">
+        <button v-for="tab in modes" :key="tab" :aria-pressed="mode === tab" @click="mode = tab">{{ tr(tab) }}</button>
+        <button class="expand" @click="expanded = !expanded">{{ expanded ? tr('Exit full screen') : tr('Full screen') }}</button>
       </nav>
-      <p v-if="error" role="alert">Could not load study planning. <button @click="load">Try again</button></p>
-      <p v-else-if="!plan" role="status">Loading studies and locations…</p>
+      <p v-if="error" role="alert">{{ tr('Could not load study planning.') }} <button @click="load">{{ tr('Try again') }}</button></p>
+      <p v-else-if="!plan" role="status">{{ tr('Loading studies and locations…') }}</p>
       <template v-else>
         <div class="tools">
-          <select v-model="overlay" aria-label="Overlay">
-            <option value="homes">Member areas</option>
-            <option value="radius">Venue radius</option>
-            <option value="off">No overlays</option>
+          <select v-model="overlay" :aria-label="tr('Overlay')">
+            <option value="homes">{{ tr('Member areas') }}</option>
+            <option value="radius">{{ tr('Venue radius') }}</option>
+            <option value="off">{{ tr('No overlays') }}</option>
           </select>
-          <select v-if="overlay === 'radius' || gaps || suggest" v-model.number="radius" aria-label="Radius">
-            <option v-for="n in [1,2,3,5,8,10,15,20]" :key="n" :value="n">{{ n }} km</option>
+          <select v-if="overlay === 'radius' || gaps || suggest" v-model.number="radius" :aria-label="tr('Radius')">
+            <option v-for="n in [1,2,3,5,8,10,15,20]" :key="n" :value="n">{{ n }} {{ tr('km') }}</option>
           </select>
-          <select v-if="mode === 'People to invite'" v-model="cohort" aria-label="Enrolment and attendance">
-            <option value="Unenrolled">All unenrolled</option>
+          <select v-if="mode === 'People to invite'" v-model="cohort" :aria-label="tr('Enrolment and attendance')">
+            <option value="Unenrolled">{{ tr('All unenrolled') }}</option>
             <template v-if="plan.attendanceAvailable">
-              <option value="Visited">Attended but unenrolled</option>
+              <option value="Visited">{{ tr('Attended but unenrolled') }}</option>
               <option>No recorded attendance</option>
               <option>Incomplete records</option>
             </template>
           </select>
-          <select v-if="mode === 'Optimise'" v-model="focus" aria-label="Planning filter">
+          <select v-if="mode === 'Optimise'" v-model="focus" :aria-label="tr('Planning filter')">
             <option>Closer study</option><option>Outside radius</option><option>New study area</option><option>Over 15 people</option>
           </select>
-          <select v-model="category" aria-label="Church status">
-            <option value="">All church statuses</option>
+          <select v-model="category" :aria-label="tr('Church status')">
+            <option value="">{{ tr('All church statuses') }}</option>
             <option v-for="s in statuses" :key="s">{{ s }}</option>
           </select>
-          <select v-if="mode === 'People to invite' && plan.attendanceAvailable" v-model.number="period" aria-label="Attendance period">
-            <option v-for="n in [28,56,90,180]" :key="n" :value="n">Last {{ n }} days</option>
+          <select v-if="mode === 'People to invite' && plan.attendanceAvailable" v-model.number="period" :aria-label="tr('Attendance period')">
+            <option v-for="n in [28,56,90,180]" :key="n" :value="n">{{ tr('Last') }} {{ n }} {{ tr('days') }}</option>
           </select>
-          <button class="panel-toggle" :aria-expanded="panel" @click="panel = !panel">{{ panel ? 'Hide panel' : 'Show panel' }}</button>
+          <button class="panel-toggle" :aria-expanded="panel" @click="panel = !panel">{{ panel ? tr('Hide panel') : tr('Show panel') }}</button>
         </div>
         <div class="workspace" :class="{collapsed:!panel}">
           <div class="map-wrap">
             <StudyCanvas ref="canvas" :plan="plan" :people="results" :overlay="overlay" :hidden="hidden"
               :colour="colour" :radius="radius" :selected="selected" :gaps="gaps || suggest" :centre="area?.centre" @select="select" />
-            <button class="fit" @click="canvas?.fit()">Fit map</button>
-            <div class="key"><i></i> Enrolled <i class="dark"></i> Unenrolled <b>1</b> Venue <b class="possible">2</b> Possible</div>
-            <div v-if="busy" class="loading" role="status">Updating…</div>
+            <button class="fit" @click="canvas?.fit()">{{ tr('Fit map') }}</button>
+            <div class="key"><i></i> {{ tr('Enrolled') }} <i class="dark"></i> {{ tr('Unenrolled') }} <b>1</b> {{ tr('Venue') }} <b class="possible">2</b> {{ tr('Possible') }}</div>
+            <div v-if="busy" class="loading" role="status">{{ tr('Updating…') }}</div>
           </div>
           <aside v-if="panel" ref="sidebar">
             <template v-if="selected">
-              <button class="back" @click="selected = undefined">← Back to results</button>
+              <button class="back" @click="selected = undefined">{{ tr('← Back to results') }}</button>
               <div v-if="household.length > 1" class="family">
                 <button v-for="p in household" :key="p.id" :aria-pressed="selected.id === p.id" @click="selected = p">{{ p.name }}</button>
               </div>
               <h2>{{ selected.name }}</h2>
               <p>{{ status(selected) }} · {{ groupNames(selected) }}</p>
-              <p v-if="selected.attendance">{{ attendance(selected) }} · Last {{ period }} days</p>
-              <h3>Nearby studies</h3>
-              <p v-if="!located(selected)">No mapped address for this person.</p>
-              <p v-else-if="!details?.choices.length">No mapped study venues.</p>
+              <p v-if="selected.attendance">{{ attendance(selected) }} {{ tr('· Last') }} {{ period }} {{ tr('days') }}</p>
+              <h3>{{ tr('Nearby studies') }}</h3>
+              <p v-if="!located(selected)">{{ tr('No mapped address for this person.') }}</p>
+              <p v-else-if="!details?.choices.length">{{ tr('No mapped study venues.') }}</p>
               <div v-for="c in details?.choices" :key="c.group.id" class="comparison">
-                <div><strong>{{ c.group.name }}{{ c.current ? ' · Current' : '' }}</strong><strong>{{ c.distance.toFixed(1) }} km</strong></div>
-                <p>{{ c.venue.name }}{{ c.venue.option ? ' · Possible venue' : '' }}</p>
-                <p>{{ c.group.size }} enrolled · {{ sizeLabel(c.group.size) }}</p>
+                <div><strong>{{ c.group.name }}{{ c.current ? tr(' · Current') : '' }}</strong><strong>{{ c.distance.toFixed(1) }} {{ tr('km') }}</strong></div>
+                <p>{{ c.venue.name }}{{ c.venue.option ? tr(' · Possible venue') : '' }}</p>
+                <p>{{ c.group.size }} {{ tr('enrolled ·') }} {{ sizeLabel(c.group.size) }}</p>
               </div>
-              <p>Distances are straight lines. Confirm the meeting venue before inviting someone.</p>
+              <p>{{ tr('Distances are straight lines. Confirm the meeting venue before inviting someone.') }}</p>
             </template>
             <template v-else>
-              <div class="total"><h2>{{ results.length }} {{ results.length === 1 ? 'person' : 'people' }}</h2><span>{{ mapped }} mapped</span></div>
-              <p v-if="suggest">Largest cluster of mapped, unenrolled people outside scheduled coverage, within {{ radius }} km of one home. The dashed circle shows a possible area. No host has been chosen.</p>
-              <p v-if="gaps">Look for clusters outside {{ radius }} km of any scheduled study venue.</p>
-              <p v-if="mode === 'Optimise' && focus === 'Closer study'">These people have a closer scheduled study by straight-line distance. Check travel time and capacity before suggesting a move.</p>
-              <p v-if="mode === 'People to invite' && cohort === 'Unenrolled'">No active study membership. Some may already visit a study.</p>
-              <p v-if="mode === 'People to invite' && cohort === 'No recorded attendance'">Enrolled, with complete registers and no present marks.</p>
-              <p v-if="mode === 'People to invite' && cohort === 'Incomplete records'">Enrolled, with missing registers or marks. Attendance is uncertain.</p>
+              <div class="total"><h2>{{ results.length }} {{ results.length === 1 ? 'person' : 'people' }}</h2><span>{{ mapped }} {{ tr('mapped') }}</span></div>
+              <p v-if="suggest">{{ tr('Largest cluster of mapped, unenrolled people outside scheduled coverage, within') }} {{ radius }} {{ tr('km of one home. The dashed circle shows a possible area. No host has been chosen.') }}</p>
+              <p v-if="gaps">{{ tr('Look for clusters outside') }} {{ radius }} {{ tr('km of any scheduled study venue.') }}</p>
+              <p v-if="mode === 'Optimise' && focus === 'Closer study'">{{ tr('These people have a closer scheduled study by straight-line distance. Check travel time and capacity before suggesting a move.') }}</p>
+              <p v-if="mode === 'People to invite' && cohort === 'Unenrolled'">{{ tr('No active study membership. Some may already visit a study.') }}</p>
+              <p v-if="mode === 'People to invite' && cohort === 'No recorded attendance'">{{ tr('Enrolled, with complete registers and no present marks.') }}</p>
+              <p v-if="mode === 'People to invite' && cohort === 'Incomplete records'">{{ tr('Enrolled, with missing registers or marks. Attendance is uncertain.') }}</p>
               <details :open="mode !== 'People to invite'">
-                <summary>Study overlays · {{ groups.length }}</summary>
-                <p>Target 10–15 people per study</p>
+                <summary>{{ tr('Study overlays ·') }} {{ groups.length }}</summary>
+                <p>{{ tr('Target 10–15 people per study') }}</p>
                 <label v-for="(g,i) in groups" :key="g.id" class="group">
                   <input type="checkbox" :checked="!hidden.includes(g.id)" :style="{accentColor:colour(g.id)}"
                     @change="hidden = hidden.includes(g.id) ? hidden.filter(id => id !== g.id) : [...hidden,g.id]" />
                   <b :style="{background:colour(g.id)}">{{ i+1 }}</b>
-                  <span>{{ g.name }}<small v-if="!plan.venues.some(v => v.groupId === g.id && !v.option)">No scheduled pin</small></span>
+                  <span>{{ g.name }}<small v-if="!plan.venues.some(v => v.groupId === g.id && !v.option)">{{ tr('No scheduled pin') }}</small></span>
                   <em :class="{over:g.size>15,under:g.size<10}" :title="sizeLabel(g.size)">{{ g.size }}</em>
                 </label>
               </details>
-              <input v-model="search" class="search" type="search" placeholder="Find someone in the list" aria-label="Find someone in the list" />
-              <p v-if="!list.length" role="status">No matching people.</p>
+              <input v-model="search" class="search" type="search" :placeholder="tr('Find someone in the list')" :aria-label="tr('Find someone in the list')" />
+              <p v-if="!list.length" role="status">{{ tr('No matching people.') }}</p>
               <button v-for="p in list" :key="p.id" class="person" @click="select([p])">
                 <i :style="{background:colour(p.groupIds[0] ?? null)}"></i>
                 <span><strong>{{ p.name }}</strong><small>{{ status(p) }} · {{ summary(p) }}</small>
@@ -228,10 +229,10 @@ function summary(p: Resident) {
           </aside>
         </div>
         <footer>
-          <span v-if="overlay === 'homes'">Areas connect outermost member homes. Two homes form a line.</span>
-          <span v-else>Distances use straight lines between homes and venues.</span>
-          Scheduled venues use the next meeting in the coming 90 days. Dashed borders mark possible hosts. Confirm willingness and space with each person first.
-          <span v-if="plan.missingVenues.length">Missing coordinates for {{ plan.missingVenues.join(', ') }}.</span>
+          <span v-if="overlay === 'homes'">{{ tr('Areas connect outermost member homes. Two homes form a line.') }}</span>
+          <span v-else>{{ tr('Distances use straight lines between homes and venues.') }}</span>
+          {{ tr('Scheduled venues use the next meeting in the coming 90 days. Dashed borders mark possible hosts. Confirm willingness and space with each person first.') }}
+          <span v-if="plan.missingVenues.length">{{ tr('Missing coordinates for') }} {{ plan.missingVenues.join(', ') }}.</span>
         </footer>
       </template>
     </section>

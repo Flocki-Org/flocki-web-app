@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import type { Template } from './types'
 
 // Group by the question the template answers, not the dataset it queries.
@@ -22,10 +23,10 @@ const datasetCategories: Record<string, Category> = {
 export function groupTemplates(templates: Template[], search: string) {
   const query = search.trim().toLocaleLowerCase()
   return categories.map(label => ({
-    label,
+    label: tr(label),
     templates: templates.filter(template => {
       const category = purposeOverrides[template.key] ?? datasetCategories[template.definition.dataset] ?? 'Other reports'
-      return category === label && [template.title, template.description, label]
+      return category === label && [template.title, template.description, tr(label)]
         .some(value => value.toLocaleLowerCase().includes(query))
     }),
   })).filter(group => group.templates.length > 0)

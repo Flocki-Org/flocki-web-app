@@ -1,3 +1,4 @@
+import { language, formatLocale, tr } from './i18n'
 import { apiPath, resolveApiBaseUrl } from './apiOrigin'
 import axios from 'axios'
 import { profileAvatarScope } from '@/profileAvatarCache'
@@ -30,6 +31,7 @@ const isReportPath = (path: string) => path === '/reports' || path.startsWith('/
 axios.defaults.baseURL = resolveApiBaseUrl()
 
 axios.interceptors.request.use((config) => {
+  config.headers['Accept-Language'] = language.value === 'en' ? 'en' : formatLocale.value
   if (config.data && !isReportPath(apiPath(config.url))) {
     config.data = transformData(config.data, snakeCase)
   }
@@ -55,6 +57,24 @@ axios.interceptors.response.use((response) => {
   }
 
   return response
+}, error => {
+  const data = error.response?.data
+  if (typeof data?.detail === 'string') {
+    const messages: Record<string, string> = {
+      'roster.invitation_unavailable': 'This invitation has been used or is no longer available.',
+      'roster.invitation_changed': 'The schedule changed. Review it before confirming.',
+      'roster.assignment_changed': 'The assignment changed. Refresh your assignments.',
+      'roster.assignment_unavailable': 'Assignment unavailable',
+    }
+    data.detail = tr(Object.hasOwn(messages, data.code) ? messages[data.code] : data.detail)
+  } else if (language.value !== 'en' && Array.isArray(data?.detail)) {
+    for (const issue of data.detail) {
+      if (issue && typeof issue.msg === 'string' && Array.isArray(issue.loc)) {
+        issue.msg = issue.type === 'missing' ? tr('Required field') : tr('Check this value.')
+      }
+    }
+  }
+  return Promise.reject(error)
 })
 
 export { axios }

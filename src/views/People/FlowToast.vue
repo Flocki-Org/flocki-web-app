@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { onMounted, onUnmounted } from "vue";
 import Icon from "./FlowIcon.vue";
 
@@ -38,7 +39,7 @@ onUnmounted(pause);
       <span :role="error ? 'alert' : 'status'">{{ message }}</span>
       <button
         type="button"
-        aria-label="Dismiss message"
+        :aria-label="tr('Dismiss message')"
         @click="emit('dismiss')"
       >
         <Icon name="close" />

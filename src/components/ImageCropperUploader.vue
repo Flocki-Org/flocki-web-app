@@ -1,4 +1,5 @@
 <script setup>
+import { tr } from '@/i18n'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import {computed, ref, watch, defineEmits, inject, onBeforeUnmount} from 'vue';
 import { fetchAppImage, releaseAppImage } from '@/imageCache'
@@ -59,7 +60,7 @@ watch(() => props.initialImageUrl, async (url, _, cleanup) => {
     showCropper.value = true
   } catch (error) {
     if (!controller.signal.aborted) {
-      console.error('Could not open that photo', error)
+      console.error(tr('Could not open that photo'), error)
       emit('imageCropperUploadFailed', 'load')
     }
   } finally {
@@ -115,7 +116,7 @@ const cropImage = () => {
       .catch((error) => {
         isUploading.value = false;
         showCropper.value = false;
-        console.error('Error uploading image:', error);
+        console.error(tr('Error uploading image:'), error);
         emit('imageCropperUploadFailed');
       });
 };
@@ -176,13 +177,13 @@ const closeUploader = () => {
   <div>
     <div class="modal-overlay" v-if="showCropper"></div>
     <div v-if="isUploading" class="spinner-overlay">
-      <LoadingIndicator variant="section" label="Uploading image…" class="rounded-xl bg-white shadow-sm" />
+      <LoadingIndicator variant="section" :label="tr('Uploading image…')" class="rounded-xl bg-white shadow-sm" />
     </div>
     <div class="image-uploader-wrapper" ref="imageUploadWrapper">
       <div class="mb-2 flex justify-end">
-        <button type="button" class="text-sm text-gray-500 hover:text-gray-800" @click="closeUploader">Close</button>
+        <button type="button" class="text-sm text-gray-500 hover:text-gray-800" @click="closeUploader">{{ tr('Close') }}</button>
       </div>
-      <LoadingIndicator v-if="isPreparing" variant="section" label="Loading the household photo…" />
+      <LoadingIndicator v-if="isPreparing" variant="section" :label="tr('Loading the household photo…')" />
       <div
           v-if = "!showCropper && !isUploading && !isPreparing"
           class="drop-zone"
@@ -209,7 +210,7 @@ const closeUploader = () => {
           </svg>
 
         </div>
-        <p>Drag &amp; drop an image here or <br> click to select one</p>
+        <p>{{ tr('Drag \x26 drop an image here or') }} <br> {{ tr('click to select one') }}</p>
         </label>
       </div>
 
@@ -220,7 +221,7 @@ const closeUploader = () => {
             :view-mode="2"
             :aspectRatio="props.aspectRatio"
             drag-mode="crop"
-            alt="Selected Image"
+            :alt="tr('Selected Image')"
             :img-style="cropperStyle"
         ></vue-cropper>
       </div>
@@ -232,7 +233,7 @@ const closeUploader = () => {
               tabindex="0"
               class="px-4 py-2 rounded-lg bg-gray-300 text-black hover:bg-gray-400 flex items-center"
           >
-            Cancel
+            {{ tr('Cancel') }}
           </button>
           <button ref="cropButton" @click="cropImage" tabindex="0"
                   class="px-4 py-2 rounded-lg bg-blue-500 text-white hover:bg-blue-600 flex items-center">
@@ -251,7 +252,7 @@ const closeUploader = () => {
               <path d="M6.13 1L6 16a2 2 0 002 2h15" />
               <path d="M1 6.13L16 6a2 2 0 012 2v15" />
             </svg>
-            Crop & Upload</button>
+            {{ tr('Crop \x26 Upload') }}</button>
         </div>
       </div>
     </div>

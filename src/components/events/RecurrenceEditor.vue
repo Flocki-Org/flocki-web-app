@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import DatePickerField from '@/components/Forms/DatePickerField.vue'
 import { computed } from 'vue'
 import type { Frequency, Recurrence, Weekday } from '@/api/events'
@@ -80,17 +81,17 @@ const togglePosition = (value: number) => {
 <template>
   <div class="space-y-3">
     <div>
-      <label class="app-label" for="event-repeat">Repeats</label>
+      <label class="app-label" for="event-repeat">{{ tr('Repeats') }}</label>
       <select id="event-repeat" class="app-field" :value="pattern" @change="setPattern(($event.target as HTMLSelectElement).value as Pattern)">
-        <option value="once">Does not repeat</option>
-        <option value="weekly">Weekly</option>
-        <option value="monthly">Monthly</option>
-        <option value="yearly">Yearly</option>
+        <option value="once">{{ tr('Does not repeat') }}</option>
+        <option value="weekly">{{ tr('Weekly') }}</option>
+        <option value="monthly">{{ tr('Monthly') }}</option>
+        <option value="yearly">{{ tr('Yearly') }}</option>
       </select>
     </div>
 
     <div v-if="modelValue && modelValue.frequency !== 'yearly'" class="flex items-center gap-2">
-      <label class="text-sm text-gray-700" for="event-interval">Every</label>
+      <label class="text-sm text-gray-700" for="event-interval">{{ tr('Every') }}</label>
       <input
         id="event-interval"
         class="app-field w-20"
@@ -104,7 +105,7 @@ const togglePosition = (value: number) => {
     </div>
 
     <div v-if="modelValue?.frequency === 'weekly'">
-      <p class="app-label">On</p>
+      <p class="app-label">{{ tr('On') }}</p>
       <div class="flex flex-wrap gap-1.5">
         <button
           v-for="day in WEEKDAYS"
@@ -121,12 +122,12 @@ const togglePosition = (value: number) => {
 
     <div v-if="modelValue?.frequency === 'monthly'" class="space-y-3">
       <div class="app-segmented">
-        <button type="button" :class="{ 'is-active': !monthlyOnWeekday }" @click="setMonthlyStyle(false)">On this date</button>
-        <button type="button" :class="{ 'is-active': monthlyOnWeekday }" @click="setMonthlyStyle(true)">On the nth weekday</button>
+        <button type="button" :class="{ 'is-active': !monthlyOnWeekday }" @click="setMonthlyStyle(false)">{{ tr('On this date') }}</button>
+        <button type="button" :class="{ 'is-active': monthlyOnWeekday }" @click="setMonthlyStyle(true)">{{ tr('On the nth weekday') }}</button>
       </div>
       <template v-if="monthlyOnWeekday">
         <div>
-          <p class="app-label">Which</p>
+          <p class="app-label">{{ tr('Which') }}</p>
           <div class="flex flex-wrap gap-1.5">
             <button
               v-for="position in POSITIONS"
@@ -141,7 +142,7 @@ const togglePosition = (value: number) => {
           </div>
         </div>
         <div>
-          <p class="app-label">Weekday</p>
+          <p class="app-label">{{ tr('Weekday') }}</p>
           <div class="flex flex-wrap gap-1.5">
             <button
               v-for="day in WEEKDAYS"
@@ -159,18 +160,18 @@ const togglePosition = (value: number) => {
     </div>
 
     <div v-if="modelValue">
-      <label class="app-label" for="event-until">Ends</label>
+      <label class="app-label" for="event-until">{{ tr('Ends') }}</label>
       <div class="flex flex-wrap items-center gap-3">
         <label class="inline-flex items-center gap-2 text-sm text-gray-700">
           <input type="radio" name="event-until" :checked="!modelValue.until" @change="patch({ until: null })" />
-          Never
+          {{ tr('Never') }}
         </label>
         <label class="inline-flex items-center gap-2 text-sm text-gray-700">
           <input type="radio" name="event-until" :checked="Boolean(modelValue.until)" @change="patch({ until: modelValue.until || startDate })" />
-          On
+          {{ tr('On') }}
         </label>
         <DatePickerField v-if="modelValue.until" id="event-until" :model-value="modelValue.until"
-          aria-label="End date" @update:model-value="patch({ until: $event || null })" />
+          :aria-label="tr('End date')" @update:model-value="patch({ until: $event || null })" />
       </div>
     </div>
 

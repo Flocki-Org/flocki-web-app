@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import { Popover, PopoverButton, PopoverPanel } from '@headlessui/vue'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
@@ -58,7 +59,7 @@ async function loadInbox(older = false, quiet = false) {
     }
     if (!quiet) requestError.value = ''
   } catch {
-    if (!quiet && stamp === generation && isCurrent()) requestError.value = 'Couldn’t load notifications. Try again.'
+    if (!quiet && stamp === generation && isCurrent()) requestError.value = tr('Couldn’t load notifications. Try again.')
   } finally {
     if (!quiet && isCurrent()) loading.value = false
   }
@@ -80,7 +81,7 @@ async function showSubscriptions() {
       subscriptions.value = data
       subscriptionsReady.value = true
     }
-  } catch { if (isCurrent()) requestError.value = 'Couldn’t load subscriptions. Try again.' }
+  } catch { if (isCurrent()) requestError.value = tr('Couldn’t load subscriptions. Try again.') }
 }
 async function toggleSubscription(item: Subscription) {
   if (saving.value) return
@@ -90,7 +91,7 @@ async function toggleSubscription(item: Subscription) {
   try {
     await axios.put('/notifications/subscriptions/' + item.key, null, { params: { enabled: !item.subscribed } })
     if (isCurrent()) item.subscribed = !item.subscribed
-  } catch { if (isCurrent()) requestError.value = 'Couldn’t save that subscription. Try again.' }
+  } catch { if (isCurrent()) requestError.value = tr('Couldn’t save that subscription. Try again.') }
   finally { if (isCurrent()) saving.value = null }
 }
 async function mark(item?: Notice) {
@@ -109,7 +110,7 @@ async function mark(item?: Notice) {
       unread.value = 0
       items.value.forEach(row => { row.read = true })
     }
-  } catch { if (isCurrent()) requestError.value = 'Couldn’t mark as read. Try again.' }
+  } catch { if (isCurrent()) requestError.value = tr('Couldn’t mark as read. Try again.') }
   finally { if (isCurrent()) saving.value = null }
 }
 async function follow(item: Notice, close: () => void) {
@@ -120,7 +121,7 @@ async function follow(item: Notice, close: () => void) {
   await router.push(item.path)
 }
 function refresh() { if (!document.hidden && !saving.value) void loadInbox(false, true) }
-const date = (value: string) => new Intl.DateTimeFormat(undefined, {
+const date = (value: string) => new Intl.DateTimeFormat(formatLocale.value, {
   month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
 }).format(new Date(value))
 watch(() => accessIdentity.value?.user.id, () => {
@@ -151,7 +152,7 @@ onUnmounted(() => {
 
 <template>
   <Popover v-slot="{ open }" class="relative">
-    <PopoverButton type="button" :aria-label="unread ? `Notifications, ${unread} unread` : 'Notifications'"
+    <PopoverButton type="button" :aria-label="unread ? `Notifications, ${unread} unread` : tr('Notifications')"
       class="relative inline-flex h-9 w-9 items-center justify-center rounded-md text-gray-600 hover:bg-gray-100"
       @click="openPanel(open)">
       <svg class="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
@@ -161,20 +162,20 @@ onUnmounted(() => {
     </PopoverButton>
     <PopoverPanel v-slot="{ close }" class="fixed inset-x-3 top-[58px] z-20 rounded-xl border bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[440px]">
       <header class="flex items-start justify-between gap-4 px-4 pt-4 pb-3">
-        <div><h2 class="text-base font-semibold text-slate-900">Notifications</h2><p class="text-xs text-slate-500">Updates from across Flocki</p></div>
-        <button v-if="tab === 'inbox' && unread" class="text-xs font-medium text-sky-700 hover:underline" :disabled="!!saving" @click="mark()">Mark all as read</button>
+        <div><h2 class="text-base font-semibold text-slate-900">{{ tr('Notifications') }}</h2><p class="text-xs text-slate-500">{{ tr('Updates from across Flocki') }}</p></div>
+        <button v-if="tab === 'inbox' && unread" class="text-xs font-medium text-sky-700 hover:underline" :disabled="!!saving" @click="mark()">{{ tr('Mark all as read') }}</button>
       </header>
       <div class="flex gap-4 border-b px-4">
-        <button class="border-b-2 px-1 py-2 text-sm" :class="tab === 'inbox' ? 'border-sky-600 font-medium text-sky-800' : 'border-transparent text-slate-600'" @click="tab = 'inbox'; loadInbox()">Inbox</button>
-        <button class="border-b-2 px-1 py-2 text-sm" :class="tab === 'subscriptions' ? 'border-sky-600 font-medium text-sky-800' : 'border-transparent text-slate-600'" @click="showSubscriptions">Subscriptions</button>
+        <button class="border-b-2 px-1 py-2 text-sm" :class="tab === 'inbox' ? 'border-sky-600 font-medium text-sky-800' : 'border-transparent text-slate-600'" @click="tab = 'inbox'; loadInbox()">{{ tr('Inbox') }}</button>
+        <button class="border-b-2 px-1 py-2 text-sm" :class="tab === 'subscriptions' ? 'border-sky-600 font-medium text-sky-800' : 'border-transparent text-slate-600'" @click="showSubscriptions">{{ tr('Subscriptions') }}</button>
       </div>
       <p v-if="requestError" role="alert" class="px-4 pt-3 text-sm text-rose-700">{{ requestError }}</p>
       <div class="max-h-[min(68dvh,540px)] overflow-y-auto overscroll-contain">
         <template v-if="tab === 'inbox'">
-          <p v-if="!ready && !requestError" class="p-5 text-sm text-slate-500" role="status">Loading notifications…</p>
+          <p v-if="!ready && !requestError" class="p-5 text-sm text-slate-500" role="status">{{ tr('Loading notifications…') }}</p>
           <div v-else-if="ready && !items.length" class="p-6 text-center">
-            <p class="text-sm font-medium text-slate-800">You’re all caught up</p>
-            <p class="mt-1 text-xs text-slate-500">Subscribe to a section or watch a service to get updates here.</p>
+            <p class="text-sm font-medium text-slate-800">{{ tr('You’re all caught up') }}</p>
+            <p class="mt-1 text-xs text-slate-500">{{ tr('Subscribe to a section or watch a service to get updates here.') }}</p>
           </div>
           <ul v-else class="divide-y divide-slate-100">
             <li v-for="item in items" :key="item.id" class="flex items-start gap-2 px-4 py-3" :class="!item.read && 'bg-sky-50/70'">
@@ -190,14 +191,14 @@ onUnmounted(() => {
                   <span v-if="item.detail" class="mt-1 block whitespace-pre-line break-words text-xs leading-relaxed text-slate-600">{{ item.detail }}</span>
                 </span>
               </button>
-              <button v-if="!item.read" class="shrink-0 rounded px-1 py-1 text-xs text-sky-700 hover:underline" aria-label="Mark notification as read" :disabled="!!saving" @click="mark(item)">Mark read</button>
+              <button v-if="!item.read" class="shrink-0 rounded px-1 py-1 text-xs text-sky-700 hover:underline" :aria-label="tr('Mark notification as read')" :disabled="!!saving" @click="mark(item)">{{ tr('Mark read') }}</button>
             </li>
           </ul>
-          <button v-if="next" class="w-full border-t px-4 py-3 text-sm font-medium text-sky-700" :disabled="loading" @click="loadInbox(true)">Load earlier</button>
+          <button v-if="next" class="w-full border-t px-4 py-3 text-sm font-medium text-sky-700" :disabled="loading" @click="loadInbox(true)">{{ tr('Load earlier') }}</button>
         </template>
         <template v-else>
-          <p v-if="!subscriptionsReady && !requestError" class="p-5 text-sm text-slate-500" role="status">Loading subscriptions…</p>
-          <p v-else-if="subscriptionsReady && !subscriptions.length" class="p-5 text-sm text-slate-500">No subscriptions available with your current access.</p>
+          <p v-if="!subscriptionsReady && !requestError" class="p-5 text-sm text-slate-500" role="status">{{ tr('Loading subscriptions…') }}</p>
+          <p v-else-if="subscriptionsReady && !subscriptions.length" class="p-5 text-sm text-slate-500">{{ tr('No subscriptions available with your current access.') }}</p>
           <ul v-else class="divide-y divide-slate-100">
             <li v-for="item in subscriptions" :key="item.key" class="flex items-center justify-between gap-3 px-4 py-3">
               <div class="flex min-w-0 items-start gap-2.5">
@@ -208,7 +209,7 @@ onUnmounted(() => {
                 </span>
                 <div class="min-w-0"><p class="text-sm font-semibold text-slate-800">{{ item.name }}</p><p class="text-xs text-slate-500">{{ item.description }}</p></div>
               </div>
-              <button class="shrink-0 rounded-md border px-2 py-1 text-xs font-medium" :class="item.subscribed ? 'border-sky-200 bg-sky-50 text-sky-800' : 'text-slate-700'" :aria-pressed="item.subscribed" :aria-label="`Subscribe to ${item.name}`" :disabled="!!saving" @click="toggleSubscription(item)">{{ item.subscribed ? 'Subscribed' : 'Subscribe' }}</button>
+              <button class="shrink-0 rounded-md border px-2 py-1 text-xs font-medium" :class="item.subscribed ? 'border-sky-200 bg-sky-50 text-sky-800' : 'text-slate-700'" :aria-pressed="item.subscribed" :aria-label="`Subscribe to ${item.name}`" :disabled="!!saving" @click="toggleSubscription(item)">{{ item.subscribed ? tr('Subscribed') : tr('Subscribe') }}</button>
             </li>
           </ul>
         </template>

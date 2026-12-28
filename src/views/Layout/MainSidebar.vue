@@ -3,7 +3,7 @@ button.fixed.inset-0.z-40.transition-opacity(
   v-if="isOpen"
   type="button"
   class="bg-black/40 lg:hidden"
-  aria-label="Close navigation menu"
+  :aria-label="tr('Close navigation menu')"
   @click="close()"
 )
 
@@ -29,7 +29,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
       button.inline-flex.items-center.justify-center.w-10.h-10.rounded-md.text-gray-600(
         type="button"
         class="hover:bg-gray-100 lg:hidden"
-        aria-label="Close navigation menu"
+        :aria-label="tr('Close navigation menu')"
         @click="close()"
       )
         svg.h-6.w-6(
@@ -41,14 +41,14 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
             d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z"
           )
 
-    .px-5.pt-4.text-xs.text-slate-500(v-if="accessIdentity && !menuReady && !navigationError" role="status") Loading additional navigation…
+    .px-5.pt-4.text-xs.text-slate-500(v-if="accessIdentity && !menuReady && !navigationError" role="status") {{ tr('Loading additional navigation…') }}
     .px-5.pt-4.text-xs.text-slate-600(v-if="navigationError || countsError" role="status")
-      span Some navigation information could not load.
-      button.ml-1.font-semibold.text-sky-700(type="button" @click="retryNavigation()") Retry
+      span {{ tr('Some navigation information could not load.') }}
+      button.ml-1.font-semibold.text-sky-700(type="button" @click="retryNavigation()") {{ tr('Retry') }}
     .px-5.pt-2.text-xs.text-red-700(v-if="pinError" role="alert") {{ pinError }}
-    nav.sidebar-groups(v-if="accessIdentity" aria-label="Main navigation")
+    nav.sidebar-groups(v-if="accessIdentity" :aria-label="tr('Main navigation')")
       .sidebar-group(v-for="group in navigationGroups" :key="group.id")
-        h2.group-heading(:id="group.id") {{ group.label }}
+        h2.group-heading(:id="group.id") {{ tr(group.label) }}
         ul.tree.flex.flex-col(:aria-labelledby="group.id")
           li(:class="{ current: matchesSubmenuRoute(item) }" v-for="item in group.items" :key="menuKey(item)")
             .flex.items-center
@@ -113,6 +113,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
 </template>
 
 <script setup>
+import { tr } from '@/i18n'
 import { computed, ref, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
 import { sectionKey as menuKey, groupSidebarItems } from '@/utils/sidebarMenu'
@@ -161,7 +162,7 @@ async function refreshBadge(name, force = false) {
   try {
     const config = { params: { count_only: true }, timeout: 30000 }
     const { data } = await navigationRead(() => axios.get(endpoints[name], config), () => request === revisions[name])
-    if (!Number.isInteger(data?.count) || data.count < 0) throw new Error('Unexpected count response')
+    if (!Number.isInteger(data?.count) || data.count < 0) throw new Error(tr('Unexpected count response'))
     if (request === revisions[name]) {
       setBadge(name, data.count)
       checkedAt[name] = Date.now()

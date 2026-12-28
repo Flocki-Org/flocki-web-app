@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue'
 import { useRoute } from 'vue-router'
@@ -50,7 +51,7 @@ nav.relative.z-30.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
   button.inline-flex.shrink-0.items-center.justify-center.w-9.h-9.rounded-md.text-gray-600(
     type="button"
     class="hover:bg-gray-100 lg:hidden"
-    aria-label="Open navigation menu"
+    :aria-label="tr('Open navigation menu')"
     @click="toggle()"
   )
     svg.h-5.w-5(
@@ -62,7 +63,7 @@ nav.relative.z-30.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
         d="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z"
       )
 
-  .hidden.min-w-0.items-center.gap-2.text-sm.text-slate-600(v-if="ministryTrail" class="md:flex" aria-label="Current ministry")
+  .hidden.min-w-0.items-center.gap-2.text-sm.text-slate-600(v-if="ministryTrail" class="md:flex" :aria-label="tr('Current ministry')")
     span.truncate {{ ministryTrail[0] }}
     span(aria-hidden="true") /
     span.shrink-0.font-semibold.text-ink {{ ministryTrail[1] }}
@@ -71,7 +72,7 @@ nav.relative.z-30.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
   p.absolute.right-3.top-full.z-20.mt-2.rounded-md.border.border-rose-200.bg-white.p-3.text-sm.text-rose-800.shadow-lg(
     v-if="logoutError"
     role="alert"
-  ) Couldn’t sign out. Check your connection and try again.
+  ) {{ tr('Couldn’t sign out. Check your connection and try again.') }}
 
   .ml-auto.flex.shrink-0.items-center.gap-1
     NotificationBell
@@ -80,7 +81,7 @@ nav.relative.z-30.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
       as="div"
     )
       MenuButton.rounded-md(
-        aria-label="Account menu"
+        :aria-label="tr('Account menu')"
       )
         .flex.flex-row.items-center.rounded-md.border.border-transparent.py-1.transition-colors.cursor-pointer(
           class="px-1.5 hover:border-gray-200 hover:bg-gray-50"
@@ -112,18 +113,18 @@ nav.relative.z-30.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
               router-link.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
                 :class="[active ? 'bg-sky-50 text-sky-800' : 'text-gray-700']"
                 :to="{ name: 'my-profile' }"
-              ) My Profile
+              ) {{ tr('My Profile') }}
             MenuItem(v-if="canOpenRoute('users-and-access')" v-slot="{ active }")
               router-link.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
                 :class="[active ? 'bg-sky-50 text-sky-800' : 'text-gray-700']"
                 :to="{ name: 'users-and-access' }"
-              ) Users & Access
+              ) {{ tr('Users & Access') }}
           .px-1.py-1
             MenuItem(v-slot="{ active }")
               button.group.flex.w-full.items-center.rounded-md.px-2.py-2.text-sm(
                 :class="[active ? 'bg-sky-50 text-sky-800' : 'text-gray-700']"
                 :disabled="signingOut"
                 @click="logout()"
-              ) Log out
+              ) {{ tr('Log out') }}
 
 </template>

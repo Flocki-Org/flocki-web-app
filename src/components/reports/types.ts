@@ -1,3 +1,4 @@
+import { formatLocale, tr } from '@/i18n'
 export type Scalar = string | number | boolean
 export type Condition = { field: string; op: string; value: Scalar | Scalar[] | null }
 export type RelatedCondition = { relation:string; quantifier:'exists'|'none'; where:Group }
@@ -18,12 +19,12 @@ export const isGroup = (item: FilterNode): item is Group => 'children' in item
 export const isRelation = (item: FilterNode): item is RelatedCondition => 'relation' in item
 export const duplicate = <T>(value: T): T => JSON.parse(JSON.stringify(value))
 export function format(value: Scalar|Scalar[]|null|undefined, field: Field): string {
-  if (value == null) return 'Not recorded'
-  if (Array.isArray(value)) return value.map(item=>format(item,field)).join(', ') || 'None'
+  if (value == null) return tr('Not recorded')
+  if (Array.isArray(value)) return value.map(item=>format(item,field)).join(', ') || tr('None')
   const choice=field.choices?.find(item=>item.value===value)
   if(choice)return choice.label
-  if (typeof value === 'boolean') return value ? 'Yes' : 'No'
-  if (typeof value === 'number') return new Intl.NumberFormat(undefined,{maximumFractionDigits:1}).format(value)
-  if (field.type === 'datetime') return new Date(value).toLocaleString()
+  if (typeof value === 'boolean') return value ? tr('Yes') : tr('No')
+  if (typeof value === 'number') return new Intl.NumberFormat(formatLocale.value,{maximumFractionDigits:1}).format(value)
+  if (field.type === 'datetime') return new Date(value).toLocaleString(formatLocale.value)
   return value
 }

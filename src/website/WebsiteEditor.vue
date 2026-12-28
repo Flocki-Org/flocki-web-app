@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref, watch, nextTick } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { axios } from '@/axios'
@@ -84,7 +85,7 @@ async function loadImage(id: number) {
     })
     if (!disposed) assets.value[id] = URL.createObjectURL(res.data)
   } catch {
-    error.value = 'An image could not be loaded.'
+    error.value = tr('An image could not be loaded.')
   } finally {
     pending.delete(id)
   }
@@ -108,7 +109,7 @@ onUnmounted(() => {
   window.removeEventListener('beforeunload', prevent)
   Object.values(assets.value).forEach((url) => URL.revokeObjectURL(url))
 })
-onBeforeRouteLeave(() => !dirty.value || confirm('Discard your unsaved website edits?'))
+onBeforeRouteLeave(() => !dirty.value || confirm(tr('Discard your unsaved website edits?')))
 
 async function run(action: () => Promise<void>) {
   if (busy.value) return
@@ -127,7 +128,7 @@ async function run(action: () => Promise<void>) {
     ).response?.data?.detail
     error.value = Array.isArray(detail)
       ? detail.map((e) => e.loc.slice(1).join(' ') + ' – ' + e.msg).join('. ')
-      : detail || 'Could not reach the website editor. Please retry.'
+      : detail || tr('Could not reach the website editor. Please retry.')
   } finally {
     busy.value = false
   }
@@ -156,16 +157,16 @@ async function save() {
   })
   state.value.revision = data.revision
   before.value = JSON.stringify(draft.value)
-  notice.value = 'Draft saved. Your live site is unchanged.'
+  notice.value = tr('Draft saved. Your live site is unchanged.')
 }
 function publish(disable = false) {
   if (
     !confirm(
       disable
-        ? 'Remove the live website link and take the hosted site offline? Your draft will be kept.'
+        ? tr('Remove the live website link and take the hosted site offline? Your draft will be kept.')
         : draft.value.mode === 'external'
-          ? 'Use this external link and take any hosted site offline?'
-          : 'Publish the visible pages, selected listings and images for everyone?',
+          ? tr('Use this external link and take any hosted site offline?')
+          : tr('Publish the visible pages, selected listings and images for everyone?'),
     )
   )
     return
@@ -178,7 +179,7 @@ function publish(disable = false) {
     state.value.mode = disable ? 'disabled' : draft.value.mode
     state.value.external = draft.value.external
     if (!dirty.value) await load()
-    notice.value = disable ? 'Website offline.' : 'Website published.'
+    notice.value = disable ? tr('Website offline.') : tr('Website published.')
   })
 }
 async function navigate(slug: string) {
@@ -236,16 +237,16 @@ function upload(e: Event) {
       if (page.value.slug === 'home') draft.value.heroStyle ??= 'panoramic'
     }
     if (tab.value === 'Design') draft.value.logo = data.id
-    notice.value = 'Image added to website media.'
+    notice.value = tr('Image added to website media.')
   })
 }
 function restore(version: number) {
-  if (dirty.value && !confirm('Replace unsaved edits with this version?')) return
+  if (dirty.value && !confirm(tr('Replace unsaved edits with this version?'))) return
   void run(async () => {
     state.value.draft = (await axios.get('/website/history/' + version)).data
     selected.value = target.value = 'home'
     tab.value = 'Settings'
-    notice.value = 'Loaded a previous version into the editor. Save or publish when ready.'
+    notice.value = tr('Loaded a previous version into the editor. Save or publish when ready.')
   })
 }
 function applyTheme(t: (typeof themeOptions)[number]) {
@@ -273,34 +274,34 @@ function selectPage(p: Draft['pages'][number]) {
   <main class="app-page px-main-lr builder">
     <div class="row top">
       <div>
-        <h1>Website</h1>
+        <h1>{{ tr('Website') }}</h1>
         <a v-if="state && live" :href="live" target="_blank" rel="noopener">{{ live }} ↗</a
-        ><span v-else-if="state">Offline</span>
+        ><span v-else-if="state">{{ tr('Offline') }}</span>
       </div>
       <div v-if="draft" class="row">
-        <small v-if="dirty">Unsaved edits</small>
-        <button :disabled="busy" @click="run(save)">Save draft</button>
+        <small v-if="dirty">{{ tr('Unsaved edits') }}</small>
+        <button :disabled="busy" @click="run(save)">{{ tr('Save draft') }}</button>
         <button
           v-if="canPublish && live && draft.mode !== 'disabled'"
           :disabled="busy"
           @click="publish(true)"
         >
-          Unpublish
+          {{ tr('Unpublish') }}
         </button>
         <button v-if="canPublish" class="solid" :disabled="busy" @click="publish(draft.mode === 'disabled')">
           {{
             draft.mode === 'disabled'
-              ? 'Disable website'
+              ? tr('Disable website')
               : draft.mode === 'external'
-                ? 'Use external link'
-                : 'Publish'
+                ? tr('Use external link')
+                : tr('Publish')
           }}
         </button>
       </div>
     </div>
-    <p v-if="error" role="alert">{{ error }} <button v-if="!draft" @click="run(load)">Retry</button></p>
+    <p v-if="error" role="alert">{{ error }} <button v-if="!draft" @click="run(load)">{{ tr('Retry') }}</button></p>
     <p v-else-if="busy || notice" role="status">
-      {{ busy ? 'Working…' : notice }}
+      {{ busy ? tr('Working…') : notice }}
     </p>
     <div v-if="draft" class="work" :class="{ wide: large || draft.mode !== 'hosted' }">
       <fieldset v-show="!large" :disabled="busy" class="settings">
@@ -311,39 +312,39 @@ function selectPage(p: Draft['pages'][number]) {
             :aria-pressed="item === tab"
             @click="tab = item"
           >
-            {{ item }}
+            {{ tr(item) }}
           </button>
         </div>
         <template v-if="tab === 'Settings'">
-          <h2>Church website</h2>
+          <h2>{{ tr('Church website') }}</h2>
           <label
-            >Website type<select v-model="draft.mode">
-              <option value="disabled">No website</option>
-              <option value="external">Use an existing website</option>
-              <option value="hosted">Build with Flocki</option>
+            >{{ tr('Website type') }}<select v-model="draft.mode">
+              <option value="disabled">{{ tr('No website') }}</option>
+              <option value="external">{{ tr('Use an existing website') }}</option>
+              <option value="hosted">{{ tr('Build with Flocki') }}</option>
             </select></label
           >
           <label v-if="draft.mode === 'external'"
-            >Website URL<input v-model="draft.external" type="url" placeholder="https://example.org"
+            >{{ tr('Website URL') }}<input v-model="draft.external" type="url" placeholder="https://example.org"
           /></label>
           <p v-if="draft.mode !== 'hosted'">
-            Your Flocki pages and images will be kept. Saving a draft does not change the live website.
+            {{ tr('Your Flocki pages and images will be kept. Saving a draft does not change the live website.') }}
           </p>
           <template v-else>
-            <label>Church name<input v-model="draft.name" maxlength="180" /></label>
-            <label>Search description<textarea v-model="draft.description" maxlength="180" /></label>
-            <label>Public address · Visit and Contact<input v-model="draft.address" /></label>
-            <label>Public phone<input v-model="draft.phone" /></label>
-            <label>Public email<input v-model="draft.email" type="email" /></label>
+            <label>{{ tr('Church name') }}<input v-model="draft.name" maxlength="180" /></label>
+            <label>{{ tr('Search description') }}<textarea v-model="draft.description" maxlength="180" /></label>
+            <label>{{ tr('Public address · Visit and Contact') }}<input v-model="draft.address" /></label>
+            <label>{{ tr('Public phone') }}<input v-model="draft.phone" /></label>
+            <label>{{ tr('Public email') }}<input v-model="draft.email" type="email" /></label>
             <label v-for="(_, i) in draft.social" :key="i"
-              >Social link {{ i + 1 }}<input v-model="draft.social[i]" placeholder="https://…"
+              >{{ tr('Social link') }} {{ i + 1 }}<input v-model="draft.social[i]" placeholder="https://…"
             /></label>
-            <button v-if="draft.social.length < 6" @click="draft.social.push('')">Add social link</button>
-            <p>Only share contact details intended for everyone. Empty pages are hidden automatically.</p>
+            <button v-if="draft.social.length < 6" @click="draft.social.push('')">{{ tr('Add social link') }}</button>
+            <p>{{ tr('Only share contact details intended for everyone. Empty pages are hidden automatically.') }}</p>
           </template></template
         >
         <template v-if="tab === 'Design'">
-          <h2>Choose a theme</h2>
+          <h2>{{ tr('Choose a theme') }}</h2>
           <button
             v-for="t in themeOptions"
             :key="t.name"
@@ -355,11 +356,11 @@ function selectPage(p: Draft['pages'][number]) {
             {{ t.style }}
           </button>
           <div class="row">
-            <label>Primary<input v-model="draft.primary" type="color" /></label
-            ><label>Accent<input v-model="draft.accent" type="color" /></label>
+            <label>{{ tr('Primary') }}<input v-model="draft.primary" type="color" /></label
+            ><label>{{ tr('Accent') }}<input v-model="draft.accent" type="color" /></label>
           </div>
           <label
-            >Heading font<select v-model="draft.font">
+            >{{ tr('Heading font') }}<select v-model="draft.font">
               <option
                 v-for="f in [
                   'Theme',
@@ -378,31 +379,31 @@ function selectPage(p: Draft['pages'][number]) {
             </select></label
           >
           <label
-            >Logo and favicon<select v-model="draft.logo">
-              <option :value="null">No logo</option>
+            >{{ tr('Logo and favicon') }}<select v-model="draft.logo">
+              <option :value="null">{{ tr('No logo') }}</option>
               <option v-for="img in state.images" :key="img.id" :value="img.id">
                 {{ img.name }}
               </option>
             </select></label
           >
           <label v-if="draft.logo"
-            ><input type="checkbox" v-model="draft.lockup" /> Logo already includes the church name</label
+            ><input type="checkbox" v-model="draft.lockup" /> {{ tr('Logo already includes the church name') }}</label
           >
         </template>
         <template v-if="tab === 'Pages'">
-          <h2>Pages and navigation</h2>
-          <p>Choose what visitors can see and what appears in the top menu. Use the arrows to reorder.</p>
+          <h2>{{ tr('Pages and navigation') }}</h2>
+          <p>{{ tr('Choose what visitors can see and what appears in the top menu. Use the arrows to reorder.') }}</p>
           <label
-            >Site structure
+            >{{ tr('Site structure') }}
             <select :value="singlePage(draft) ? 'single' : 'pages'" @change="changeLayout">
-              <option value="single">One page (menu jumps to sections)</option>
-              <option value="pages">Multiple pages (menu opens separate pages)</option>
+              <option value="single">{{ tr('One page (menu jumps to sections)') }}</option>
+              <option value="pages">{{ tr('Multiple pages (menu opens separate pages)') }}</option>
             </select>
           </label>
           <div v-for="(p, i) in draft.pages" :key="p.slug" class="row order">
             <input
               v-model="p.enabled"
-              :aria-label="'Show ' + p.label"
+              :aria-label="tr('Show ') + p.label"
               type="checkbox"
               :disabled="!i"
               @change="navigate(p.enabled ? p.slug : 'home')"
@@ -411,13 +412,13 @@ function selectPage(p: Draft['pages'][number]) {
               <span>{{ p.label || p.slug }}</span>
               <small>{{ menuState(p, example) }}</small>
             </button>
-            <button v-if="i" :disabled="i === 1" :aria-label="'Move ' + p.label + ' up'" @click="move(i, -1)">
+            <button v-if="i" :disabled="i === 1" :aria-label="tr('Move ') + p.label + tr(' up')" @click="move(i, -1)">
               ↑
             </button>
             <button
               v-if="i"
               :disabled="i === draft.pages.length - 1"
-              :aria-label="'Move ' + p.label + ' down'"
+              :aria-label="tr('Move ') + p.label + tr(' down')"
               @click="move(i, 1)"
             >
               ↓
@@ -431,24 +432,24 @@ function selectPage(p: Draft['pages'][number]) {
               :disabled="!page.enabled"
               @change="page.showInMenu = ($event.target as HTMLInputElement).checked"
             />
-            Show in top menu
+            {{ tr('Show in top menu') }}
           </label>
           <p v-if="page.enabled && page.showInMenu === false">
-            Visitors can still reach this
-            {{ singlePage(draft) ? 'section' : 'page' }} through other links.
+            {{ tr('Visitors can still reach this') }}
+            {{ singlePage(draft) ? 'section' : 'page' }} {{ tr('through other links.') }}
           </p>
           <p v-if="menuState(page, example) === 'Needs content'">
-            Add content or an approved feed before this page can appear.
+            {{ tr('Add content or an approved feed before this page can appear.') }}
           </p>
-          <label>Menu label<input v-model="page.label" /></label
-          ><label>Heading<input v-model="page.heading" /></label>
-          <label>Text<textarea v-model="page.body" rows="6" maxlength="10000" /></label>
-          <label>Button text<input v-model="page.button" /></label
-          ><label>Button URL<input v-model="page.link" placeholder="https://…" /></label>
+          <label>{{ tr('Menu label') }}<input v-model="page.label" /></label
+          ><label>{{ tr('Heading') }}<input v-model="page.heading" /></label>
+          <label>{{ tr('Text') }}<textarea v-model="page.body" rows="6" maxlength="10000" /></label>
+          <label>{{ tr('Button text') }}<input v-model="page.button" /></label
+          ><label>{{ tr('Button URL') }}<input v-model="page.link" placeholder="https://…" /></label>
           <label
-            >{{ page.slug === 'home' ? 'Header image' : 'Page image'
+            >{{ page.slug === 'home' ? tr('Header image') : tr('Page image')
             }}<select v-model="page.image">
-              <option :value="null">No image</option>
+              <option :value="null">{{ tr('No image') }}</option>
               <option v-for="img in state.images" :key="img.id" :value="img.id">
                 {{ img.name }}
               </option>
@@ -456,28 +457,28 @@ function selectPage(p: Draft['pages'][number]) {
           >
           <template v-if="page.slug === 'home'">
             <label
-              >Header layout
+              >{{ tr('Header layout') }}
               <select
                 :value="draft.heroStyle || 'theme'"
                 @change="draft.heroStyle = ($event.target as HTMLSelectElement).value as Draft['heroStyle']"
               >
-                <option value="theme">Theme default</option>
-                <option value="panoramic">Full-width panoramic</option>
+                <option value="theme">{{ tr('Theme default') }}</option>
+                <option value="panoramic">{{ tr('Full-width panoramic') }}</option>
               </select>
             </label>
             <p v-if="draft.heroStyle === 'panoramic'">
-              Use a wide photo with space around the subject. Check the mobile crop in Preview.
+              {{ tr('Use a wide photo with space around the subject. Check the mobile crop in Preview.') }}
             </p>
           </template>
-          <label v-if="page.image">Image description<input v-model="page.alt" /></label>
+          <label v-if="page.image">{{ tr('Image description') }}<input v-model="page.alt" /></label>
         </template>
         <template v-if="tab === 'Calendar'">
-          <h2>Upcoming events</h2>
+          <h2>{{ tr('Upcoming events') }}</h2>
           <label v-if="eventsPage"
-            ><input v-model="eventsPage.enabled" type="checkbox" /> Show Events page</label
+            ><input v-model="eventsPage.enabled" type="checkbox" /> {{ tr('Show Events page') }}</label
           >
           <label
-            >Show events for the next
+            >{{ tr('Show events for the next') }}
             <select v-model.number="draft.eventWindowMonths">
               <option v-for="months in 12" :key="months" :value="months">
                 {{ months }} {{ months === 1 ? 'month' : 'months' }}
@@ -485,66 +486,64 @@ function selectPage(p: Draft['pages'][number]) {
             </select>
           </label>
           <p>
-            Mark events as public in the event editor. The next date of each series appears automatically.
-            Events marked “Show immediately” also appear beyond this range.
+            {{ tr('Mark events as public in the event editor. The next date of each series appears automatically. Events marked “Show immediately” also appear beyond this range.') }}
           </p>
           <button v-if="eventsPage?.enabled && example.events.length" @click="navigate('events')">
-            Preview events ({{ example.events.length }})
+            {{ tr('Preview events (') }}{{ example.events.length }})
           </button>
-          <p v-else-if="eventsPage?.enabled">No public events to show yet.</p>
-          <h2>Visit page · regular service times</h2>
-          <p>Recurring services show their usual days and times on Visit, not a list of dates.</p>
+          <p v-else-if="eventsPage?.enabled">{{ tr('No public events to show yet.') }}</p>
+          <h2>{{ tr('Visit page · regular service times') }}</h2>
+          <p>{{ tr('Recurring services show their usual days and times on Visit, not a list of dates.') }}</p>
           <label
-            >Service series
+            >{{ tr('Service series') }}
             <select v-model="serviceId">
-              <option :value="0">Choose a service</option>
+              <option :value="0">{{ tr('Choose a service') }}</option>
               <option v-for="e in services" :key="e.source" :value="e.source">
                 {{ e.title }} · {{ e.start }} {{ e.recurring ? '↻' : '' }}
               </option>
             </select>
           </label>
-          <button :disabled="!serviceId" @click="addService">Add to Visit page</button>
+          <button :disabled="!serviceId" @click="addService">{{ tr('Add to Visit page') }}</button>
           <details v-for="(e, i) in draft.listings" :key="e.source">
             <summary>{{ e.title }} · {{ e.kind }}</summary>
-            <label>Public title<input v-model="e.title" /></label
-            ><label>Public details<textarea v-model="e.details" /></label>
-            <label>More information URL<input v-model="e.link" /></label>
-            <button @click="draft.listings.splice(i, 1)">Remove listing</button>
+            <label>{{ tr('Public title') }}<input v-model="e.title" /></label
+            ><label>{{ tr('Public details') }}<textarea v-model="e.details" /></label>
+            <label>{{ tr('More information URL') }}<input v-model="e.link" /></label>
+            <button @click="draft.listings.splice(i, 1)">{{ tr('Remove listing') }}</button>
           </details>
         </template>
         <template v-if="tab === 'Sermons'">
-          <h2>Sermon archive</h2>
+          <h2>{{ tr('Sermon archive') }}</h2>
           <p>
-            Choose a sermon marked ready to share. Review the public copy before publishing. Moving it back to
-            draft in the library hides it automatically.
+            {{ tr('Choose a sermon marked ready to share. Review the public copy before publishing. Moving it back to draft in the library hides it automatically.') }}
           </p>
           <label
-            >Ready to share<select v-model="sermonId">
-              <option :value="0">Choose a sermon</option>
+            >{{ tr('Ready to share') }}<select v-model="sermonId">
+              <option :value="0">{{ tr('Choose a sermon') }}</option>
               <option v-for="s in sermons" :key="s.source" :value="s.source">
                 {{ s.title }} · {{ s.day || s.speaker }}
               </option>
             </select></label
           >
-          <button :disabled="!sermonId" @click="addSermon">Add to draft and show page</button>
+          <button :disabled="!sermonId" @click="addSermon">{{ tr('Add to draft and show page') }}</button>
           <details v-for="(m, i) in draft.messages" :key="m.source">
             <summary>{{ m.title }}</summary>
-            <label>Title<input v-model="m.title" /></label
-            ><label>Preacher<input v-model="m.speaker" /></label>
-            <label>Passage<input v-model="m.passage" /></label
-            ><label>Series<input v-model="m.series" /></label>
-            <label>Date<input v-model="m.day" type="date" /></label
-            ><label>Summary<textarea v-model="m.summary" /></label>
-            <label>Video URL<input v-model="m.video" /></label
-            ><button @click="draft.messages.splice(i, 1)">Remove sermon</button>
+            <label>{{ tr('Title') }}<input v-model="m.title" /></label
+            ><label>{{ tr('Preacher') }}<input v-model="m.speaker" /></label>
+            <label>{{ tr('Passage') }}<input v-model="m.passage" /></label
+            ><label>{{ tr('Series') }}<input v-model="m.series" /></label>
+            <label>{{ tr('Date') }}<input v-model="m.day" type="date" /></label
+            ><label>{{ tr('Summary') }}<textarea v-model="m.summary" /></label>
+            <label>{{ tr('Video URL') }}<input v-model="m.video" /></label
+            ><button @click="draft.messages.splice(i, 1)">{{ tr('Remove sermon') }}</button>
           </details>
         </template>
         <template v-if="['Media', 'Design', 'Pages'].includes(tab)">
           <label
-            >Upload {{ tab === 'Design' ? 'logo' : tab === 'Pages' ? 'page image' : 'image'
+            >{{ tr('Upload') }} {{ tab === 'Design' ? 'logo' : tab === 'Pages' ? tr('page image') : 'image'
             }}<input type="file" accept="image/jpeg,image/png,image/webp" @change="upload"
           /></label>
-          <p>JPEG, PNG or WebP · up to 6 MB. Only use images cleared for publication.</p>
+          <p>{{ tr('JPEG, PNG or WebP · up to 6 MB. Only use images cleared for publication.') }}</p>
           <div v-if="tab === 'Media'" class="row">
             <button v-for="img in state.images" :key="img.id" class="thumb" @click="loadImage(img.id)">
               <img v-if="image(img.id)" :src="image(img.id)" alt="" />{{ img.name }}
@@ -552,20 +551,20 @@ function selectPage(p: Draft['pages'][number]) {
           </div>
         </template>
         <template v-if="tab === 'History'"
-          ><h2>Published versions</h2>
-          <p v-if="!state.history.length">No publications yet.</p>
+          ><h2>{{ tr('Published versions') }}</h2>
+          <p v-if="!state.history.length">{{ tr('No publications yet.') }}</p>
           <button v-for="v in state.history" :key="v.version" class="theme" @click="restore(v.version)">
-            Restore {{ new Date(v.created + 'Z').toLocaleString() }}
+            {{ tr('Restore') }} {{ new Date(v.created + 'Z').toLocaleString(formatLocale) }}
           </button></template
         >
       </fieldset>
       <div v-if="draft.mode === 'hosted'" class="stage">
         <div class="row tools">
-          <b>Preview</b
+          <b>{{ tr('Preview') }}</b
           ><button :aria-pressed="mobile" @click="mobile = !mobile">
-            {{ mobile ? 'Desktop' : 'Mobile' }}</button
+            {{ mobile ? tr('Desktop') : tr('Mobile') }}</button
           ><button @click="large = !large">
-            {{ large ? 'Edit' : 'Expand' }}
+            {{ large ? tr('Edit') : tr('Expand') }}
           </button>
         </div>
         <div ref="panel" class="screen" :class="{ mobile }">

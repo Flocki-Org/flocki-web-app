@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { computed, inject, onMounted, onUnmounted, provide, ref, watch, type InjectionKey } from 'vue'
 import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { axios } from '@/axios'
@@ -20,22 +21,22 @@ function pinnedItem(pin: Pin): MenuSection {
     let to: NonNullable<MenuSection['to']> = { name: 'ministry-groups', params: { ministryId } }
     if (pin.overview) to = { name: 'ministry', params: { id: ministryId } }
     else if (pin.groups.length === 1) to = { name: 'group', params: { id: pin.groups[0]!.id } }
-    subMenu.push({ name: 'Groups', key: featureKey + '-groups', to })
+    subMenu.push({ get name() { return tr('Groups') }, key: featureKey + '-groups', to })
   }
   if (pin.events) {
-    subMenu.push({ name: 'Events', key: featureKey + '-events', to: { name: 'ministry-events', params: { ministryId } } })
+    subMenu.push({ get name() { return tr('Events') }, key: featureKey + '-events', to: { name: 'ministry-events', params: { ministryId } } })
   }
   if (pin.tasks) {
-    subMenu.push({ name: 'Ministry Tasks', key: featureKey + '-tasks', to: { name: 'ministry-tasks', params: { ministryId } } })
+    subMenu.push({ get name() { return tr('Ministry Tasks') }, key: featureKey + '-tasks', to: { name: 'ministry-tasks', params: { ministryId } } })
   }
   if (pin.roster) {
-    subMenu.push({ name: 'Roster', key: featureKey + '-roster', to: { name: 'ministry-schedule', params: { id: ministryId } } })
+    subMenu.push({ get name() { return tr('Roster') }, key: featureKey + '-roster', to: { name: 'ministry-schedule', params: { id: ministryId } } })
   }
   if (pin.ministryMap || pin.hasStudyMaps) {
-    subMenu.push({ name: 'Address map', key: featureKey + '-map', to: { name: 'ministry-address-map', params: { ministryId } } })
+    subMenu.push({ get name() { return tr('Address map') }, key: featureKey + '-map', to: { name: 'ministry-address-map', params: { ministryId } } })
   }
   if (pin.ministryType === 'preaching' && canOpenRoute('sermons')) {
-    subMenu.push({ name: 'Sermons', to: { name: 'sermons' }, openForPath: '/sermons' })
+    subMenu.push({ get name() { return tr('Sermons') }, to: { name: 'sermons' }, openForPath: '/sermons' })
   }
   if (pin.worship) {
     const worship = defaultMenu.find(item => item.to?.name === 'songs')
@@ -70,7 +71,7 @@ export function provideNavigationMenu() {
     try {
       const { data } = await navigationRead(() => axios.get<Pin[]>('/navigation/pinned-ministries', { params: { include_all: true }, timeout: 30000 }),
         () => request === pinRevision)
-      if (!Array.isArray(data)) throw new Error('Unexpected pinned ministries response')
+      if (!Array.isArray(data)) throw new Error(tr('Unexpected pinned ministries response'))
       if (request === pinRevision) pins.value = data
     } catch (error) {
       if (request === pinRevision) {
@@ -120,7 +121,7 @@ export function provideNavigationMenu() {
     try {
       const { data } = await navigationRead(() => axios.get<{ sections: SectionOrder[] }>(PATH, { timeout: 30000 }),
         () => revision === accountRevision)
-      if (!Array.isArray(data?.sections)) throw new Error('Unexpected menu order response')
+      if (!Array.isArray(data?.sections)) throw new Error(tr('Unexpected menu order response'))
       if (revision === accountRevision) {
         order.value = data.sections
         orderState.value = 'ready'
@@ -141,7 +142,7 @@ export function provideNavigationMenu() {
       const { data } = reset
         ? await axios.delete<{ sections: SectionOrder[] }>(PATH, config)
         : await axios.put<{ sections: SectionOrder[] }>(PATH, { sections }, config)
-      if (!Array.isArray(data?.sections)) throw new Error('Unexpected menu order response')
+      if (!Array.isArray(data?.sections)) throw new Error(tr('Unexpected menu order response'))
       if (revision !== accountRevision) return false
       order.value = data.sections
       return true
@@ -196,7 +197,7 @@ export function provideNavigationMenu() {
       next.splice(position, 0, existing)
     }
     try { await saveOrder(next) }
-    catch { if (revision === accountRevision) pinError.value = 'Could not update your pin. Try again.' }
+    catch { if (revision === accountRevision) pinError.value = tr('Could not update your pin. Try again.') }
   }
 
   const availableMenu = computed(() => defaultMenu.flatMap(item => {
@@ -211,7 +212,7 @@ export function provideNavigationMenu() {
       const links = [...(subMenu ?? []), ...children]
       // A sermon viewer may have no visible ministry, even when one exists.
       if (canOpenRoute('sermons') && !children.some(child => child.subMenu?.some(link => link.to.name === 'sermons'))) {
-        links.push({ name: 'Sermons', to: { name: 'sermons' }, openForPath: '/sermons' })
+        links.push({ get name() { return tr('Sermons') }, to: { name: 'sermons' }, openForPath: '/sermons' })
       }
       if (!links.length) return []
       return [{ ...item, key: 'ministries', to: links[0]!.to, subMenu: links },
@@ -233,6 +234,6 @@ const NAVIGATION_MENU: InjectionKey<ReturnType<typeof provideNavigationMenu>> = 
 
 export function useNavigationMenu() {
   const menu = inject(NAVIGATION_MENU)
-  if (!menu) throw new Error('Navigation menu requires AuthenticatedLayout')
+  if (!menu) throw new Error(tr('Navigation menu requires AuthenticatedLayout'))
   return menu
 }

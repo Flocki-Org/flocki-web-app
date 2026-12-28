@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { defaultMinistryPath } from '@/utils/ministryIcons'
 
 export type MenuLink = {
@@ -19,50 +20,50 @@ export type MenuSection = Omit<MenuLink, 'to'> & {
 
 export const defaultMenu: MenuSection[] = [
   {
-    name: "Dashboard",
+    get name() { return tr('Dashboard') },
     to: {
       name: 'dashboard'
     },
     svgIcon: "M9 17H7V10H9V17M13 17H11V7H13V17M17 17H15V13H17V17M19 19H5V5H19V19.1M19 3H5C3.9 3 3 3.9 3 5V19C3 20.1 3.9 21 5 21H19C20.1 21 21 20.1 21 19V5C21 3.9 20.1 3 19 3Z"
   },
   {
-    name: "My Tasks",
+    get name() { return tr('My Tasks') },
     to: { name: 'my-tasks' },
     svgIcon: "M3 5l2 2 4-4 1.4 1.4L5 10 1.6 6.4zM12 5h10v2H12zM3 15l2 2 4-4 1.4 1.4L5 20l-3.4-3.6zM12 15h10v2H12z",
   },
   {
-    name: "My Assignments",
+    get name() { return tr('My Assignments') },
     to: { name: 'my-assignments' },
     svgIcon: "M7 2h2v2h6V2h2v2h3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h3zm13 8H4v10h16zM4 8h16V6H4zm6.5 10-3.3-3.3 1.4-1.4 1.9 1.9 4.9-4.9 1.4 1.4z",
   },
   {
-    name: "Attendance",
+    get name() { return tr('Attendance') },
     to: { name: 'attendance' },
     svgIcon: "M5 3h4V1h6v2h4v19H5zm2 2v15h10V5h-2v2H9V5zm1 9 2-2 2 2 3-4 2 1-5 6z"
   },
   {
-    name: "Reports",
+    get name() { return tr('Reports') },
     to: { name: "reports" },
     svgIcon: "M4 3h16v18H4zM7 6v12h10v-2H9v-3h2v-2H9V8h8V6z",
   },
   {
-    name: "People",
+    get name() { return tr('People') },
     to: {
       name: 'people'
     },
     svgIcon: "M13.07 10.41A5 5 0 0 0 13.07 4.59A3.39 3.39 0 0 1 15 4A3.5 3.5 0 0 1 15 11A3.39 3.39 0 0 1 13.07 10.41M5.5 7.5A3.5 3.5 0 1 1 9 11A3.5 3.5 0 0 1 5.5 7.5M7.5 7.5A1.5 1.5 0 1 0 9 6A1.5 1.5 0 0 0 7.5 7.5M16 17V19H2V17S2 13 9 13 16 17 16 17M14 17C13.86 16.22 12.67 15 9 15S4.07 16.31 4 17M15.95 13A5.32 5.32 0 0 1 18 17V19H22V17S22 13.37 15.94 13Z",
     subMenu: [
       {
-        name: "All people",
+        get name() { return tr('All people') },
         to: {
           name: 'people'
         },
         openForPath: '/people',
       },
-      { name: 'People Flows', to: { name: 'people-flows' } },
-      { name: "Address map", to: { name: 'people-address-map' } },
+      { get name() { return tr('People Flows') }, to: { name: 'people-flows' } },
+      { get name() { return tr('Address map') }, to: { name: 'people-address-map' } },
       {
-        name: "Households",
+        get name() { return tr('Households') },
         to: {
           name: 'households'
         },
@@ -71,97 +72,97 @@ export const defaultMenu: MenuSection[] = [
     ]
   },
   {
-    name: "Worship",
+    get name() { return tr('Worship') },
     to: {
       name: 'songs'
     },
     svgIcon: "M12,3V12.26C11.5,12.09 11,12 10.5,12C8,12 6,14 6,16.5C6,19 8,21 10.5,21C13,21 15,19 15,16.5V6H19V3H12Z",
     subMenu: [
       {
-        name: "Song library",
+        get name() { return tr('Song library') },
         to: { name: 'songs' },
         openForPath: '/worship',
       },
       {
-        name: "Booklet builder",
+        get name() { return tr('Booklet builder') },
         to: { name: 'song-booklet-builder' },
       },
       {
-        name: "CCLI report",
+        get name() { return tr('CCLI report') },
         to: { name: 'ccli-report' },
       },
     ]
   },
   {
-    name: "Ministries",
+    get name() { return tr('Ministries') },
     to: {
       name: 'ministries'
     },
     svgIcon: defaultMinistryPath,
     subMenu: [
       {
-        name: "Rosters",
+        get name() { return tr('Rosters') },
         to: { name: 'ministry-rosters' },
         openForPath: '/ministry-rosters',
       },
       {
-        name: "All ministries",
+        get name() { return tr('All ministries') },
         to: { name: 'ministries' },
         openForPath: '/ministries',
       },
       {
-        name: "Groups",
+        get name() { return tr('Groups') },
         to: { name: 'groups' },
         openForPath: '/groups',
       },
     ]
   },
   {
-    name: "Events",
+    get name() { return tr('Events') },
     to: {
       name: 'events'
     },
     svgIcon: "M19,19H5V8H19M16,1V3H8V1H6V3H5C3.89,3 3,3.89 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V5C21,3.89 20.1,3 19,3H18V1M17,12H12V17H17V12Z",
     subMenu: [
       {
-        name: "Calendar",
+        get name() { return tr('Calendar') },
         to: { name: 'events' },
         openForPath: '/events',
       },
-      { name: "Event list", to: { name: 'event-list' } },
-      { name: "Venues", to: { name: 'venue-settings' }, openForPath: '/settings/venues' },
+      { get name() { return tr('Event list') }, to: { name: 'event-list' } },
+      { get name() { return tr('Venues') }, to: { name: 'venue-settings' }, openForPath: '/settings/venues' },
       {
-        name: "Event types",
+        get name() { return tr('Event types') },
         to: { name: 'event-types' },
       },
     ]
   },
   {
-    name: "Services",
+    get name() { return tr('Services') },
     to: { name: 'services' },
     svgIcon: "M4,3H20V5H4V3M4,8H20V10H4V8M4,13H20V15H4V13M4,18H15V20H4V18Z",
     subMenu: [
-      { name: "All Services", to: { name: 'services' }, openForPath: '/services' },
-      { name: "Service templates", to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
+      { get name() { return tr('All Services') }, to: { name: 'services' }, openForPath: '/services' },
+      { get name() { return tr('Service templates') }, to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
     ],
   },
   {
-    name: "Settings",
+    get name() { return tr('Settings') },
     key: "settings",
     to: { name: 'menu-order' },
     svgIcon: "M12 3L3.5 7V12C3.5 16.7 7.1 20.4 12 22C16.9 20.4 20.5 16.7 20.5 12V7L12 3ZM8 12L10.8 14.8L16 9.6L17.1 10.7L10.8 17L6.9 13.1L8 12Z",
     subMenu: [
-      { name: "Church details", to: { name: 'church-settings' }, openForPath: '/settings/church' },
-      { name: 'Notification rules', to: { name: 'notification-rules' }, openForPath: '/settings/notifications' },
-      { name: "Integrations", key: "slack-settings", to: { name: "integrations" }, openForPath: "/settings/integrations" },
-      { name: 'People custom fields', to: { name: 'people-settings' }, openForPath: '/people/settings' },
-      { name: 'Flow defaults', to: { name: 'flow-settings' }, openForPath: '/settings/people-flows' },
-      { name: "Menu order", to: { name: 'menu-order' }, openForPath: '/settings/menu' },
-      { name: "Users & Access", to: { name: 'users-and-access' }, openForPath: '/settings/access' },
+      { get name() { return tr('Church details') }, to: { name: 'church-settings' }, openForPath: '/settings/church' },
+      { get name() { return tr('Notification rules') }, to: { name: 'notification-rules' }, openForPath: '/settings/notifications' },
+      { get name() { return tr('Integrations') }, key: "slack-settings", to: { name: "integrations" }, openForPath: "/settings/integrations" },
+      { get name() { return tr('People custom fields') }, to: { name: 'people-settings' }, openForPath: '/people/settings' },
+      { get name() { return tr('Flow defaults') }, to: { name: 'flow-settings' }, openForPath: '/settings/people-flows' },
+      { get name() { return tr('Menu order') }, to: { name: 'menu-order' }, openForPath: '/settings/menu' },
+      { get name() { return tr('Users & Access') }, to: { name: 'users-and-access' }, openForPath: '/settings/access' },
     ]
   },
   {
-    name: "Website",
+    get name() { return tr('Website') },
     to: {
       name: 'website'
     },

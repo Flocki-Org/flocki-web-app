@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import { hasPermission } from '@/accessSession'
 import { accessApi, accessError, entityLabel, scopes, superadmin, type Permission, type PersonAccess, type Role } from '@/api/access'
@@ -68,7 +69,7 @@ async function save() {
   notice.value = ''
   try {
     restore(await accessApi.savePerson(id, checkedRoleIds.value))
-    notice.value = 'Role assignments saved.'
+    notice.value = tr('Role assignments saved.')
   } catch (err) {
     error.value = accessError(err, 'Could not update the role assignments.')
   } finally {
@@ -80,38 +81,38 @@ function sources(permission: string, wantedScope: string) {
 }
 </script>
 <template>
-  <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6" aria-label="People and effective access">
-    <h2 class="text-xl font-bold text-slate-950">People and access</h2>
-    <p class="mt-1 text-sm text-slate-600">Assign roles to anyone in the directory. For people who already have an account, changes apply on their next request.</p>
-    <div v-if="!person" class="mt-4 max-w-xl"><AccessPersonPicker label="Find someone to manage" @select="choose" /></div>
+  <section class="rounded-2xl border border-slate-200 bg-white p-4 sm:p-6" :aria-label="tr('People and effective access')">
+    <h2 class="text-xl font-bold text-slate-950">{{ tr('People and access') }}</h2>
+    <p class="mt-1 text-sm text-slate-600">{{ tr('Assign roles to anyone in the directory. For people who already have an account, changes apply on their next request.') }}</p>
+    <div v-if="!person" class="mt-4 max-w-xl"><AccessPersonPicker :label="tr('Find someone to manage')" @select="choose" /></div>
     <template v-else>
       <div class="my-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 p-3">
         <div class="min-w-0"><h3 class="break-words font-semibold text-slate-900">{{ personName }}</h3><p v-if="person.email" class="break-all text-sm text-slate-600">{{ person.email }}</p></div>
-        <button type="button" :disabled="busy" class="app-link-btn" @click="clear">Choose someone else</button>
+        <button type="button" :disabled="busy" class="app-link-btn" @click="clear">{{ tr('Choose someone else') }}</button>
       </div>
-      <p v-if="loading" class="text-sm text-slate-600" role="status">Loading this person’s access…</p>
-      <p v-if="error" class="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }} <button v-if="!access" type="button" class="font-semibold underline" @click="choose(person)">Try again</button></p>
+      <p v-if="loading" class="text-sm text-slate-600" role="status">{{ tr('Loading this person’s access…') }}</p>
+      <p v-if="error" class="mb-3 rounded-lg bg-red-50 p-3 text-sm text-red-800" role="alert">{{ error }} <button v-if="!access" type="button" class="font-semibold underline" @click="choose(person)">{{ tr('Try again') }}</button></p>
       <template v-if="access">
         <section v-if="access" class="mb-4 rounded-xl bg-slate-50 p-4 text-sm">
-          <h3 class="font-semibold">Church responsibilities</h3>
-          <p v-if="!access.responsibilities?.length" class="text-slate-600">No active ministry appointments or memberships.</p>
+          <h3 class="font-semibold">{{ tr('Church responsibilities') }}</h3>
+          <p v-if="!access.responsibilities?.length" class="text-slate-600">{{ tr('No active ministry appointments or memberships.') }}</p>
           <p v-for="(item, index) in access.responsibilities" :key="index" class="mt-1">
             {{ item.ministry }}{{ item.groupName ? ' / ' + item.groupName : '' }} ·
-            {{ item.position === 'leader' ? 'Coordinator' : item.position === 'group_lead' ? 'Group leader' : item.identityLabel || 'Member' }}
+            {{ item.position === 'leader' ? tr('Coordinator') : item.position === 'group_lead' ? tr('Group leader') : item.identityLabel || tr('Member') }}
           </p>
         </section>
-        <h3 class="mb-1 font-semibold">Flocki access</h3>
+        <h3 class="mb-1 font-semibold">{{ tr('Flocki access') }}</h3>
         <p v-for="(source, index) in access?.ministrySources" :key="index" class="mb-2 text-sm text-slate-700">
           <strong>{{ access?.roles.find(r => r.id === source.roleId)?.name }}</strong> · {{ [source.ministry, source.groupName].filter(Boolean).join(' / ') }} ·
-          {{ source.position === 'leader' ? 'Coordinator' : source.position === 'group_lead' ? 'Group leader' : 'Membership' }}
-          <RouterLink v-if="source.groupId && hasPermission('groups.view')" class="text-sky-800 underline" :to="{name:'group',params:{id:source.groupId}}">View group</RouterLink>
-          <RouterLink v-else-if="source.departmentId && hasPermission('departments.view')" class="text-sky-800 underline" :to="{name:'ministry',params:{id:source.departmentId}}">View ministry</RouterLink>
+          {{ source.position === 'leader' ? tr('Coordinator') : source.position === 'group_lead' ? tr('Group leader') : tr('Membership') }}
+          <RouterLink v-if="source.groupId && hasPermission('groups.view')" class="text-sky-800 underline" :to="{name:'group',params:{id:source.groupId}}">{{ tr('View group') }}</RouterLink>
+          <RouterLink v-else-if="source.departmentId && hasPermission('departments.view')" class="text-sky-800 underline" :to="{name:'ministry',params:{id:source.departmentId}}">{{ tr('View ministry') }}</RouterLink>
         </p>
-        <p v-if="inherited" class="mb-4 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">Inherited roles — {{ inherited }}. The checkboxes below control individual roles only.</p>
+        <p v-if="inherited" class="mb-4 rounded-lg bg-indigo-50 p-3 text-sm text-indigo-900">{{ tr('Inherited roles —') }} {{ inherited }}{{ tr('. The checkboxes below control individual roles only.') }}</p>
         <div class="grid items-start gap-4 lg:grid-cols-2">
           <form class="rounded-xl border border-slate-200 p-4" @submit.prevent="save">
             <fieldset class="space-y-2" :disabled="busy || !hasPermission('roles.assign', 'global')">
-              <legend class="mb-2 font-semibold text-slate-900">Assigned roles</legend>
+              <legend class="mb-2 font-semibold text-slate-900">{{ tr('Assigned roles') }}</legend>
               <label v-for="role in roleChoices" :key="role.id" class="flex items-start gap-2 rounded-md px-2 py-1.5 hover:bg-slate-50">
                 <input v-model="checkedRoleIds" type="checkbox" :value="role.id" class="mt-0.5 size-4 shrink-0 accent-indigo-700">
                 <span class="min-w-0"><span class="block break-words text-sm font-semibold text-slate-800">{{ role.name }}</span>
@@ -119,12 +120,12 @@ function sources(permission: string, wantedScope: string) {
               </label>
             </fieldset>
             <p v-if="notice" class="mt-3 text-sm text-emerald-800" role="status">{{ notice }}</p>
-            <button v-if="hasPermission('roles.assign', 'global')" type="submit" :disabled="!changed || busy" class="mt-4 rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-45">{{ busy ? 'Saving…' : 'Save role assignments' }}</button>
+            <button v-if="hasPermission('roles.assign', 'global')" type="submit" :disabled="!changed || busy" class="mt-4 rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800 disabled:opacity-45">{{ busy ? tr('Saving…') : tr('Save role assignments') }}</button>
           </form>
           <div class="rounded-xl border border-indigo-100 bg-indigo-50/40 p-4">
-            <h3 class="font-semibold text-slate-950">Effective access</h3>
-            <p class="mt-1 text-sm text-slate-600">What the saved roles currently allow. Multiple roles combine their grants.</p>
-            <p v-if="!effective.length" class="mt-3 text-sm text-slate-700">No permissions granted.</p>
+            <h3 class="font-semibold text-slate-950">{{ tr('Effective access') }}</h3>
+            <p class="mt-1 text-sm text-slate-600">{{ tr('What the saved roles currently allow. Multiple roles combine their grants.') }}</p>
+            <p v-if="!effective.length" class="mt-3 text-sm text-slate-700">{{ tr('No permissions granted.') }}</p>
             <ul v-else class="mt-2 max-h-96 divide-y divide-indigo-100 overflow-auto pr-2">
               <li v-for="grant in effective" :key="grant.permission + ':' + grant.scope" class="flex flex-wrap justify-between gap-1 py-2 text-sm text-slate-800">
                 <div class="min-w-0">

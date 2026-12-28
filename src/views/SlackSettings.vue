@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import slackMark from '@/assets/slack-mark.svg'
 import { axios } from '@/axios'
@@ -28,9 +29,9 @@ const legacyAccounts=computed(()=>Object.fromEntries(Object.entries(state.value?
 const linkedPeopleCount=computed(()=>Object.keys(legacyAccounts.value).length+(state.value?.profile_links?.filter(p=>p.valid!==false).length??0))
 const mappingCount=computed(()=>savedMappingCount.value)
 const setupSteps=computed(()=>[
-  {label:'Connect workspace',done:!!state.value?.workspace},
-  {label:'Enable delivery',done:savedEnabled.value},
-  {label:'Link people or channels (optional)',done:linkedCount.value>0 || mappingCount.value>0 || !!state.value?.profile_links?.length},
+  {get label() { return tr('Connect workspace') },done:!!state.value?.workspace},
+  {get label() { return tr('Enable delivery') },done:savedEnabled.value},
+  {get label() { return tr('Link people or channels (optional)') },done:linkedCount.value>0 || mappingCount.value>0 || !!state.value?.profile_links?.length},
 ])
 const jobs=computed(()=>(state.value?.jobs ?? []).filter(j=>!deliveryFilter.value || j.status===deliveryFilter.value))
 const deliveryLabels:Record<string,string>={step_notice:'Step notification',task:'People Flow task',plan:'Service plan',comment:'Task comment'}
@@ -38,7 +39,7 @@ const statusLabel=(status:string)=>status ? status[0]!.toUpperCase()+status.slic
 const statusTone=(status:string)=>status==='sent'?'success':['blocked','failed'].includes(status)?'danger':status==='pending'?'warning':'neutral'
 function formatWhen(created:number){
   const date=new Date(created*1000)
-  return Number.isNaN(date.getTime())?'Unknown date':date.toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})
+  return Number.isNaN(date.getTime())?'Unknown date':date.toLocaleString(formatLocale.value,{dateStyle:'medium',timeStyle:'short'})
 }
 const matches=ref<EmailMatch[] | null>(null), selectedProofs=ref<string[]>([])
 const matchError=ref(''), matching=ref(false)
@@ -77,7 +78,7 @@ async function run(op:string, payload:object={}){
   noteTone.value='success'
   try {
     if(op==='load'){await load();loadError.value='';return}
-    if(op==='disconnect' && !confirm('Disconnect Slack and invalidate existing links?'))return
+    if(op==='disconnect' && !confirm(tr('Disconnect Slack and invalidate existing links?')))return
     if(op==='save'){
       const {enabled,routes,fields}=state.value!
       await axios.put(url,{enabled,routes,fields})
@@ -122,7 +123,7 @@ async function reviewEmailMatches(){
   matching.value=true
   resetMatches()
   try {matches.value=(await axios.get<EmailMatch[]>(url+'/email-matches')).data}
-  catch {matchError.value='Could not load email matches. Check the Slack connection and try again.'}
+  catch {matchError.value=tr('Could not load email matches. Check the Slack connection and try again.')}
   finally {matching.value=false}
 }
 async function linkEmailMatches(){
@@ -139,7 +140,7 @@ async function linkEmailMatches(){
     await load().catch(()=>{note.value+=' Refresh to see the updated list.'})
   }catch{
     resetMatches()
-    matchError.value='The matches may have changed. Refresh matches and review them again.'
+    matchError.value=tr('The matches may have changed. Refresh matches and review them again.')
     note.value='Could not link those accounts. Reload and review the matches again.'
     noteTone.value='danger'
   }finally{busy.value=false}
@@ -178,7 +179,7 @@ onMounted(async()=>{
       await run('authorize',{code,state:nonce})
       if(!state.value){
         const authorizationError=note.value
-        await load().catch(()=>{loadError.value=authorizationError || 'Could not load Slack settings.'})
+        await load().catch(()=>{loadError.value=authorizationError || tr('Could not load Slack settings.')})
         note.value=authorizationError
         noteTone.value='danger'
       }
@@ -191,7 +192,7 @@ onMounted(async()=>{
   <main class="app-page slack-page">
     <div class="app-page-section sl-shell">
       <div class="sl-breadcrumb">
-        <RouterLink :to="{ name: 'integrations' }">Integrations</RouterLink>
+        <RouterLink :to="{ name: 'integrations' }">{{ tr('Integrations') }}</RouterLink>
         <span aria-hidden="true">/</span><span>Slack</span>
       </div>
       <header class="sl-header">
@@ -199,7 +200,7 @@ onMounted(async()=>{
           <img :src="slackMark" alt="" width="48" height="48" />
           <div class="min-w-0">
             <h1>Slack</h1>
-            <p>Connect your church and keep people informed.</p>
+            <p>{{ tr('Connect your church and keep people informed.') }}</p>
           </div>
         </div>
         <span v-if="state && !loading" class="sl-pill" :data-tone="connectionTone">
@@ -207,25 +208,25 @@ onMounted(async()=>{
         </span>
       </header>
 
-      <div v-if="loading" class="app-panel sl-skeleton" role="status" aria-label="Loading Slack settings">
+      <div v-if="loading" class="app-panel sl-skeleton" role="status" :aria-label="tr('Loading Slack settings')">
         <span class="sl-skeleton-line w-1/3"></span><span class="sl-skeleton-line w-2/3"></span>
         <span class="sl-skeleton-field"></span><span class="sl-skeleton-line w-1/4"></span>
-        <span class="sr-only">Loading Slack settings…</span>
+        <span class="sr-only">{{ tr('Loading Slack settings…') }}</span>
       </div>
       <div v-else-if="loadError" class="app-panel sl-card">
-        <div class="sl-alert" data-tone="danger" role="alert"><strong>Could not load Slack settings</strong><p>{{ loadError }}</p></div>
-        <button type="button" class="sl-btn mt-4" @click="initialLoad">Try again</button>
+        <div class="sl-alert" data-tone="danger" role="alert"><strong>{{ tr('Could not load Slack settings') }}</strong><p>{{ loadError }}</p></div>
+        <button type="button" class="sl-btn mt-4" @click="initialLoad">{{ tr('Try again') }}</button>
       </div>
 
       <template v-else-if="state">
         <div v-if="state.manage && (!state.workspace || !savedEnabled || !setupSteps[2]?.done)" class="app-panel sl-progress">
-          <div class="sl-progress-label">Setup checklist</div>
+          <div class="sl-progress-label">{{ tr('Setup checklist') }}</div>
           <ol class="sl-steps" aria-label="Slack setup progress">
             <li v-for="(step,index) in setupSteps" :key="step.label" :class="{ 'sl-step-done':step.done, 'sl-step-current':!step.done && setupSteps.slice(0,index).every(item=>item.done) }">
               <span class="sl-step-number" aria-hidden="true">
                 <svg v-if="step.done" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="m5 10 3 3 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <template v-else>{{ index+1 }}</template>
-              </span><span>{{ step.label }}<span v-if="step.done" class="sr-only"> complete</span></span>
+              </span><span>{{ step.label }}<span v-if="step.done" class="sr-only"> {{ tr('complete') }}</span></span>
             </li>
           </ol>
         </div>
@@ -236,33 +237,33 @@ onMounted(async()=>{
             <svg v-else-if="name==='People'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3H3Zm13-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" stroke-linecap="round" stroke-linejoin="round"/></svg>
             <svg v-else-if="name==='Channel mappings'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 9h16M3 15h16M10 3 7 21M17 3l-3 18" stroke-linecap="round"/></svg>
             <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            <span>{{ name }}</span>
+            <span>{{ tr(name) }}</span>
           </button>
         </nav>
 
-        <p v-if="busy || note" role="status" class="sl-alert sl-feedback" :data-tone="busy?'neutral':noteTone">{{ busy ? 'Working…' : note }}</p>
+        <p v-if="busy || note" role="status" class="sl-alert sl-feedback" :data-tone="busy?'neutral':noteTone">{{ busy ? tr('Working…') : note }}</p>
         <fieldset :disabled="busy || matching" class="sl-stack" :aria-busy="busy || matching">
           <section v-if="tab==='Connection'" class="sl-stack">
             <div v-if="!state.workspace && state.manage" class="app-panel sl-onboarding">
               <div class="sl-card">
-                <p class="sl-eyebrow">Get started</p>
-                <h2>Connect a Slack workspace</h2>
-                <p class="sl-muted mt-2">Send church notifications, roster invitations and shared People Flow tasks to the workspace your team already uses.</p>
-                <div class="sl-actions mt-5"><button type="button" class="sl-btn sl-primary" @click="run('connect')">Connect Slack</button></div>
-                <p class="sl-help mt-3">You’ll be taken to Slack to review and approve the connection. Delivery stays paused until you enable it.</p>
+                <p class="sl-eyebrow">{{ tr('Get started') }}</p>
+                <h2>{{ tr('Connect a Slack workspace') }}</h2>
+                <p class="sl-muted mt-2">{{ tr('Send church notifications, roster invitations and shared People Flow tasks to the workspace your team already uses.') }}</p>
+                <div class="sl-actions mt-5"><button type="button" class="sl-btn sl-primary" @click="run('connect')">{{ tr('Connect Slack') }}</button></div>
+                <p class="sl-help mt-3">{{ tr('You’ll be taken to Slack to review and approve the connection. Delivery stays paused until you enable it.') }}</p>
               </div>
               <aside class="sl-guide">
                 <div class="sl-guide-icon"><img :src="slackMark" alt="" width="28" height="28" /></div>
-                <h3>Before you connect</h3>
+                <h3>{{ tr('Before you connect') }}</h3>
                 <ol class="sl-instructions">
-                  <li><span>1</span><div><strong>Choose your church workspace</strong><p>Sign in to the Slack workspace you want to connect.</p></div></li>
-                  <li><span>2</span><div><strong>Approve Flocki in Slack</strong><p>Review the requested permissions, including email matching, and return to Flocki.</p></div></li>
-                  <li><span>3</span><div><strong>Choose where to send</strong><p>Enable delivery, link people or map channels, then configure your notification rules.</p></div></li>
+                  <li><span>1</span><div><strong>{{ tr('Choose your church workspace') }}</strong><p>{{ tr('Sign in to the Slack workspace you want to connect.') }}</p></div></li>
+                  <li><span>2</span><div><strong>{{ tr('Approve Flocki in Slack') }}</strong><p>{{ tr('Review the requested permissions, including email matching, and return to Flocki.') }}</p></div></li>
+                  <li><span>3</span><div><strong>{{ tr('Choose where to send') }}</strong><p>{{ tr('Enable delivery, link people or map channels, then configure your notification rules.') }}</p></div></li>
                 </ol>
               </aside>
             </div>
             <div v-else-if="!state.workspace" class="app-panel sl-card">
-              <h2>No workspace connected</h2><p class="sl-muted mt-2">A church administrator can connect Slack before you set up your notifications.</p>
+              <h2>{{ tr('No workspace connected') }}</h2><p class="sl-muted mt-2">{{ tr('A church administrator can connect Slack before you set up your notifications.') }}</p>
             </div>
 
             <template v-else>
@@ -270,48 +271,48 @@ onMounted(async()=>{
                 <div class="sl-card sl-bot-header">
                   <div class="sl-bot">
                     <div class="sl-bot-icon"><img :src="slackMark" alt="" width="32" height="32" /></div>
-                    <div class="min-w-0"><p class="sl-eyebrow">Connected workspace</p><h2 class="break-words">{{ state.workspace }}</h2><p class="sl-muted">Slack is connected to this church.</p></div>
+                    <div class="min-w-0"><p class="sl-eyebrow">{{ tr('Connected workspace') }}</p><h2 class="break-words">{{ state.workspace }}</h2><p class="sl-muted">{{ tr('Slack is connected to this church.') }}</p></div>
                   </div>
-                  <span class="sl-pill" data-tone="success"><span class="sl-dot"></span>Connected</span>
+                  <span class="sl-pill" data-tone="success"><span class="sl-dot"></span>{{ tr('Connected') }}</span>
                 </div>
                 <div v-if="state.manage" class="sl-card sl-delivery-switch">
                   <div>
-                    <div class="flex flex-wrap items-center gap-2"><h3>Message delivery</h3><span class="sl-pill" :data-tone="connectionTone">{{ connectionLabel }}</span></div>
-                    <p class="sl-muted mt-1">Allow Flocki to send notifications to linked people and approved channels. Pausing stops normal delivery without disconnecting the workspace.</p>
-                    <label class="sl-check mt-3"><input type="checkbox" v-model="state.enabled"><span>Enable Slack delivery</span></label>
-                    <p v-if="Boolean(state.enabled)!==savedEnabled" class="sl-help mt-2">Save changes to apply the new delivery setting.</p>
+                    <div class="flex flex-wrap items-center gap-2"><h3>{{ tr('Message delivery') }}</h3><span class="sl-pill" :data-tone="connectionTone">{{ connectionLabel }}</span></div>
+                    <p class="sl-muted mt-1">{{ tr('Allow Flocki to send notifications to linked people and approved channels. Pausing stops normal delivery without disconnecting the workspace.') }}</p>
+                    <label class="sl-check mt-3"><input type="checkbox" v-model="state.enabled"><span>{{ tr('Enable Slack delivery') }}</span></label>
+                    <p v-if="Boolean(state.enabled)!==savedEnabled" class="sl-help mt-2">{{ tr('Save changes to apply the new delivery setting.') }}</p>
                   </div>
-                  <button type="button" class="sl-btn sl-primary" @click="run('save')">Save changes</button>
+                  <button type="button" class="sl-btn sl-primary" @click="run('save')">{{ tr('Save changes') }}</button>
                 </div>
               </div>
 
               <div v-if="state.manage" class="sl-two-col">
                 <div class="app-panel sl-card sl-destination">
                   <div class="sl-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="9" cy="7" r="3"/><path d="M3 20v-3a6 6 0 0 1 12 0v3H3Zm13-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5v1" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
-                  <div><h3>Direct messages</h3><p class="sl-muted mt-1">Find matching email addresses and approve links together.</p></div>
-                  <span class="sl-pill" :data-tone="linkedPeopleCount?'success':'neutral'">{{ linkedPeopleCount }} linked {{ linkedPeopleCount===1?'person':'people' }}</span>
-                  <button type="button" class="sl-btn sl-text" @click="open('People')">Match and manage people <span aria-hidden="true">→</span></button>
+                  <div><h3>{{ tr('Direct messages') }}</h3><p class="sl-muted mt-1">{{ tr('Find matching email addresses and approve links together.') }}</p></div>
+                  <span class="sl-pill" :data-tone="linkedPeopleCount?'success':'neutral'">{{ linkedPeopleCount }} {{ tr('linked') }} {{ linkedPeopleCount===1?'person':'people' }}</span>
+                  <button type="button" class="sl-btn sl-text" @click="open('People')">{{ tr('Match and manage people') }} <span aria-hidden="true">→</span></button>
                 </div>
                 <div class="app-panel sl-card sl-destination">
                   <div class="sl-icon-box" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 9h16M3 15h16M10 3 7 21M17 3l-3 18" stroke-linecap="round"/></svg></div>
-                  <div><h3>Channel destinations</h3><p class="sl-muted mt-1">Map Flocki groups to approved Slack channels.</p></div>
-                  <span class="sl-pill" :data-tone="mappingCount?'success':'neutral'">{{ mappingsSupported ? mappingCount+' mapped '+(mappingCount===1?'channel':'channels') : 'Legacy settings' }}</span>
-                  <button type="button" class="sl-btn sl-text" @click="open('Channel mappings')">Manage channels <span aria-hidden="true">→</span></button>
+                  <div><h3>{{ tr('Channel destinations') }}</h3><p class="sl-muted mt-1">{{ tr('Map Flocki groups to approved Slack channels.') }}</p></div>
+                  <span class="sl-pill" :data-tone="mappingCount?'success':'neutral'">{{ mappingsSupported ? mappingCount+tr(' mapped ')+(mappingCount===1?'channel':'channels') : tr('Legacy settings') }}</span>
+                  <button type="button" class="sl-btn sl-text" @click="open('Channel mappings')">{{ tr('Manage channels') }} <span aria-hidden="true">→</span></button>
                 </div>
               </div>
 
               <div class="app-panel sl-card">
-                <div class="sl-section-header"><div><h2>My notifications</h2><p class="sl-muted mt-1">Manage your own Slack account and direct messages.</p></div>
-                  <span class="sl-pill" :data-tone="state.linked?'success':'neutral'">{{ state.linked?'Account verified':'Not linked' }}</span></div>
+                <div class="sl-section-header"><div><h2>{{ tr('My notifications') }}</h2><p class="sl-muted mt-1">{{ tr('Manage your own Slack account and direct messages.') }}</p></div>
+                  <span class="sl-pill" :data-tone="state.linked?'success':'neutral'">{{ state.linked?tr('Account verified'):tr('Not linked') }}</span></div>
                 <div class="sl-personal">
-                  <label class="sl-check"><input type="checkbox" :checked="!state.muted" @change="run('mute',{value:!state.muted})"><span>Receive Slack direct messages</span></label>
+                  <label class="sl-check"><input type="checkbox" :checked="!state.muted" @change="run('mute',{value:!state.muted})"><span>{{ tr('Receive Slack direct messages') }}</span></label>
                   <template v-if="!state.linked">
-                    <p class="sl-help">Ask a Flocki administrator to send you a verification code in Slack. Enter it here to link your account.</p>
+                    <p class="sl-help">{{ tr('Ask a Flocki administrator to send you a verification code in Slack. Enter it here to link your account.') }}</p>
                     <form class="sl-inline-form" @submit.prevent="run('verify',{code})">
-                      <label for="slack-verification" class="sl-label">Verification code</label>
+                      <label for="slack-verification" class="sl-label">{{ tr('Verification code') }}</label>
                       <div class="sl-inline-controls">
-                        <input id="slack-verification" v-model="code" class="app-field sl-input" placeholder="Code from your Slack DM" autocomplete="off" spellcheck="false">
-                        <button type="submit" class="sl-btn sl-primary" :disabled="!code.trim()">Verify account</button>
+                        <input id="slack-verification" v-model="code" class="app-field sl-input" :placeholder="tr('Code from your Slack DM')" autocomplete="off" spellcheck="false">
+                        <button type="submit" class="sl-btn sl-primary" :disabled="!code.trim()">{{ tr('Verify account') }}</button>
                       </div>
                     </form>
                   </template>
@@ -319,133 +320,133 @@ onMounted(async()=>{
               </div>
 
               <details v-if="state.manage" class="app-panel sl-advanced">
-                <summary><span><strong>Advanced settings</strong><small>Workspace permissions and connection management</small></span>
+                <summary><span><strong>{{ tr('Advanced settings') }}</strong><small>{{ tr('Workspace permissions and connection management') }}</small></span>
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg></summary>
                 <div class="sl-card sl-advanced-body">
-                  <div class="sl-section-header"><div><h3>Workspace permissions</h3><p class="sl-muted mt-1">Reconnect if Slack access changes or email matching needs permission.</p></div><button type="button" class="sl-btn" @click="run('reconnect')">Reconnect Slack</button></div>
-                  <div class="sl-disconnect mt-4"><div><h3>Disconnect workspace</h3><p class="sl-muted mt-1">Disconnecting invalidates existing Slack links.</p></div><button type="button" class="sl-btn sl-danger" @click="run('disconnect')">Disconnect</button></div>
+                  <div class="sl-section-header"><div><h3>{{ tr('Workspace permissions') }}</h3><p class="sl-muted mt-1">{{ tr('Reconnect if Slack access changes or email matching needs permission.') }}</p></div><button type="button" class="sl-btn" @click="run('reconnect')">{{ tr('Reconnect Slack') }}</button></div>
+                  <div class="sl-disconnect mt-4"><div><h3>{{ tr('Disconnect workspace') }}</h3><p class="sl-muted mt-1">{{ tr('Disconnecting invalidates existing Slack links.') }}</p></div><button type="button" class="sl-btn sl-danger" @click="run('disconnect')">{{ tr('Disconnect') }}</button></div>
                 </div>
               </details>
-              <p v-else class="sl-help">An administrator with integration access manages church delivery, connections and destinations.</p>
+              <p v-else class="sl-help">{{ tr('An administrator with integration access manages church delivery, connections and destinations.') }}</p>
             </template>
           </section>
 
           <section v-if="state.manage && state.workspace && tab==='People'" class="sl-stack">
             <div v-if="state.email_matching !== undefined" class="app-panel sl-card sl-match-card">
-              <div class="sl-section-header"><div><p class="sl-eyebrow">Recommended</p><h2>Match by email</h2><p class="sl-muted mt-1">Flocki matches email addresses from your People directory with your connected Slack workspace. Review the people before approving their links.</p></div>
-                <button v-if="!state.email_matching" type="button" class="sl-btn sl-primary" @click="run('reconnect')">Reconnect to allow email matching</button>
-                <button v-else type="button" class="sl-btn" :disabled="matching" @click="reviewEmailMatches">{{ matching?'Finding matches…':'Refresh matches' }}</button></div>
-              <p class="sl-help mt-3">No links are created until you approve. Shared or ambiguous addresses are skipped. People without a Flocki account can receive roster invitations. Linking does not create a login or grant permissions.</p>
-              <div v-if="matching" class="sl-empty" aria-live="polite">Finding email matches in Slack…</div>
+              <div class="sl-section-header"><div><p class="sl-eyebrow">{{ tr('Recommended') }}</p><h2>{{ tr('Match by email') }}</h2><p class="sl-muted mt-1">{{ tr('Flocki matches email addresses from your People directory with your connected Slack workspace. Review the people before approving their links.') }}</p></div>
+                <button v-if="!state.email_matching" type="button" class="sl-btn sl-primary" @click="run('reconnect')">{{ tr('Reconnect to allow email matching') }}</button>
+                <button v-else type="button" class="sl-btn" :disabled="matching" @click="reviewEmailMatches">{{ matching?tr('Finding matches…'):tr('Refresh matches') }}</button></div>
+              <p class="sl-help mt-3">{{ tr('No links are created until you approve. Shared or ambiguous addresses are skipped. People without a Flocki account can receive roster invitations. Linking does not create a login or grant permissions.') }}</p>
+              <div v-if="matching" class="sl-empty" aria-live="polite">{{ tr('Finding email matches in Slack…') }}</div>
               <p v-else-if="matchError" role="alert" class="sl-alert mt-4" data-tone="danger">{{ matchError }}</p>
               <template v-else-if="matches">
-                <div v-if="!matches.length" class="sl-empty"><strong>No unlinked, one-to-one matches found.</strong><p>Try again after updating email addresses, or link with a code.</p></div>
+                <div v-if="!matches.length" class="sl-empty"><strong>{{ tr('No unlinked, one-to-one matches found.') }}</strong><p>{{ tr('Try again after updating email addresses, or link with a code.') }}</p></div>
                 <template v-else>
                   <div class="sl-match-toolbar">
-                    <div><strong>{{ matches.length }} {{ matches.length===1?'match':'matches' }} found</strong><p class="sl-help">{{ matches.length>matchBatchSize?'Review up to 50 at a time.':'Check that the names belong to the same person.' }}</p></div>
-                    <button type="button" class="sl-btn sl-small" @click="toggleBatch">{{ allBatchSelected?'Clear selection':matches.length>matchBatchSize?'Select first 50':'Select all matches' }}</button>
+                    <div><strong>{{ matches.length }} {{ matches.length===1?'match':'matches' }} {{ tr('found') }}</strong><p class="sl-help">{{ matches.length>matchBatchSize?tr('Review up to 50 at a time.'):tr('Check that the names belong to the same person.') }}</p></div>
+                    <button type="button" class="sl-btn sl-small" @click="toggleBatch">{{ allBatchSelected?tr('Clear selection'):matches.length>matchBatchSize?tr('Select first 50'):tr('Select all matches') }}</button>
                   </div>
-                  <ul class="sl-list sl-match-list" aria-label="Suggested account links">
+                  <ul class="sl-list sl-match-list" :aria-label="tr('Suggested account links')">
                     <li v-for="match in reviewBatch" :key="match.proof" class="sl-match-row"><label class="sl-check">
                       <input type="checkbox" :value="match.proof" v-model="selectedProofs">
-                      <span class="sl-match-pair"><span><strong>{{ match.person }}</strong><small class="sl-help">{{ match.person_id?'Flocki person':'Flocki account' }}</small></span><span class="sl-match-arrow" aria-hidden="true">↔</span><span><strong>{{ match.slack_name }}</strong><small class="sl-help">Slack account</small></span></span>
+                      <span class="sl-match-pair"><span><strong>{{ match.person }}</strong><small class="sl-help">{{ match.person_id?'Flocki person':'Flocki account' }}</small></span><span class="sl-match-arrow" aria-hidden="true">↔</span><span><strong>{{ match.slack_name }}</strong><small class="sl-help">{{ tr('Slack account') }}</small></span></span>
                     </label></li>
                   </ul>
-                  <div class="sl-match-toolbar sl-match-footer"><p class="sl-help">{{ selectedProofs.length }} selected for approval</p><button type="button" class="sl-btn sl-primary" :disabled="!selectedProofs.length || selectedProofs.length>matchBatchSize" @click="linkEmailMatches">Link selected ({{ selectedProofs.length }})</button></div>
+                  <div class="sl-match-toolbar sl-match-footer"><p class="sl-help">{{ selectedProofs.length }} {{ tr('selected for approval') }}</p><button type="button" class="sl-btn sl-primary" :disabled="!selectedProofs.length || selectedProofs.length>matchBatchSize" @click="linkEmailMatches">{{ tr('Link selected (') }}{{ selectedProofs.length }})</button></div>
                 </template>
               </template>
             </div>
             <div class="app-panel sl-card">
-              <div class="sl-section-header"><div><h2>Linked people</h2><p class="sl-muted mt-1">Choose who can receive direct messages and roster invitations.</p></div><button type="button" class="sl-btn" :disabled="directoryLoading" @click="loadDirectory">Refresh directory</button></div>
+              <div class="sl-section-header"><div><h2>{{ tr('Linked people') }}</h2><p class="sl-muted mt-1">{{ tr('Choose who can receive direct messages and roster invitations.') }}</p></div><button type="button" class="sl-btn" :disabled="directoryLoading" @click="loadDirectory">{{ tr('Refresh directory') }}</button></div>
               <p v-if="directoryError" class="sl-alert mt-4" data-tone="danger" role="alert">{{ directoryError }}</p>
-              <p v-else-if="directoryLoading" class="sl-help mt-3">Loading Slack directory…</p>
-              <div v-if="!linkedCount && !state.profile_links?.length" class="sl-empty"><strong>No linked people yet.</strong><p>{{ state.email_matching ? 'Review the email matches above or send a verification code below.' : 'Send a verification code below, or grant email matching permission if available.' }}</p></div>
-              <ul v-else class="sl-list" aria-label="Linked Slack people">
+              <p v-else-if="directoryLoading" class="sl-help mt-3">{{ tr('Loading Slack directory…') }}</p>
+              <div v-if="!linkedCount && !state.profile_links?.length" class="sl-empty"><strong>{{ tr('No linked people yet.') }}</strong><p>{{ state.email_matching ? tr('Review the email matches above or send a verification code below.') : tr('Send a verification code below, or grant email matching permission if available.') }}</p></div>
+              <ul v-else class="sl-list" :aria-label="tr('Linked Slack people')">
                 <li v-for="(slackId,id) in legacyAccounts" :key="id" class="sl-list-row">
                   <div class="sl-list-icon"><img :src="slackMark" alt="" width="22" height="22"></div>
-                  <div class="sl-list-main"><p class="font-semibold">{{ state.users?.[id] || 'Flocki account' }} <span aria-hidden="true">·</span> {{ directory.members[slackId] || slackId }}</p><p class="sl-help">Verified Slack account</p></div>
-                  <span class="sl-pill" data-tone="success">Verified</span>
+                  <div class="sl-list-main"><p class="font-semibold">{{ state.users?.[id] || 'Flocki account' }} <span aria-hidden="true">·</span> {{ directory.members[slackId] || slackId }}</p><p class="sl-help">{{ tr('Verified Slack account') }}</p></div>
+                  <span class="sl-pill" data-tone="success">{{ tr('Verified') }}</span>
                 </li>
                 <li v-for="link in state.profile_links" :key="'profile-'+link.person_id" class="sl-list-row">
                   <div class="sl-list-icon"><img :src="slackMark" alt="" width="22" height="22"></div>
-                  <div class="sl-list-main"><p class="font-semibold">{{ link.person }} · {{ directory.members[link.member] || link.member }}</p><p class="sl-help">{{ link.valid===false?'Email or profile changed · unlink and review again':link.account_uid!=null?'Linked People profile · Account notifications and roster invitations':'Linked People profile · Roster invitations only' }}</p></div>
-                  <div class="sl-list-actions"><span class="sl-pill" :data-tone="link.valid===false?'warning':'success'">{{ link.valid===false?'Review needed':'Linked' }}</span><button type="button" class="sl-btn sl-small sl-danger" @click="run('unlink-profile',{person_id:link.person_id})">Unlink profile</button></div>
+                  <div class="sl-list-main"><p class="font-semibold">{{ link.person }} · {{ directory.members[link.member] || link.member }}</p><p class="sl-help">{{ link.valid===false?tr('Email or profile changed · unlink and review again'):link.account_uid!=null?tr('Linked People profile · Account notifications and roster invitations'):tr('Linked People profile · Roster invitations only') }}</p></div>
+                  <div class="sl-list-actions"><span class="sl-pill" :data-tone="link.valid===false?'warning':'success'">{{ link.valid===false?tr('Review needed'):tr('Linked') }}</span><button type="button" class="sl-btn sl-small sl-danger" @click="run('unlink-profile',{person_id:link.person_id})">{{ tr('Unlink profile') }}</button></div>
                 </li>
               </ul>
             </div>
             <div class="app-panel sl-onboarding">
-              <div class="sl-card"><p class="sl-eyebrow">Manual linking</p><h2>Link with a code</h2><p class="sl-muted mt-2">For unmatched accounts, a person with a Flocki login can confirm a code from Slack in their own settings within ten minutes.</p>
+              <div class="sl-card"><p class="sl-eyebrow">{{ tr('Manual linking') }}</p><h2>{{ tr('Link with a code') }}</h2><p class="sl-muted mt-2">{{ tr('For unmatched accounts, a person with a Flocki login can confirm a code from Slack in their own settings within ten minutes.') }}</p>
                 <div class="sl-form">
-                  <label for="slack-user" class="sl-label">Flocki account (manual verification)</label>
-                  <select id="slack-user" aria-label="Flocki user" v-model="uid" class="app-field sl-input"><option value="">Choose Flocki user</option>
-                    <option v-for="(name,id) in state.users" :key="id" :value="id">{{ name }} {{ state.accounts?.[id]?' · Verified':'' }}</option></select>
-                  <label for="slack-member" class="sl-label mt-2">Slack member</label>
-                  <select id="slack-member" aria-label="Slack member" v-model="member" class="app-field sl-input" :disabled="directoryLoading"><option value="">Choose Slack member</option>
+                  <label for="slack-user" class="sl-label">{{ tr('Flocki account (manual verification)') }}</label>
+                  <select id="slack-user" aria-label="Flocki user" v-model="uid" class="app-field sl-input"><option value="">{{ tr('Choose Flocki user') }}</option>
+                    <option v-for="(name,id) in state.users" :key="id" :value="id">{{ name }} {{ state.accounts?.[id]?tr(' · Verified'):'' }}</option></select>
+                  <label for="slack-member" class="sl-label mt-2">{{ tr('Slack member') }}</label>
+                  <select id="slack-member" aria-label="Slack member" v-model="member" class="app-field sl-input" :disabled="directoryLoading"><option value="">{{ tr('Choose Slack member') }}</option>
                     <option v-for="(name,id) in directory.members" :key="id" :value="id">{{ name }} · {{ id }}</option></select>
-                  <div class="sl-actions"><button type="button" class="sl-btn sl-primary" :disabled="!uid || !member || directoryLoading || !!directoryError" @click="run('link',{uid,member})">Send verification</button>
-                    <button type="button" class="sl-btn sl-danger" :disabled="!uid" @click="run('unlink',{uid})">Unlink</button></div>
+                  <div class="sl-actions"><button type="button" class="sl-btn sl-primary" :disabled="!uid || !member || directoryLoading || !!directoryError" @click="run('link',{uid,member})">{{ tr('Send verification') }}</button>
+                    <button type="button" class="sl-btn sl-danger" :disabled="!uid" @click="run('unlink',{uid})">{{ tr('Unlink') }}</button></div>
                 </div>
               </div>
-              <aside class="sl-guide"><h3>How verification works</h3><ol class="sl-instructions">
-                <li><span>1</span><div><strong>Select both accounts</strong><p>Choose the Flocki user and the matching Slack member.</p></div></li>
-                <li><span>2</span><div><strong>Send a verification code</strong><p>Flocki sends a private message to the selected Slack account.</p></div></li>
-                <li><span>3</span><div><strong>The user confirms</strong><p>They enter the code under My notifications. The link is verified without granting extra Flocki permissions.</p></div></li>
+              <aside class="sl-guide"><h3>{{ tr('How verification works') }}</h3><ol class="sl-instructions">
+                <li><span>1</span><div><strong>{{ tr('Select both accounts') }}</strong><p>{{ tr('Choose the Flocki user and the matching Slack member.') }}</p></div></li>
+                <li><span>2</span><div><strong>{{ tr('Send a verification code') }}</strong><p>{{ tr('Flocki sends a private message to the selected Slack account.') }}</p></div></li>
+                <li><span>3</span><div><strong>{{ tr('The user confirms') }}</strong><p>{{ tr('They enter the code under My notifications. The link is verified without granting extra Flocki permissions.') }}</p></div></li>
               </ol></aside>
             </div>
           </section>
 
           <section v-if="state.manage && state.workspace && tab==='Channel mappings'" class="sl-stack">
             <div class="app-panel sl-card">
-              <div class="sl-section-header"><div><h2>Channel mappings</h2><p class="sl-muted mt-1">Map Flocki groups to Slack channels. Mappings only choose where notifications can go.</p></div>
-                <button type="button" class="sl-btn" :disabled="directoryLoading" @click="loadDirectory">Refresh directory</button></div>
-              <p class="sl-alert mt-4" data-tone="neutral">Use <RouterLink :to="{name:'notification-rules'}" class="sl-link">Notification rules</RouterLink> to decide when messages are sent. Existing Slack deliveries are kept for compatibility. Invite the Flocki app to channels before using them.</p>
+              <div class="sl-section-header"><div><h2>{{ tr('Channel mappings') }}</h2><p class="sl-muted mt-1">{{ tr('Map Flocki groups to Slack channels. Mappings only choose where notifications can go.') }}</p></div>
+                <button type="button" class="sl-btn" :disabled="directoryLoading" @click="loadDirectory">{{ tr('Refresh directory') }}</button></div>
+              <p class="sl-alert mt-4" data-tone="neutral">{{ tr('Use') }} <RouterLink :to="{name:'notification-rules'}" class="sl-link">{{ tr('Notification rules') }}</RouterLink> {{ tr('to decide when messages are sent. Existing Slack deliveries are kept for compatibility. Invite the Flocki app to channels before using them.') }}</p>
               <p v-if="directoryError" class="sl-alert mt-3" data-tone="danger" role="alert">{{ directoryError }}</p>
-              <p v-else-if="directoryLoading" class="sl-help mt-3">Loading Slack directory…</p>
-              <p v-if="!mappingsSupported" class="sl-alert mt-3">Channel mappings are not available from this API yet. Your existing Slack delivery settings are unchanged.</p>
+              <p v-else-if="directoryLoading" class="sl-help mt-3">{{ tr('Loading Slack directory…') }}</p>
+              <p v-if="!mappingsSupported" class="sl-alert mt-3">{{ tr('Channel mappings are not available from this API yet. Your existing Slack delivery settings are unchanged.') }}</p>
               <template v-else>
-                <div v-if="!state.channel_mappings?.length" class="sl-empty"><strong>No channel mappings yet.</strong><p>Add a mapping to approve your first Slack destination.</p></div>
+                <div v-if="!state.channel_mappings?.length" class="sl-empty"><strong>{{ tr('No channel mappings yet.') }}</strong><p>{{ tr('Add a mapping to approve your first Slack destination.') }}</p></div>
                 <div v-else class="sl-mappings">
-                  <article v-for="(mapping,i) in state.channel_mappings" :key="i" class="sl-mapping" aria-label="Channel mapping">
-                    <div class="sl-section-header"><div class="sl-mapping-title"><div class="sl-icon-box sl-hash-icon" aria-hidden="true">#</div><div><strong>{{ state.owners?.[mapping.owner] || 'New mapping' }}</strong><p class="sl-help">{{ directory.channels[mapping.channel] ? '#'+directory.channels[mapping.channel] : 'Choose a Slack destination' }}</p></div></div>
-                      <span class="sl-pill" :data-tone="mapping.trusted_only?'success':'warning'">{{ mapping.trusted_only?'Trusted members only':'Outside members allowed' }}</span></div>
+                  <article v-for="(mapping,i) in state.channel_mappings" :key="i" class="sl-mapping" :aria-label="tr('Channel mapping')">
+                    <div class="sl-section-header"><div class="sl-mapping-title"><div class="sl-icon-box sl-hash-icon" aria-hidden="true">#</div><div><strong>{{ state.owners?.[mapping.owner] || tr('New mapping') }}</strong><p class="sl-help">{{ directory.channels[mapping.channel] ? '#'+directory.channels[mapping.channel] : tr('Choose a Slack destination') }}</p></div></div>
+                      <span class="sl-pill" :data-tone="mapping.trusted_only?'success':'warning'">{{ mapping.trusted_only?tr('Trusted members only'):tr('Outside members allowed') }}</span></div>
                     <div class="sl-map-fields">
-                      <label class="sl-label">Flocki group<select v-model="mapping.owner" aria-label="Group" class="app-field sl-input"><option value="">Choose group</option>
-                        <option v-if="mapping.owner && !state.owners?.[mapping.owner]" :value="mapping.owner">Unavailable group</option>
+                      <label class="sl-label">{{ tr('Flocki group') }}<select v-model="mapping.owner" :aria-label="tr('Group')" class="app-field sl-input"><option value="">{{ tr('Choose group') }}</option>
+                        <option v-if="mapping.owner && !state.owners?.[mapping.owner]" :value="mapping.owner">{{ tr('Unavailable group') }}</option>
                         <option v-for="(name,id) in state.owners" :key="id" :value="id">{{ name }}</option></select></label>
-                      <label class="sl-label">Slack channel<select v-model="mapping.channel" aria-label="Slack channel" class="app-field sl-input" :disabled="directoryLoading"><option value="">Choose channel</option>
-                        <option v-if="mapping.channel && !directory.channels[mapping.channel]" :value="mapping.channel">Unavailable channel</option>
+                      <label class="sl-label">{{ tr('Slack channel') }}<select v-model="mapping.channel" aria-label="Slack channel" class="app-field sl-input" :disabled="directoryLoading"><option value="">{{ tr('Choose channel') }}</option>
+                        <option v-if="mapping.channel && !directory.channels[mapping.channel]" :value="mapping.channel">{{ tr('Unavailable channel') }}</option>
                         <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{ name }}</option></select></label>
                     </div>
-                    <label class="sl-check"><input type="checkbox" v-model="mapping.trusted_only"><span>Only send to trusted channel members</span></label>
-                    <p class="sl-help">{{ mapping.trusted_only?'Outside Slack members block protected delivery. Missing or unlinked Flocki members do not block it.':'This mapping allows outside channel members.' }}</p>
-                    <div class="sl-actions"><button type="button" class="sl-btn sl-small" :disabled="!mapping.channel || !mapping.owner || directoryLoading" @click="run('review-mapping',mapping)">Review membership</button><button type="button" class="sl-btn sl-small sl-danger" @click="state.channel_mappings?.splice(i,1)">Remove mapping</button></div>
+                    <label class="sl-check"><input type="checkbox" v-model="mapping.trusted_only"><span>{{ tr('Only send to trusted channel members') }}</span></label>
+                    <p class="sl-help">{{ mapping.trusted_only?tr('Outside Slack members block protected delivery. Missing or unlinked Flocki members do not block it.'):tr('This mapping allows outside channel members.') }}</p>
+                    <div class="sl-actions"><button type="button" class="sl-btn sl-small" :disabled="!mapping.channel || !mapping.owner || directoryLoading" @click="run('review-mapping',mapping)">{{ tr('Review membership') }}</button><button type="button" class="sl-btn sl-small sl-danger" @click="state.channel_mappings?.splice(i,1)">{{ tr('Remove mapping') }}</button></div>
                   </article>
                 </div>
-                <p v-if="state.channel_mappings?.length && !mappingsValid" class="sl-alert mt-3" data-tone="warning">Choose a group and channel for each mapping. The same pair can only be added once.</p>
-                <div class="sl-actions mt-4"><button type="button" class="sl-btn" @click="addMapping">Add mapping</button><button type="button" class="sl-btn sl-primary" :disabled="!mappingsValid" @click="saveMappings">Save mappings</button></div>
+                <p v-if="state.channel_mappings?.length && !mappingsValid" class="sl-alert mt-3" data-tone="warning">{{ tr('Choose a group and channel for each mapping. The same pair can only be added once.') }}</p>
+                <div class="sl-actions mt-4"><button type="button" class="sl-btn" @click="addMapping">{{ tr('Add mapping') }}</button><button type="button" class="sl-btn sl-primary" :disabled="!mappingsValid" @click="saveMappings">{{ tr('Save mappings') }}</button></div>
               </template>
             </div>
             <div class="app-panel sl-card">
-              <div class="sl-section-header"><div><h2>Test delivery</h2><p class="sl-muted mt-1">Send a test message to a channel the Flocki app has joined.</p></div></div>
-              <div class="sl-inline-form"><label for="slack-test" class="sl-label">Slack destination</label><div class="sl-inline-controls">
-                <select id="slack-test" aria-label="Test destination" v-model="channel" class="app-field sl-input" :disabled="directoryLoading"><option value="">Choose a channel</option>
+              <div class="sl-section-header"><div><h2>{{ tr('Test delivery') }}</h2><p class="sl-muted mt-1">{{ tr('Send a test message to a channel the Flocki app has joined.') }}</p></div></div>
+              <div class="sl-inline-form"><label for="slack-test" class="sl-label">{{ tr('Slack destination') }}</label><div class="sl-inline-controls">
+                <select id="slack-test" :aria-label="tr('Test destination')" v-model="channel" class="app-field sl-input" :disabled="directoryLoading"><option value="">{{ tr('Choose a channel') }}</option>
                   <option v-for="(name,id) in directory.channels" :key="id" :value="id">#{{ name }}</option></select>
-                <button type="button" class="sl-btn sl-primary" :disabled="!channel || directoryLoading || !!directoryError" @click="run('test',{channel})">Send test</button>
+                <button type="button" class="sl-btn sl-primary" :disabled="!channel || directoryLoading || !!directoryError" @click="run('test',{channel})">{{ tr('Send test') }}</button>
               </div></div>
             </div>
           </section>
 
           <section v-if="state.manage && state.workspace && tab==='Delivery history'" class="app-panel sl-card">
-            <div class="sl-section-header"><div><h2>Delivery history</h2><p class="sl-muted mt-1">Review recent Slack messages and retry eligible deliveries.</p></div>
-              <button type="button" class="sl-btn" @click="run('load')">Refresh</button></div>
-            <div class="sl-filter"><label for="slack-delivery-filter" class="sl-label">Status</label><select id="slack-delivery-filter" v-model="deliveryFilter" class="app-field sl-input">
-              <option value="">All</option><option v-for="status in ['pending','sent','blocked','failed','skipped','obsolete','deduplicated','closed']" :key="status" :value="status">{{ statusLabel(status) }}</option></select></div>
-            <div v-if="!jobs.length" class="sl-empty"><strong>{{ deliveryFilter?'No deliveries match this filter.':'No Slack deliveries yet.' }}</strong><p>Messages will appear here as Flocki sends them.</p></div>
+            <div class="sl-section-header"><div><h2>{{ tr('Delivery history') }}</h2><p class="sl-muted mt-1">{{ tr('Review recent Slack messages and retry eligible deliveries.') }}</p></div>
+              <button type="button" class="sl-btn" @click="run('load')">{{ tr('Refresh') }}</button></div>
+            <div class="sl-filter"><label for="slack-delivery-filter" class="sl-label">{{ tr('Status') }}</label><select id="slack-delivery-filter" v-model="deliveryFilter" class="app-field sl-input">
+              <option value="">{{ tr('All') }}</option><option v-for="status in ['pending','sent','blocked','failed','skipped','obsolete','deduplicated','closed']" :key="status" :value="status">{{ statusLabel(status) }}</option></select></div>
+            <div v-if="!jobs.length" class="sl-empty"><strong>{{ deliveryFilter?tr('No deliveries match this filter.'):tr('No Slack deliveries yet.') }}</strong><p>{{ tr('Messages will appear here as Flocki sends them.') }}</p></div>
             <ul v-else class="sl-list" aria-label="Slack deliveries">
               <li v-for="job in jobs" :key="job.id" class="sl-list-row">
                 <div class="sl-list-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 5h18v12h-9l-5 4v-4H3z" stroke-linejoin="round"/><path d="M7 9h10m-10 4h6" stroke-linecap="round"/></svg></div>
                 <div class="sl-list-main"><p class="font-semibold">{{ deliveryLabels[job.kind] || statusLabel(job.kind) }}</p><p class="sl-help">{{ formatWhen(job.created) }}</p></div>
-                <div class="sl-list-actions"><span class="sl-pill" :data-tone="statusTone(job.status)">{{ statusLabel(job.status) }}</span><button v-if="['blocked','pending','failed'].includes(job.status)" type="button" class="sl-btn sl-small" @click="run('retry',{id:job.id})">Retry</button></div>
+                <div class="sl-list-actions"><span class="sl-pill" :data-tone="statusTone(job.status)">{{ statusLabel(job.status) }}</span><button v-if="['blocked','pending','failed'].includes(job.status)" type="button" class="sl-btn sl-small" @click="run('retry',{id:job.id})">{{ tr('Retry') }}</button></div>
               </li>
             </ul>
           </section>
