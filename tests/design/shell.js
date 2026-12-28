@@ -32,7 +32,11 @@ if(version==='after'){
   shell.onkeydown=e=>{if(e.key==='Escape'){toggle(false);trigger.focus()}}
   shell.querySelectorAll('.branch a').forEach(link=>link.onclick=e=>{
     e.preventDefault()
-    location.href='/tests/review-'+link.textContent+'.html?'+link.textContent+link.hash
+    const label=(link.textContent||'').trim()
+    if(!['Groups','Roster'].includes(label))return
+    const encodedLabel=encodeURIComponent(label)
+    const safeHash=(link.hash&&link.hash.startsWith('#'))?link.hash:''
+    location.href='/tests/review-'+encodedLabel+'.html?'+encodedLabel+safeHash
   })
   document.body.prepend(shell)
   document.body.classList.add('review')
