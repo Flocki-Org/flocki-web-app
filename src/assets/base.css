@@ -2,7 +2,9 @@
 
 @theme {
   --font-sans: Archivo, ui-sans-serif, system-ui, sans-serif;
-  --color-main: #f5f6f8;
+  --color-main: #f5f7fa;
+  --color-ink: #172b42;
+  --color-brand: #036da6;
   --color-secondary: #eceef2;
   --spacing-menu: 260px;
   /* Mobile-first page gutters; bumped at md/lg below. */
@@ -101,7 +103,7 @@
   }
 
   h1 {
-    @apply text-2xl font-semibold tracking-tight text-gray-900 sm:text-[1.75rem];
+    @apply text-[21px] font-semibold tracking-tight text-ink sm:text-[26px];
   }
 
   h2 {
@@ -116,15 +118,15 @@
 @media (min-width: 768px) {
   :root {
     --spacing-main-lr: 1.5rem;
-    --spacing-main-tb: 1.75rem;
+    --spacing-main-tb: 1.5rem;
   }
 }
 
 @media (min-width: 1024px) {
   :root {
-    --spacing-main-lr: 2.5rem;
-    --spacing-main-tb: 2rem;
-    --spacing-menu: 260px;
+    --spacing-main-lr: 1.75rem;
+    --spacing-main-tb: 1.5rem;
+    --spacing-menu: 228px;
   }
 }
 
@@ -197,11 +199,11 @@
   /* Text-labelled actions need natural width; app-toolbar-btn is icon-only. */
   .app-action-primary,
   .app-action-secondary {
-    @apply inline-flex min-h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border px-3.5 py-2 text-sm font-medium leading-5 no-underline shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex min-h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border px-3.5 py-2 text-sm font-medium leading-5 no-underline shadow-xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-600 disabled:cursor-not-allowed disabled:opacity-50;
   }
 
   .app-action-primary {
-    @apply border-transparent bg-sky-600 text-white hover:bg-sky-700 hover:text-white disabled:hover:bg-sky-600;
+    @apply border-transparent bg-brand text-white hover:bg-sky-800 hover:text-white disabled:hover:bg-sky-600;
   }
 
   .app-action-secondary {
@@ -302,4 +304,8 @@
   body {
     background: #fff !important;
   }
+}
+
+@media (pointer: coarse) {
+  .app-action-primary, .app-action-secondary { min-height: 44px; }
 }

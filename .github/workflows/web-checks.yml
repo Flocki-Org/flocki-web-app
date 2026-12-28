@@ -34,6 +34,34 @@ jobs:
         run: npm run test:unit -- --run
       - name: Type-check and build
         run: npm run build
+      - name: Check shell layouts
+        if: contains(github.head_ref, 'shell')
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/shell-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:5173/tests/shell.html
+          curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
+          failed=0
+          for variant in Groups-1440,900 Groups-390,1190 Roster-1440,1190 Roster-390,1690 Menu-390,900 Pinned-1024,1200; do
+            size=${variant#*-}
+            page="$url?${variant%-*}"
+            chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
+            $chrome --screenshot="${variant%,*}.png" "$page"
+            $chrome --dump-dom "$page" > /tmp/shell-dom
+            grep -q 'data-test="passed"' /tmp/shell-dom || { tail -c 600 /tmp/shell-dom; failed=1; }
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.head_ref, 'shell')
+        with:
+          name: shell
+          path: |
+            Menu-*.png
+            Pinned-*.png
+            Groups-*.png
+            Roster-*.png
+          retention-days: 3
       - name: Check ministry-directory layouts
         if: contains(github.head_ref, 'ministry-directory')
         run: |

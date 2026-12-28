@@ -1,13 +1,27 @@
 <script setup lang="ts">
 import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { Menu, MenuButton, MenuItems, MenuItem } from '@headlessui/vue'
-import { ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { useNavigationMenu } from '@/composables/useNavigationMenu'
+import { computed, ref } from 'vue'
 import { useAuth } from '@websanova/vue-auth'
 import { useSidebar } from '@/composables/useSidebar'
 import { endBrowserSession } from '@/browserSession'
 import ProfileAvatar from '@/components/ProfileAvatar.vue'
 import GlobalSearch from './GlobalSearch.vue'
 import NotificationBell from '@/components/notifications/NotificationBell.vue'
+
+const route = useRoute()
+const { visibleMenu } = useNavigationMenu()
+const ministryTrail = computed(() => {
+  const ministries = visibleMenu.value.find(item => item.key === 'ministries')
+  for (const ministry of ministries?.subMenu ?? []) {
+    const page = ministry.subMenu?.find(link => link.to.name === route.name &&
+      Object.entries(link.to.params ?? {}).every(([key, value]) => String(value) === route.params[key]))
+    if (page) return [ministry.name, page.name]
+  }
+  return null
+})
 
 const auth = useAuth()
 const { toggle } = useSidebar()
@@ -48,6 +62,10 @@ nav.relative.z-30.bg-white.border-b.border-gray-200.flex.items-center.gap-2(
         d="M3,6H21V8H3V6M3,11H21V13H3V11M3,16H21V18H3V16Z"
       )
 
+  .hidden.min-w-0.items-center.gap-2.text-sm.text-slate-600(v-if="ministryTrail" class="md:flex" aria-label="Current ministry")
+    span.truncate {{ ministryTrail[0] }}
+    span(aria-hidden="true") /
+    span.shrink-0.font-semibold.text-ink {{ ministryTrail[1] }}
   GlobalSearch
 
   p.absolute.right-3.top-full.z-20.mt-2.rounded-md.border.border-rose-200.bg-white.p-3.text-sm.text-rose-800.shadow-lg(
