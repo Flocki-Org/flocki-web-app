@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import './profile.css'
 import MemberActions from './MemberActions.vue'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -129,7 +130,7 @@ const saveEdit = async () => {
     return
   }
   if (!next.leaderId) {
-    editError.value = 'Choose a household leader.'
+    editError.value = tr('Choose a household leader.')
     return
   }
   savingEdit.value = true
@@ -171,7 +172,7 @@ const saveEdit = async () => {
 
 const addMember = async () => {
   if (!household.value || !pickedMember.value) {
-    memberError.value = 'Choose a person to add.'
+    memberError.value = tr('Choose a person to add.')
     return
   }
   savingMember.value = true
@@ -203,7 +204,7 @@ const promoteMember = async (memberId: number, name: string) => {
 const removeMember = async (memberId: number, name: string) => {
   if (!household.value) return
   if (household.value.leader?.id === memberId) {
-    actionError.value = 'Choose another leader before removing this person.'
+    actionError.value = tr('Choose another leader before removing this person.')
     return
   }
   if (!confirm(`Remove ${name} from this household?`)) return
@@ -238,21 +239,21 @@ const handleImageUploadFailed = () => {
 </script>
 
 <template>
-  <Toaster message="Uploading of household image failed" type="error" :show="uploadHouseholdImageFailed" @close="uploadHouseholdImageFailed = false" />
-  <Toaster message="New household image uploaded" type="success" :show="uploadHouseholdImageSuccess" @close="uploadHouseholdImageSuccess = false" />
-  <Toaster message="Household saved" type="success" :show="savedNotice" @close="savedNotice = false" />
+  <Toaster :message="tr('Uploading of household image failed')" type="error" :show="uploadHouseholdImageFailed" @close="uploadHouseholdImageFailed = false" />
+  <Toaster :message="tr('New household image uploaded')" type="success" :show="uploadHouseholdImageSuccess" @close="uploadHouseholdImageSuccess = false" />
+  <Toaster :message="tr('Household saved')" type="success" :show="savedNotice" @close="savedNotice = false" />
 
-  <LoadingIndicator v-if="isLoadingHousehold" label="Loading household…" />
+  <LoadingIndicator v-if="isLoadingHousehold" :label="tr('Loading household…')" />
   <div v-else-if="!household" class="app-page">
     <div class="app-page-section">
-      <router-link :to="{ name: 'households' }">Back to households</router-link>
-      <p class="my-4" role="alert">Couldn’t load this household.</p>
-      <button type="button" class="app-action-secondary" @click="loadHousehold(route.params.id)">Retry</button>
+      <router-link :to="{ name: 'households' }">{{ tr('Back to households') }}</router-link>
+      <p class="my-4" role="alert">{{ tr('Couldn’t load this household.') }}</p>
+      <button type="button" class="app-action-secondary" @click="loadHousehold(route.params.id)">{{ tr('Retry') }}</button>
     </div>
   </div>
   <div v-else class="app-page profile-page">
     <div class="app-page-header">
-      <router-link class="grid size-9 shrink-0 place-items-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-sky-700" :to="{ name: 'households' }" aria-label="Back to households">
+      <router-link class="grid size-9 shrink-0 place-items-center rounded-lg border border-gray-200 bg-white text-gray-600 hover:text-sky-700" :to="{ name: 'households' }" :aria-label="tr('Back to households')">
         <svg style="width:24px;height:24px" viewBox="0 0 24 24">
           <path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" />
         </svg>
@@ -261,9 +262,9 @@ const handleImageUploadFailed = () => {
         <h1 class="break-words text-gray-700">
           {{ householdTitle }}
         </h1>
-        <p v-if="household?.leader" class="text-sm text-gray-500">Led by {{ personName(household.leader) }}</p>
+        <p v-if="household?.leader" class="text-sm text-gray-500">{{ tr('Led by') }} {{ personName(household.leader) }}</p>
       </div>
-      <button type="button" class="app-action-secondary" @click="openEdit">Edit</button>
+      <button type="button" class="app-action-secondary" @click="openEdit">{{ tr('Edit') }}</button>
     </div>
 
     <p v-if="actionError" class="mx-main-lr mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{{ actionError }}</p>
@@ -272,8 +273,8 @@ const handleImageUploadFailed = () => {
       <div class="app-detail-primary">
         <section class="profile-card">
           <div class="profile-heading">
-            <h2 class="grow text-gray-700">Members <span class="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-800">{{ household.people?.length || 0 }}</span></h2>
-            <button type="button" class="app-link-btn" @click="addingMember = true; pickedMember = null; memberError = ''">Add person</button>
+            <h2 class="grow text-gray-700">{{ tr('Members') }} <span class="ml-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs text-sky-800">{{ household.people?.length || 0 }}</span></h2>
+            <button type="button" class="app-link-btn" @click="addingMember = true; pickedMember = null; memberError = ''">{{ tr('Add person') }}</button>
           </div>
           <ul>
             <li v-for="member in household.people" :key="member.id" class="profile-member">
@@ -287,17 +288,17 @@ const handleImageUploadFailed = () => {
                   <a v-if="member.email" class="profile-contact" :href="'mailto:' + member.email">{{ member.email }}</a>
                 </div>
               </div>
-              <span v-if="member.id === household.leader?.id" class="shrink-0 whitespace-nowrap rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">Leader</span>
+              <span v-if="member.id === household.leader?.id" class="shrink-0 whitespace-nowrap rounded-full bg-teal-50 px-2.5 py-1 text-xs font-medium text-teal-800">{{ tr('Leader') }}</span>
               <MemberActions v-else :name="personName(member)">
-                  <button type="button" class="rounded px-3 py-2 text-left hover:bg-gray-50" @click="promoteMember(member.id, personName(member))">Make leader</button>
-                  <button type="button" class="rounded px-3 py-2 text-left text-red-700 hover:bg-red-50" @click="removeMember(member.id, personName(member))">Remove</button>
+                  <button type="button" class="rounded px-3 py-2 text-left hover:bg-gray-50" @click="promoteMember(member.id, personName(member))">{{ tr('Make leader') }}</button>
+                  <button type="button" class="rounded px-3 py-2 text-left text-red-700 hover:bg-red-50" @click="removeMember(member.id, personName(member))">{{ tr('Remove') }}</button>
               </MemberActions>
             </li>
           </ul>
-          <p v-if="!household.people?.length" class="px-4 py-4 text-sm text-gray-500">No members yet.</p>
+          <p v-if="!household.people?.length" class="px-4 py-4 text-sm text-gray-500">{{ tr('No members yet.') }}</p>
         </section>
         <section v-if="household.notes" class="profile-card">
-          <div class="profile-heading"><h2>Notes</h2></div>
+          <div class="profile-heading"><h2>{{ tr('Notes') }}</h2></div>
           <p class="app-panel-pad pb-6 text-sm whitespace-pre-wrap text-gray-600">{{ household.notes }}</p>
         </section>
 
@@ -306,28 +307,28 @@ const handleImageUploadFailed = () => {
       <aside class="app-detail-aside">
         <section class="profile-card">
           <div class="profile-heading">
-            <h2 class="grow">Household photo</h2>
-            <button type="button" class="app-link-btn" @click="viewUploadHouseholdImage">{{ household.householdImage ? 'Change' : 'Upload' }}</button>
+            <h2 class="grow">{{ tr('Household photo') }}</h2>
+            <button type="button" class="app-link-btn" @click="viewUploadHouseholdImage">{{ household.householdImage ? tr('Change') : tr('Upload') }}</button>
           </div>
-          <button v-if="household.householdImage" type="button" class="block w-full p-3" aria-label="View photo" @click="viewHouseholdImage">
-            <CachedImage class="max-h-96 w-full rounded-lg object-contain" :src="getHouseholdImageUrl(household)" alt="Household photo" />
+          <button v-if="household.householdImage" type="button" class="block w-full p-3" :aria-label="tr('View photo')" @click="viewHouseholdImage">
+            <CachedImage class="max-h-96 w-full rounded-lg object-contain" :src="getHouseholdImageUrl(household)" :alt="tr('Household photo')" />
           </button>
           <button v-else type="button" class="flex w-full items-center gap-3 p-4 text-sm text-gray-500" @click="viewUploadHouseholdImage">
             <AvatarBadge :name="household.leader?.lastName || household.name" :identity="'household:' + household.id" class="h-12 w-12 text-lg" />
-            Add a household photo
+            {{ tr('Add a household photo') }}
           </button>
         </section>
         <section v-if="hasPermission('addresses.view')" class="profile-card">
           <div class="profile-heading">
-            <h2 class="grow text-gray-700">Address</h2>
-            <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-md border border-gray-300 text-gray-400 hover:bg-gray-50" v-if="hasPermission('addresses.edit')" aria-label="Edit address" @click="openEdit">
+            <h2 class="grow text-gray-700">{{ tr('Address') }}</h2>
+            <button type="button" class="w-8 h-8 inline-flex items-center justify-center rounded-md border border-gray-300 text-gray-400 hover:bg-gray-50" v-if="hasPermission('addresses.edit')" :aria-label="tr('Edit address')" @click="openEdit">
               <svg style="width:16px;height:16px" viewBox="0 0 24 24"><path fill="currentColor" d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z" /></svg>
             </button>
           </div>
           <div v-if="household.address" class="app-panel-pad pb-6 text-sm text-gray-600">
             <AddressDisplay :address="household.address" addressFormat="[[streetNumber]] [[street]] [[newline]] [[suburb]], [[city]], [[postalCode]] [[newline]] [[province]], [[country]]" />
           </div>
-          <p v-else class="app-panel-pad pb-6 text-sm text-gray-400">No address yet.</p>
+          <p v-else class="app-panel-pad pb-6 text-sm text-gray-400">{{ tr('No address yet.') }}</p>
         </section>
       </aside>
     </div>
@@ -335,33 +336,33 @@ const handleImageUploadFailed = () => {
 
   <div v-if="householdImageViewVisible" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-800/75 p-4">
     <div class="relative w-full max-w-3xl overflow-hidden rounded-lg bg-white p-4 shadow-lg">
-      <button type="button" aria-label="Close photo" class="absolute top-2 right-2 text-2xl text-gray-600" @click="closeHouseholdImageView">×</button>
-      <CachedImage :src="getHouseholdImageUrl(household)" class="mx-auto max-h-[70vh] w-auto" alt="Household photo" />
+      <button type="button" :aria-label="tr('Close photo')" class="absolute top-2 right-2 text-2xl text-gray-600" @click="closeHouseholdImageView">×</button>
+      <CachedImage :src="getHouseholdImageUrl(household)" class="mx-auto max-h-[70vh] w-auto" :alt="tr('Household photo')" />
     </div>
   </div>
   <div v-if="uploadHouseholdImage" class="fixed inset-0 z-50 flex items-center justify-center bg-gray-800/75 p-4">
     <ImageCropperUploader :aspect-ratio="3 / 2" :upload-endpoint="'/households/household_image?id=' + household?.id" @image-cropper-cancelled="closeUploadHouseholdImageView" @image-cropper-uploaded-success="handleImageUploadedSuccess" @image-cropper-upload-failed="handleImageUploadFailed" />
   </div>
 
-  <Dialog :show="addingMember" title="Add a person" :is-form="true" @close="addingMember = false" @submit="addMember">
+  <Dialog :show="addingMember" :title="tr('Add a person')" :is-form="true" @close="addingMember = false" @submit="addMember">
     <p v-if="memberError" class="mb-3 text-sm text-red-600">{{ memberError }}</p>
     <PersonSearch :exclude-ids="memberIds" @select="pickedMember = $event" />
     <p v-if="pickedMember" class="mt-3 text-sm text-gray-800">{{ pickedMember.firstName }} {{ pickedMember.lastName }}</p>
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth @click="addingMember = false">Cancel</Button></div>
-        <Button type="submit" :show-loader="savingMember">Add</Button>
+        <div class="grow"><Button stealth @click="addingMember = false">{{ tr('Cancel') }}</Button></div>
+        <Button type="submit" :show-loader="savingMember">{{ tr('Add') }}</Button>
       </div>
     </template>
   </Dialog>
 
-  <Dialog :show="editing" title="Edit household" :is-form="true" size="lg" @close="editing = false" @submit="saveEdit">
+  <Dialog :show="editing" :title="tr('Edit household')" :is-form="true" size="lg" @close="editing = false" @submit="saveEdit">
     <p v-if="editError" class="mb-3 text-sm text-red-600">{{ editError }}</p>
     <div class="grid gap-3 sm:grid-cols-2">
-      <label class="block text-sm sm:col-span-2"><span class="app-label">Name</span><input v-model="draft.name" class="app-field" /></label>
-      <label class="block text-sm sm:col-span-2"><span class="app-label">Notes</span><textarea v-model="draft.notes" rows="3" class="app-field"></textarea></label>
+      <label class="block text-sm sm:col-span-2"><span class="app-label">{{ tr('Name') }}</span><input v-model="draft.name" class="app-field" /></label>
+      <label class="block text-sm sm:col-span-2"><span class="app-label">{{ tr('Notes') }}</span><textarea v-model="draft.notes" rows="3" class="app-field"></textarea></label>
       <label class="block text-sm sm:col-span-2">
-        <span class="app-label">Leader</span>
+        <span class="app-label">{{ tr('Leader') }}</span>
         <select v-model="draft.leaderId" class="app-field">
           <option v-for="member in household?.people || []" :key="member.id" :value="member.id">{{ personName(member) }}</option>
         </select>
@@ -370,8 +371,8 @@ const handleImageUploadFailed = () => {
     </div>
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth @click="editing = false">Cancel</Button></div>
-        <Button type="submit" :show-loader="savingEdit">Save</Button>
+        <div class="grow"><Button stealth @click="editing = false">{{ tr('Cancel') }}</Button></div>
+        <Button type="submit" :show-loader="savingEdit">{{ tr('Save') }}</Button>
       </div>
     </template>
   </Dialog>

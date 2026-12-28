@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import type { AxiosInstance } from 'axios'
 import { inject, ref, watch } from 'vue'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
@@ -55,9 +56,9 @@ const choose = (person: PersonHit) => {
 
 <template>
   <div class="relative">
-    <input v-model="query" class="app-field" placeholder="Search by name" />
+    <input v-model="query" class="app-field" :placeholder="tr('Search by name')" />
     <p v-if="failed" class="mt-1 text-xs text-rose-700" role="alert">
-      Couldn’t search for people. <button type="button" class="underline" @click="retry++">Try again</button>
+      {{ tr('Couldn’t search for people.') }} <button type="button" class="underline" @click="retry++">{{ tr('Try again') }}</button>
     </p>
     <ul v-if="results.length" class="mt-1 max-h-56 w-full overflow-auto rounded-md border border-gray-200 bg-white shadow-lg" :class="inline ? '' : 'absolute z-10'">
       <li v-for="person in results" :key="person.id">

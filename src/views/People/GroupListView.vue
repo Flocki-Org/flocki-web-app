@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import { inject, reactive, ref, watch } from 'vue'
@@ -78,21 +79,21 @@ const createGroup = () => {
 </script>
 
 <template>
-  <Toaster message="Couldn't load groups. Please try again." type="error" :show="showError" @close="showError = false"></Toaster>
+  <Toaster :message="tr('Couldn\'t load groups. Please try again.')" type="error" :show="showError" @close="showError = false"></Toaster>
   <div class="app-page">
     <div class="app-page-header">
-      <h1 class="grow min-w-0">{{ route.params.ministryId ? (groups[0]?.ministry?.name || 'Ministry') + ' groups' : 'Groups' }}</h1>
-      <Button v-if="!route.params.ministryId && hasPermission('groups.create')" @click="isOpen = true">Add group</Button>
+      <h1 class="grow min-w-0">{{ route.params.ministryId ? (groups[0]?.ministry?.name || tr('Ministry')) + tr(' groups') : tr('Groups') }}</h1>
+      <Button v-if="!route.params.ministryId && hasPermission('groups.create')" @click="isOpen = true">{{ tr('Add group') }}</Button>
     </div>
-    <LoadingIndicator v-if="isLoading" label="Loading groups…" />
+    <LoadingIndicator v-if="isLoading" :label="tr('Loading groups…')" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
-      Couldn't retrieve groups. <button type="button" class="app-link-btn" @click="loadGroups(page, perPage)">Try again</button>
+      {{ tr('Couldn\'t retrieve groups.') }} <button type="button" class="app-link-btn" @click="loadGroups(page, perPage)">{{ tr('Try again') }}</button>
     </div>
     <div class="app-page-section" v-if="!isLoading && !loadFailed && groups.length === 0">
       <div class="app-empty-state">
         <div>
-          <p class="font-medium text-gray-800">No groups yet</p>
-          <p v-if="!route.params.ministryId" class="mt-1 text-sm text-gray-500">A group created here is not in a ministry until you assign one.</p>
+          <p class="font-medium text-gray-800">{{ tr('No groups yet') }}</p>
+          <p v-if="!route.params.ministryId" class="mt-1 text-sm text-gray-500">{{ tr('A group created here is not in a ministry until you assign one.') }}</p>
         </div>
       </div>
     </div>
@@ -103,7 +104,7 @@ const createGroup = () => {
             <router-link :to="{name:'group',params:{id:group.id}}" class="flex items-center gap-3 p-4 no-underline hover:bg-slate-50">
               <span class="min-w-0 grow break-words">
                 <strong class="text-slate-900">{{ group.name }}</strong>
-                <span v-if="group.automatic" class="ml-2 rounded-full bg-sky-50 px-2 py-1 text-xs text-sky-800">Automatic</span>
+                <span v-if="group.automatic" class="ml-2 rounded-full bg-sky-50 px-2 py-1 text-xs text-sky-800">{{ tr('Automatic') }}</span>
                 <span v-if="group.category?.name" class="mt-1 block text-xs text-slate-500">{{ group.category.name }}</span>
                 <span v-if="group.description" class="mt-1 block text-sm text-slate-600">{{ group.description }}</span>
               </span>
@@ -116,17 +117,17 @@ const createGroup = () => {
           <table class="app-data-table min-w-[40rem]">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Ministry</th>
-                <th>Category</th>
-                <th>Status</th>
+                <th>{{ tr('Name') }}</th>
+                <th>{{ tr('Ministry') }}</th>
+                <th>{{ tr('Category') }}</th>
+                <th>{{ tr('Status') }}</th>
               </tr>
             </thead>
             <tbody>
               <tr v-for="group in groups" :key="group.id">
                 <td>
                   <router-link class="font-medium no-underline" :to="{ name: 'group', params: { id: group.id } }">{{ group.name }}</router-link>
-                  <span v-if="group.automatic" class="ml-2 inline-block rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-900">Automatic</span>
+                  <span v-if="group.automatic" class="ml-2 inline-block rounded-full bg-sky-50 px-2 py-0.5 text-xs font-semibold text-sky-900">{{ tr('Automatic') }}</span>
                   <p v-if="group.description" class="mt-0.5 max-w-md truncate text-xs text-gray-400">{{ group.description }}</p>
                 </td>
                 <td class="text-gray-600">
@@ -145,24 +146,24 @@ const createGroup = () => {
       </div>
     </div>
   </div>
-  <Dialog :show="isOpen" title="Add group" :is-form="true" @close="isOpen = false" @submit="createGroup">
+  <Dialog :show="isOpen" :title="tr('Add group')" :is-form="true" @close="isOpen = false" @submit="createGroup">
     <template #default>
       <div class="mb-4">
-        <Label for-id="group_name">Name</Label>
+        <Label for-id="group_name">{{ tr('Name') }}</Label>
         <Input class="w-full" id="group_name" type="text" v-model="draft.name"></Input>
       </div>
       <div class="mb-4">
-        <Label for-id="group_description">Description</Label>
+        <Label for-id="group_description">{{ tr('Description') }}</Label>
         <Input class="w-full" id="group_description" type="text" v-model="draft.description"></Input>
       </div>
-      <p class="text-sm text-gray-500">This group stays unassigned. Open a ministry to create a group that belongs to it, or assign this one later.</p>
+      <p class="text-sm text-gray-500">{{ tr('This group stays unassigned. Open a ministry to create a group that belongs to it, or assign this one later.') }}</p>
     </template>
     <template #controls>
       <div class="flex items-center">
         <div class="grow">
-          <Button stealth @click="isOpen = false">Cancel</Button>
+          <Button stealth @click="isOpen = false">{{ tr('Cancel') }}</Button>
         </div>
-        <Button type="submit" :show-loader="isCreating">Create</Button>
+        <Button type="submit" :show-loader="isCreating">{{ tr('Create') }}</Button>
       </div>
     </template>
   </Dialog>

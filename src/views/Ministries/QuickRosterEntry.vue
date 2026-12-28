@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import type { Duty, DutyInput, DutyOption, RosterService } from '@/api/rosters'
 
@@ -76,19 +77,19 @@ const selected = computed<DutyInput[]>(() => (mode.value === 'weekly' ? weeklyRo
     groupId: option.key.startsWith('team:') ? option.id : null, planItemKind: null,
   }]
 }))
-const pretty = (date: string) => new Intl.DateTimeFormat('en-ZA', { day: 'numeric', month: 'short', weekday: 'short' }).format(new Date(date + 'T12:00:00'))
+const pretty = (date: string) => new Intl.DateTimeFormat(formatLocale.value, { day: 'numeric', month: 'short', weekday: 'short' }).format(new Date(date + 'T12:00:00'))
 const normalize = (s: string) => s.normalize('NFKC').trim().replace(/\s+/g, ' ').toLocaleLowerCase()
 watch([mode, filter, weekday], () => { pasteReport.value = '' })
 function setMode(next: typeof mode.value) {
   if (next === mode.value) return
-  if (selected.value.length && !confirm('Discard unsaved selections and switch schedules?')) return
+  if (selected.value.length && !confirm(tr('Discard unsaved selections and switch schedules?'))) return
   choices.value = {}
   notes.value = {}
   mode.value = next
 }
 function setWeekday(event: Event) {
   const input = event.target as HTMLSelectElement
-  if (selected.value.length && !confirm('Discard unsaved selections and change the weekday?')) {
+  if (selected.value.length && !confirm(tr('Discard unsaved selections and change the weekday?'))) {
     input.value = String(weekday.value)
     return
   }
@@ -120,7 +121,7 @@ function pasteNames() {
 }
 defineExpose({ dirty: computed(() => !!selected.value.length) })
 function close() {
-  if (!selected.value.length || confirm('Discard the unsaved assignments in Quick Entry?')) emit('close')
+  if (!selected.value.length || confirm(tr('Discard the unsaved assignments in Quick Entry?'))) emit('close')
 }
 </script>
 
@@ -129,58 +130,58 @@ function close() {
     <header class="rounded-t-xl border-b border-sky-100 bg-sky-50 p-4 sm:p-5">
       <div class="flex items-start justify-between gap-3">
         <div>
-          <p class="text-xs font-semibold uppercase tracking-widest text-sky-800">{{ ministryName }} roster</p>
-          <h2 id="quick-roster-title" class="mt-1 text-xl font-semibold text-slate-900">Quick entry</h2>
-          <p class="mt-1 text-sm text-slate-600">Fill up to 13 weeks at once. Existing assignments stay as they are.</p>
+          <p class="text-xs font-semibold uppercase tracking-widest text-sky-800">{{ ministryName }} {{ tr('roster') }}</p>
+          <h2 id="quick-roster-title" class="mt-1 text-xl font-semibold text-slate-900">{{ tr('Quick entry') }}</h2>
+          <p class="mt-1 text-sm text-slate-600">{{ tr('Fill up to 13 weeks at once. Existing assignments stay as they are.') }}</p>
         </div>
-        <button type="button" class="app-link-btn shrink-0" :disabled="saving" @click="close">Close</button>
+        <button type="button" class="app-link-btn shrink-0" :disabled="saving" @click="close">{{ tr('Close') }}</button>
       </div>
-      <div v-if="!leading && ministryType !== 'worship'" class="mt-4 flex flex-wrap gap-2" role="group" aria-label="Schedule type">
+      <div v-if="!leading && ministryType !== 'worship'" class="mt-4 flex flex-wrap gap-2" role="group" :aria-label="tr('Schedule type')">
         <button v-for="option in (['services', 'weekly'] as const)" :key="option" type="button"
           class="rounded-lg border px-3 py-1.5 text-sm font-medium disabled:opacity-50"
           :class="mode === option ? 'border-sky-300 bg-sky-100 text-sky-900' : 'border-slate-200 bg-white text-slate-700'"
           :aria-pressed="mode === option" :disabled="saving" @click="setMode(option)">
-          {{ option === 'services' ? 'Church services' : 'Standalone weekly duties' }}
+          {{ option === 'services' ? tr('Church services') : tr('Standalone weekly duties') }}
         </button>
       </div>
       <div class="mt-4 grid max-w-3xl gap-3 sm:grid-cols-3">
         <label v-if="mode === 'services'" class="block text-sm font-medium text-slate-700">
-          Services
-          <select v-model.number="filter" aria-label="Service series" class="app-field mt-1" :disabled="saving">
-            <option :value="0">All services</option>
+          {{ tr('Services') }}
+          <select v-model.number="filter" :aria-label="tr('Service series')" class="app-field mt-1" :disabled="saving">
+            <option :value="0">{{ tr('All services') }}</option>
             <option v-for="option in series" :key="option.id" :value="option.id">{{ option.title }} ({{ option.count }})</option>
           </select>
         </label>
         <label v-else class="block text-sm font-medium text-slate-700">
-          Repeat on
+          {{ tr('Repeat on') }}
           <select :value="weekday" class="app-field mt-1" :disabled="saving" @change="setWeekday">
             <option v-for="(name, day) in ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday']" :key="day" :value="day">{{ name }}</option>
           </select>
         </label>
         <label v-if="!leading && !readersOnly && duties?.length !== 1" class="block text-sm font-medium text-slate-700">
-          Duty name
+          {{ tr('Duty name') }}
           <select v-if="duties?.length" v-model="label" class="app-field"><option v-for="d in duties" :key="d">{{d}}</option></select><input v-else v-model="label" class="app-field mt-1" :disabled="saving" maxlength="120" required />
         </label>
         <label v-if="mode === 'weekly'" class="block text-sm font-medium text-slate-700">
-          Time (optional)
+          {{ tr('Time (optional)') }}
           <input v-model="time" class="app-field mt-1" :disabled="saving" type="time" />
         </label>
       </div>
     </header>
 
     <details v-if="available.length && options.length" class="border-b border-slate-100 px-4 py-3 sm:px-5">
-      <summary class="cursor-pointer text-sm font-semibold text-sky-800">Paste names from a spreadsheet</summary>
-      <p class="mt-2 text-sm text-slate-600">Paste one column of {{ leading || readersOnly ? 'full names' : 'person or team names' }}, starting at the first open date below. Leave a blank line to skip a date. Check the rows before saving.</p>
-      <textarea v-model="pasteText" class="app-field mt-2 w-full" rows="4" aria-label="Names to paste" :disabled="saving" />
+      <summary class="cursor-pointer text-sm font-semibold text-sky-800">{{ tr('Paste names from a spreadsheet') }}</summary>
+      <p class="mt-2 text-sm text-slate-600">{{ tr('Paste one column of') }} {{ leading || readersOnly ? tr('full names') : tr('person or team names') }}{{ tr(', starting at the first open date below. Leave a blank line to skip a date. Check the rows before saving.') }}</p>
+      <textarea v-model="pasteText" class="app-field mt-2 w-full" rows="4" :aria-label="tr('Names to paste')" :disabled="saving" />
       <div class="mt-2 flex flex-wrap items-center gap-3">
-        <button type="button" class="app-link-btn" :disabled="saving || !pasteText.trim()" @click="pasteNames">Fill matching names</button>
+        <button type="button" class="app-link-btn" :disabled="saving || !pasteText.trim()" @click="pasteNames">{{ tr('Fill matching names') }}</button>
         <p v-if="pasteReport" class="text-sm text-slate-700" role="status">{{ pasteReport }}</p>
       </div>
     </details>
 
     <p v-if="error" class="border-b border-red-100 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">{{ error }}</p>
-    <p v-if="!options.length" class="px-4 py-3 text-sm text-amber-900">Add active {{ leading || readersOnly ? 'members' : 'members or teams' }} to this ministry before making assignments.</p>
-    <p v-if="!displayed.length" class="p-4 text-sm text-slate-600">No active services in this date range.</p>
+    <p v-if="!options.length" class="px-4 py-3 text-sm text-amber-900">{{ tr('Add active') }} {{ leading || readersOnly ? 'members' : tr('members or teams') }} {{ tr('to this ministry before making assignments.') }}</p>
+    <p v-if="!displayed.length" class="p-4 text-sm text-slate-600">{{ tr('No active services in this date range.') }}</p>
     <ul v-else class="divide-y divide-slate-100">
       <li v-for="row in displayed" :key="row.key" class="grid gap-2 px-4 py-3 sm:grid-cols-[10rem_1fr_minmax(12rem,2fr)] sm:items-center sm:px-5">
         <div class="text-sm font-semibold text-slate-900">{{ pretty(row.date) }} <span v-if="row.time" class="ml-1 whitespace-nowrap text-xs font-normal text-slate-500">{{ row.time.slice(0,5) }}</span></div>
@@ -188,35 +189,35 @@ function close() {
         <div v-if="rostered.has(row.key)" class="flex flex-wrap gap-1" :class="{ 'sm:col-span-2': !row.title }">
           <span v-for="slot in rostered.get(row.key)" :key="slot.id" class="rounded-md px-2 py-1 text-xs font-medium"
             :class="slot.state === 'draft' ? 'bg-amber-50 text-amber-900' : 'bg-emerald-50 text-emerald-800'">
-            {{ slot.assigneeName }} · {{ slot.state === 'draft' ? 'Draft' : 'Published' }}
+            {{ slot.assigneeName }} · {{ slot.state === 'draft' ? tr('Draft') : tr('Published') }}
             <span v-if="slot.note" class="block whitespace-pre-line break-words font-normal">{{ slot.note }}</span>
           </span>
         </div>
         <div v-else class="min-w-0 space-y-2" :class="{ 'sm:col-span-2': !row.title }">
         <select :value="choices[row.key] || ''" class="app-field"
-          :aria-label="'Assignment for ' + pretty(row.date) + (row.title ? ' ' + row.title : '')" :disabled="saving || !options.length"
+          :aria-label="tr('Assignment for ') + pretty(row.date) + (row.title ? ' ' + row.title : '')" :disabled="saving || !options.length"
           @change="choices[row.key] = ($event.target as HTMLSelectElement).value">
-          <option value="">{{ leading ? 'Choose a leader' : readersOnly ? 'Choose a reader' : 'Choose a person or team' }}</option>
-          <optgroup v-if="people.length" label="People">
+          <option value="">{{ leading ? tr('Choose a leader') : readersOnly ? tr('Choose a reader') : tr('Choose a person or team') }}</option>
+          <optgroup v-if="people.length" :label="tr('People')">
             <option v-for="person in people" :key="person.id" :value="'person:' + person.id">{{ person.name }}</option>
           </optgroup>
-          <optgroup v-if="!leading && !readersOnly && teams.length" label="Teams">
+          <optgroup v-if="!leading && !readersOnly && teams.length" :label="tr('Teams')">
             <option v-for="team in teams" :key="team.id" :value="'team:' + team.id">{{ team.name }}</option>
           </optgroup>
         </select>
         <label v-if="choices[row.key]" class="block text-xs font-medium text-slate-600">
-          {{ readersOnly ? 'Scripture reading / notes (optional)' : 'Assignment note (optional)' }}
+          {{ readersOnly ? tr('Scripture reading / notes (optional)') : tr('Assignment note (optional)') }}
           <input v-model="notes[row.key]" maxlength="500" class="app-field mt-1 w-full"
-            :aria-label="'Assignment note for ' + pretty(row.date) + (row.title ? ' ' + row.title : '')"
-            :placeholder="readersOnly ? 'e.g. Romans 8:1–11' : 'e.g. Arrive early'" :disabled="saving" />
+            :aria-label="tr('Assignment note for ') + pretty(row.date) + (row.title ? ' ' + row.title : '')"
+            :placeholder="readersOnly ? tr('e.g. Romans 8:1–11') : tr('e.g. Arrive early')" :disabled="saving" />
         </label>
         </div>
       </li>
     </ul>
     <footer class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-white p-4 sm:px-5">
-      <p class="text-sm text-slate-600">{{ selected.length }} selected{{ mode === 'services' && filter ? ' across services' : '' }} · {{ selected.length > 100 ? 'save up to 100 at a time' : 'not published' }}</p>
+      <p class="text-sm text-slate-600">{{ selected.length }} {{ tr('selected') }}{{ mode === 'services' && filter ? tr(' across services') : '' }} · {{ selected.length > 100 ? tr('save up to 100 at a time') : tr('not published') }}</p>
       <button type="button" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
-        :disabled="saving || !selected.length || selected.length > 100 || (!readersOnly && !label.trim())" @click="emit('save', selected)">{{ saving ? 'Saving…' : 'Save as drafts' }}</button>
+        :disabled="saving || !selected.length || selected.length > 100 || (!readersOnly && !label.trim())" @click="emit('save', selected)">{{ saving ? tr('Saving…') : tr('Save as drafts') }}</button>
     </footer>
   </section>
 </template>

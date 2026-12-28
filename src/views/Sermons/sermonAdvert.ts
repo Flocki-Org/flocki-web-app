@@ -1,3 +1,4 @@
+import { language, tr } from '@/i18n'
 import dayjs from 'dayjs'
 import { formatTime } from '@/utils/events'
 import type { Sermon } from '@/api/sermons'
@@ -5,7 +6,7 @@ import type { Sermon } from '@/api/sermons'
 export function serviceWhen(sermon: Sermon) {
   const service = sermon.service
   if (!service || service.cancelled) return ''
-  return [dayjs(service.date).format('dddd D MMMM YYYY'), formatTime(service.startTime)].filter(Boolean).join(' · ')
+  return [dayjs(service.date).locale(language.value).format('dddd D MMMM YYYY'), formatTime(service.startTime)].filter(Boolean).join(' · ')
 }
 
 export function httpsUrl(value: string) {
@@ -58,7 +59,7 @@ export async function sermonAdvert(sermon: Sermon, church: string, imageUrl: str
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 1080
   const ctx = canvas.getContext('2d')
-  if (!ctx) throw new Error('Image export is not available here.')
+  if (!ctx) throw new Error(tr('Image export is not available here.'))
   const background = ctx.createLinearGradient(0, 0, 1080, 1080)
   background.addColorStop(0, '#25355f')
   background.addColorStop(1, '#101932')
@@ -87,5 +88,5 @@ export async function sermonAdvert(sermon: Sermon, church: string, imageUrl: str
   if (sermon.preacherName) place(ctx, sermon.preacherName, 905, { size: 32, colour: '#f3f4fc' })
   const when = serviceWhen(sermon)
   if (when) place(ctx, when, 963, { size: 32, colour: '#f3f4fc' })
-  return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error('Could not create image.')), 'image/png'))
+  return await new Promise<Blob>((resolve, reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error(tr('Could not create image.'))), 'image/png'))
 }

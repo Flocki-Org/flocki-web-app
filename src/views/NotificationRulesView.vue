@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { axios } from '@/axios'
 
@@ -143,7 +144,7 @@ const chosen = computed(()=>templates.value.find(t=>t.id===draft.value?.template
 const missing = computed(()=>chosen.value?.variables.filter(v=>!selectedType.value?.variables?.includes(v)) ?? [])
 async function templateSaved(id:number|null){
   if (draft.value && delivery.value==='email' && id) draft.value.templateId=id
-  feedback.value=id?'Email template saved.':'Email template deleted.'
+  feedback.value=id?tr('Email template saved.'):tr('Email template deleted.')
   await load()
 }
 const valid = computed(() => {
@@ -264,7 +265,7 @@ async function save() {
     if (id === null) await axios.post(path, rule)
     else await axios.put(`${path}/${id}`, rule)
     closeEditor()
-    feedback.value = id === null ? 'Notification rule added.' : 'Notification rule updated.'
+    feedback.value = id === null ? tr('Notification rule added.') : tr('Notification rule updated.')
     await load()
   } catch (err) {
     actionError.value = errorMessage(err, 'Could not save this rule. Your changes are still here.')
@@ -293,7 +294,7 @@ async function remove(rule: Rule) {
   try {
     await axios.delete(`${path}/${rule.id}`)
     removing.value = null
-    feedback.value = 'Notification rule removed.'
+    feedback.value = tr('Notification rule removed.')
     await load()
   } catch (err) {
     actionError.value = errorMessage(err, 'Could not remove this rule. Try again.')
@@ -335,34 +336,34 @@ onMounted(load)
   <section :class="embedded ? 'mt-5 border-t pt-4' : 'app-page'">
     <header :class="embedded ? 'flex items-start justify-between gap-3' : 'app-page-header justify-between'">
       <div v-if="embedded" class="min-w-0">
-        <h3 class="font-semibold">{{ props.columnId !== undefined ? 'Column notifications' : 'Step notifications' }}</h3>
-        <p v-if="creatingStep" class="text-sm text-slate-600">Rules for this new step are created when you save the flow.</p>
-        <p v-else-if="props.columnId !== undefined" class="text-sm text-slate-600">These rules run when a task enters or leaves this column. Changes also appear in Settings → Notification rules.</p>
-        <p v-else class="text-sm text-slate-600">Rule changes save immediately in Settings → Notification rules. Draft flows stay silent.</p>
+        <h3 class="font-semibold">{{ props.columnId !== undefined ? tr('Column notifications') : tr('Step notifications') }}</h3>
+        <p v-if="creatingStep" class="text-sm text-slate-600">{{ tr('Rules for this new step are created when you save the flow.') }}</p>
+        <p v-else-if="props.columnId !== undefined" class="text-sm text-slate-600">{{ tr('These rules run when a task enters or leaves this column. Changes also appear in Settings → Notification rules.') }}</p>
+        <p v-else class="text-sm text-slate-600">{{ tr('Rule changes save immediately in Settings → Notification rules. Draft flows stay silent.') }}</p>
       </div>
       <div v-else class="min-w-0">
-        <p class="text-sm font-medium text-slate-500">Settings</p>
-        <h1>Notification rules</h1>
-        <p class="mt-1 text-sm text-slate-600">Choose which Flocki activity sends a notification, and where it goes.</p>
+        <p class="text-sm font-medium text-slate-500">{{ tr('Settings') }}</p>
+        <h1>{{ tr('Notification rules') }}</h1>
+        <p class="mt-1 text-sm text-slate-600">{{ tr('Choose which Flocki activity sends a notification, and where it goes.') }}</p>
       </div>
       <button v-if="canAdd && !loading && !forbidden" ref="addButton" type="button" class="shrink-0 whitespace-nowrap rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
-        :disabled="busy" @click="openEditor()">Add rule</button>
+        :disabled="busy" @click="openEditor()">{{ tr('Add rule') }}</button>
     </header>
 
     <div :class="embedded ? 'mt-3 space-y-3' : 'app-page-section max-w-5xl space-y-4'">
-      <p v-if="loading" role="status" class="text-sm text-slate-600">Loading notification rules…</p>
+      <p v-if="loading" role="status" class="text-sm text-slate-600">{{ tr('Loading notification rules…') }}</p>
       <p v-else-if="forbidden" role="alert" class="rounded-lg border border-slate-200 p-4">
-        You do not have permission to manage notification rules.
+        {{ tr('You do not have permission to manage notification rules.') }}
       </p>
       <div v-else-if="loadError" class="rounded-lg border border-red-200 p-4 text-red-700">
         <p role="alert">{{ loadError }}</p>
-        <button class="app-link-btn disabled:opacity-50 mt-2" type="button" @click="load">Try again</button>
+        <button class="app-link-btn disabled:opacity-50 mt-2" type="button" @click="load">{{ tr('Try again') }}</button>
       </div>
 
       <template v-else-if="state?.canManage">
-        <p v-if="embedded && !activityTypes.length" class="text-sm text-slate-600">{{ props.columnId !== undefined ? 'Managing column rules requires ministry task management.' : 'Managing step rules requires People Flows and notification management permissions.' }}</p>
+        <p v-if="embedded && !activityTypes.length" class="text-sm text-slate-600">{{ props.columnId !== undefined ? tr('Managing column rules requires ministry task management.') : tr('Managing step rules requires People Flows and notification management permissions.') }}</p>
         <p v-else-if="!state.admin" class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-900">
-          You can manage rules for the groups you oversee. Only available groups and destinations are listed.
+          {{ tr('You can manage rules for the groups you oversee. Only available groups and destinations are listed.') }}
         </p>
         <p v-if="feedback" role="status" class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">{{ feedback }}</p>
 
@@ -370,57 +371,57 @@ onMounted(load)
         <form v-if="draft" class="rounded-xl border border-slate-200 bg-white p-4 sm:p-5"
           aria-labelledby="notification-rule-editor" @submit.prevent="save">
           <h2 id="notification-rule-editor" ref="editorHeading" tabindex="-1" class="mb-4 text-lg font-semibold">
-            {{ editing === null ? 'New notification rule' : 'Edit notification rule' }}
+            {{ editing === null ? tr('New notification rule') : tr('Edit notification rule') }}
           </h2>
           <p v-if="reviewingFilter" class="mb-4 rounded-md bg-amber-50 p-3 text-sm text-amber-900">
-            The previous filter no longer applies to this activity. This rule is paused. Review the filter and enable it if you want it to send again.
+            {{ tr('The previous filter no longer applies to this activity. This rule is paused. Review the filter and enable it if you want it to send again.') }}
           </p>
           <fieldset :disabled="busy" class="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <label class="block min-w-0 text-sm font-medium">
-              When this happens
+              {{ tr('When this happens') }}
               <select v-model="draft.eventType" name="activity-type" required class="app-field mt-1 w-full" @change="changeActivity">
-                <option disabled value="">Choose a Flocki activity</option>
+                <option disabled value="">{{ tr('Choose a Flocki activity') }}</option>
                 <option v-for="type in activityTypes" :key="type.key" :value="type.key">{{ type.label }}</option>
               </select>
             </label>
             <label v-if="isStep(draft.eventType) && !embedded" class="block text-sm font-medium">
-              Flow and step
+              {{ tr('Flow and step') }}
               <select v-model="draft.stepId" name="flow-step" class="app-field mt-1 w-full" required>
-                <option disabled :value="undefined">Choose a flow step</option>
+                <option disabled :value="undefined">{{ tr('Choose a flow step') }}</option>
                 <option v-for="step in steps" :key="step.id" :value="step.id" :disabled="step.state === 'archived'">
                   {{ stepLabel(step.id) }}
                 </option>
               </select>
             </label>
             <label v-if="isColumn(draft.eventType) && props.columnId === undefined" class="block text-sm font-medium">
-              Ministry and column
+              {{ tr('Ministry and column') }}
               <select v-model="draft.columnId" name="task-column" class="app-field mt-1 w-full" required>
-                <option disabled :value="undefined">Choose a column</option>
+                <option disabled :value="undefined">{{ tr('Choose a column') }}</option>
                 <option v-for="column in columns" :key="column.id" :value="column.id">{{ column.label }}</option>
               </select>
             </label>
             <label v-if="showFilter" class="block min-w-0 text-sm font-medium">
-              Filter activity
+              {{ tr('Filter activity') }}
               <select v-model="activityFilter" name="event-scope" aria-describedby="notification-rule-scope-help"
                 class="app-field mt-1 w-full" required>
-                <option v-if="permitAny" value="any">Any</option>
-                <option v-else value="" disabled>Choose a group</option>
-                <optgroup v-if="permitGroup && state.groups.length" label="Groups">
+                <option v-if="permitAny" value="any">{{ tr('Any') }}</option>
+                <option v-else value="" disabled>{{ tr('Choose a group') }}</option>
+                <optgroup v-if="permitGroup && state.groups.length" :label="tr('Groups')">
                   <option v-for="group in state.groups" :key="group.id" :value="'group:' + group.id">{{ group.label }}</option>
                 </optgroup>
               </select>
               <span id="notification-rule-scope-help" class="mt-1 block text-xs font-normal text-slate-600">
-                This filters what triggers the rule. It does not choose who receives it.
-                {{ activityFilter === 'any' ? 'Any includes all matching activity in this church.' : '' }}
+                {{ tr('This filters what triggers the rule. It does not choose who receives it.') }}
+                {{ activityFilter === 'any' ? tr('Any includes all matching activity in this church.') : '' }}
               </span>
             </label>
             <label class="block min-w-0 text-sm font-medium">
-              Deliver to
+              {{ tr('Deliver to') }}
               <select v-model="delivery" name="delivery" class="app-field mt-1 w-full">
                 <option value="inbox">Flocki inbox</option>
-                <option v-if="state.emailTemplates" value="email">Email</option>
+                <option v-if="state.emailTemplates" value="email">{{ tr('Email') }}</option>
                 <option value="slack_dm">Slack DM</option>
-                <option value="channel">An approved Slack channel</option>
+                <option value="channel">{{ tr('An approved Slack channel') }}</option>
                 <option value="telegram_dm">Telegram private message</option>
                 <option value="telegram_dm_group">Telegram linked members</option>
                 <option value="telegram_chat">Telegram mapped chat</option>
@@ -428,78 +429,78 @@ onMounted(load)
               </select>
             </label>
             <label v-if="!groupOnlyDelivery(delivery) && !personOnlyDelivery(delivery)" class="block min-w-0 text-sm font-medium">
-              Recipient type
+              {{ tr('Recipient type') }}
               <select v-model="recipientKind" name="recipient-kind" class="app-field mt-1 w-full">
-                <option value="person">Person</option>
-                <option value="group">Group</option>
+                <option value="person">{{ tr('Person') }}</option>
+                <option value="group">{{ tr('Group') }}</option>
               </select>
             </label>
             <label class="block min-w-0 text-sm font-medium" :class="{ 'sm:col-span-2': !groupOnlyDelivery(delivery) }">
-              {{ delivery === 'channel' ? 'Slack channel' : recipientKind === 'group' ? 'Recipient group' : 'Recipient' }}
+              {{ delivery === 'channel' ? 'Slack channel' : recipientKind === 'group' ? tr('Recipient group') : tr('Recipient') }}
               <select v-model="draft.targetId" name="recipient" required class="app-field mt-1 w-full">
-                <option disabled value="">{{ targets.length ? 'Choose a destination' : 'No destinations available' }}</option>
+                <option disabled value="">{{ targets.length ? tr('Choose a destination') : tr('No destinations available') }}</option>
                 <option v-for="target in targets" :key="target.id" :value="String(target.id)">{{ target.label }}</option>
               </select>
             </label>
             <p v-if="delivery === 'channel' && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
-              No approved Slack channels are available. A Flocki admin can check the Slack settings.
+              {{ tr('No approved Slack channels are available. A Flocki admin can check the Slack settings.') }}
             </p>
             <p v-if="delivery === 'slack_dm' && recipientKind === 'person' && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
-              No Slack DM recipients are available. Recipients must link their Slack account and enable Slack DMs.
+              {{ tr('No Slack DM recipients are available. Recipients must link their Slack account and enable Slack DMs.') }}
             </p>
             <p v-if="delivery === 'slack_dm' && recipientKind !== 'person'" class="text-sm text-slate-600 sm:col-span-2">
-              Only eligible members of the selected {{ recipientKind }} who linked Slack and enabled Slack DMs will receive this.
+              {{ tr('Only eligible members of the selected') }} {{ recipientKind }} {{ tr('who linked Slack and enabled Slack DMs will receive this.') }}
             </p>
             <p v-if="delivery === 'telegram_dm' && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
-              No Telegram recipients are available. Recipients need an approved private Telegram link.
+              {{ tr('No Telegram recipients are available. Recipients need an approved private Telegram link.') }}
             </p>
             <p v-if="delivery === 'telegram_dm_group'" class="text-sm text-slate-600 sm:col-span-2">
-              Linked members of the selected group receive a private Telegram message, including people without a Flocki account.
+              {{ tr('Linked members of the selected group receive a private Telegram message, including people without a Flocki account.') }}
             </p>
             <p v-if="delivery === 'telegram_chat' || delivery === 'telegram_both'" class="text-sm text-slate-600 sm:col-span-2">
-              Shared Telegram chats can include people outside Flocki. Messages stay minimal and include an authenticated Flocki link.
+              {{ tr('Shared Telegram chats can include people outside Flocki. Messages stay minimal and include an authenticated Flocki link.') }}
             </p>
             <p v-if="(delivery === 'telegram_chat' || delivery === 'telegram_both') && !targets.length" class="text-sm text-slate-600 sm:col-span-2">
-              No mapped Telegram groups are available. Map a group in Telegram settings, then choose it here.
+              {{ tr('No mapped Telegram groups are available. Map a group in Telegram settings, then choose it here.') }}
             </p>
             <div v-if="delivery==='email'" class="space-y-2 text-sm sm:col-span-2">
-              <label>Email template
+              <label>{{ tr('Email template') }}
                 <select v-model="draft.templateId" name="email-template" class="app-field w-full" required>
-                  <option disabled :value="undefined">Choose a template</option>
+                  <option disabled :value="undefined">{{ tr('Choose a template') }}</option>
                   <option v-for="t in templates" :key="t.id" :value="t.id">{{t.name}}</option>
                 </select>
               </label>
-              <p v-if="!templates.length">{{state.admin?'Create a template in Settings → Notification rules.':'Ask an administrator to create a template.'}}</p>
-              <p v-if="selectedType && missing.length" role="alert" class="text-amber-800">Unavailable for this activity — {{ missing.join(', ') }}. Choose another template.</p>
-              <p v-if="!state.emailConfigured" class="text-amber-800">Email delivery is off or incomplete. Uncheck Enable this rule to save it paused.</p>
-              <p>Only accounts subscribed to email notifications receive messages. Recipients without access receive a generic message with a sign-in link.</p>
+              <p v-if="!templates.length">{{state.admin?tr('Create a template in Settings → Notification rules.'):tr('Ask an administrator to create a template.')}}</p>
+              <p v-if="selectedType && missing.length" role="alert" class="text-amber-800">{{ tr('Unavailable for this activity —') }} {{ missing.join(', ') }}{{ tr('. Choose another template.') }}</p>
+              <p v-if="!state.emailConfigured" class="text-amber-800">{{ tr('Email delivery is off or incomplete. Uncheck Enable this rule to save it paused.') }}</p>
+              <p>{{ tr('Only accounts subscribed to email notifications receive messages. Recipients without access receive a generic message with a sign-in link.') }}</p>
             </div>
             <label class="flex items-center gap-2 text-sm font-medium sm:col-span-2">
               <input v-model="draft.enabled" type="checkbox" class="size-4 rounded border-slate-300" />
-              Enable this rule
+              {{ tr('Enable this rule') }}
             </label>
             <label v-if="(isStep(draft.eventType) || isColumn(draft.eventType)) && delivery !== 'channel' && delivery !== 'telegram_chat'" class="flex items-center gap-2 text-sm sm:col-span-2">
               <input v-model="draft.notifyActor" type="checkbox" name="notify-actor" />
-              Include the person making the change if they are a recipient
+              {{ tr('Include the person making the change if they are a recipient') }}
             </label>
             <p v-if="draft.eventType === 'people_flow.step_entered' && delivery === 'inbox'" class="text-xs text-slate-600 sm:col-span-2">
-              Recipients without board access can see the name, current step, flow, instructions and due date while this step is active.
+              {{ tr('Recipients without board access can see the name, current step, flow, instructions and due date while this step is active.') }}
             </p>
           </fieldset>
           <p v-if="actionError" role="alert" class="mt-3 text-sm text-red-700">{{ actionError }}</p>
           <div class="mt-4 flex flex-wrap justify-end gap-2">
-            <button type="button" class="app-link-btn disabled:opacity-50" :disabled="busy" @click="cancelEditor">Cancel</button>
-            <button type="submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50" :disabled="!valid || busy">{{ busy ? 'Saving…' : 'Save rule' }}</button>
+            <button type="button" class="app-link-btn disabled:opacity-50" :disabled="busy" @click="cancelEditor">{{ tr('Cancel') }}</button>
+            <button type="submit" class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50" :disabled="!valid || busy">{{ busy ? tr('Saving…') : tr('Save rule') }}</button>
           </div>
         </form>
 
         <div v-if="!visibleRules.length" class="rounded-xl border border-dashed border-slate-300 p-6">
-          <h2 class="font-semibold">No notification rules yet</h2>
+          <h2 class="font-semibold">{{ tr('No notification rules yet') }}</h2>
           <p class="mt-1 text-sm text-slate-600">
-            {{ canAdd ? 'Add a rule to send a Flocki inbox notification, email, Slack DM, channel post, or Telegram message.' : 'No activities or group scopes are available for your account.' }}
+            {{ canAdd ? tr('Add a rule to send a Flocki inbox notification, email, Slack DM, channel post, or Telegram message.') : tr('No activities or group scopes are available for your account.') }}
           </p>
         </div>
-        <ul v-else class="space-y-3" aria-label="Configured notification rules">
+        <ul v-else class="space-y-3" :aria-label="tr('Configured notification rules')">
           <li v-for="rule in visibleRules" :key="rule.id" class="rounded-xl border border-slate-200 bg-white p-4">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div class="min-w-0 break-words">
@@ -507,7 +508,7 @@ onMounted(load)
                   <h2 class="font-semibold">{{ eventLabel(rule.eventType) }}</h2>
                   <span class="rounded-full px-2 py-0.5 text-xs font-medium"
                      :class="rule.needsReview ? 'bg-amber-100 text-amber-900' : rule.enabled ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-700'">
-                    {{ rule.needsReview ? 'Paused · Review activity filter' : rule.enabled ? 'Enabled' : 'Paused' }}
+                    {{ rule.needsReview ? tr('Paused · Review activity filter') : rule.enabled ? tr('Enabled') : tr('Paused') }}
                   </span>
                 </div>
                 <p class="mt-1 text-sm text-slate-600">
@@ -518,17 +519,17 @@ onMounted(load)
                 </p>
               </div>
               <div class="flex shrink-0 flex-wrap gap-2">
-                <button type="button" class="app-link-btn disabled:opacity-50" :disabled="busy" @click="openEditor(rule)">Edit</button>
-                <button type="button" class="app-link-btn disabled:opacity-50" :disabled="busy" @click="confirmRemove(rule)">Remove</button>
+                <button type="button" class="app-link-btn disabled:opacity-50" :disabled="busy" @click="openEditor(rule)">{{ tr('Edit') }}</button>
+                <button type="button" class="app-link-btn disabled:opacity-50" :disabled="busy" @click="confirmRemove(rule)">{{ tr('Remove') }}</button>
               </div>
             </div>
             <div v-if="removing === rule.id" class="mt-3 border-t border-slate-200 pt-3">
-              <p class="text-sm text-slate-700">Remove this rule? Previously sent notifications will stay where they are.</p>
+              <p class="text-sm text-slate-700">{{ tr('Remove this rule? Previously sent notifications will stay where they are.') }}</p>
               <p v-if="actionError" role="alert" class="mt-2 text-sm text-red-700">{{ actionError }}</p>
               <div class="mt-2 flex flex-wrap gap-2">
-                <button type="button" class="app-link-btn disabled:opacity-50" :disabled="busy" @click="removing = null; actionError = ''">Cancel</button>
+                <button type="button" class="app-link-btn disabled:opacity-50" :disabled="busy" @click="removing = null; actionError = ''">{{ tr('Cancel') }}</button>
                 <button type="button" class="app-danger-btn disabled:opacity-50" :disabled="busy" @click="remove(rule)">
-                  {{ busy ? 'Removing…' : 'Remove rule' }}
+                  {{ busy ? tr('Removing…') : tr('Remove rule') }}
                 </button>
               </div>
             </div>

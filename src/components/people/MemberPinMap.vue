@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -116,17 +117,17 @@ onBeforeUnmount(() => { observer?.disconnect(); map?.remove() })
 </script>
 
 <template>
-  <section class="explorer" aria-label="Address explorer">
+  <section class="explorer" :aria-label="tr('Address explorer')">
     <header>
       <span v-if="people.length"><i></i>{{ people.length }} {{ people.length === 1 ? 'home' : 'homes' }}</span>
       <span v-if="venues.length"><i class="venue"></i>{{ venues.length }} {{ venues.length === 1 ? 'venue' : 'venues' }}</span>
-      <button type="button" @click="reset">Fit all pins</button>
+      <button type="button" @click="reset">{{ tr('Fit all pins') }}</button>
     </header>
     <div class="panels">
-      <div ref="host" aria-label="Address pins" class="canvas"></div>
+      <div ref="host" :aria-label="tr('Address pins')" class="canvas"></div>
       <aside>
-        <label>Find a location
-          <input v-model="query" type="search" placeholder="Search names or venues" />
+        <label>{{ tr('Find a location') }}
+          <input v-model="query" type="search" :placeholder="tr('Search names or venues')" />
         </label>
         <ul ref="list">
           <li v-for="entry in results" :key="entry.index">
@@ -136,7 +137,7 @@ onBeforeUnmount(() => { observer?.disconnect(); map?.remove() })
             </button>
           </li>
         </ul>
-        <p v-if="!results.length" role="status">No matches. <button type="button" @click="query = ''">Clear search</button></p>
+        <p v-if="!results.length" role="status">{{ tr('No matches.') }} <button type="button" @click="query = ''">{{ tr('Clear search') }}</button></p>
       </aside>
     </div>
   </section>

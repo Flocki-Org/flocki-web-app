@@ -1,3 +1,5 @@
+import { tr } from '@/i18n'
+import { setLanguage } from '@/i18n'
 import { monitorVueApp } from '@/monitoring'
 import { createApp } from 'vue'
 import { apiUrl } from '@/apiOrigin'
@@ -17,12 +19,13 @@ async function openWebsite() {
     if (!response.ok) {
       if (response.status === 404) {
         applyPublicRobotsPolicy(undefined)
-        root.textContent = 'This website is not published.'
+        root.textContent = tr('This website is not published.')
         return
       }
       throw Error()
     }
     const wire = await response.json()
+    await setLanguage(wire.default_locale)
     applyPublicRobotsPolicy(wire.is_demo)
     const data = readPublicData(wire)
     const site = data.site
@@ -35,8 +38,8 @@ async function openWebsite() {
     if (!page) {
       const home = document.createElement('a')
       home.href = '/web'
-      home.textContent = 'Return to ' + site.name
-      root.replaceChildren('Page not found. ', home)
+      home.textContent = tr('Return to {site}', { site: site.name })
+      root.replaceChildren(tr('Page not found.') + ' ', home)
       return
     }
     document.title = slug === 'home' ? site.name : page.label + ' | ' + site.name
@@ -49,7 +52,7 @@ async function openWebsite() {
     document.getElementById(location.hash.slice(1))?.scrollIntoView()
   } catch {
     applyPublicRobotsPolicy(undefined)
-    showStartupError(root, 'Website unavailable. Please try again later.', () => { void openWebsite() })
+    showStartupError(root, tr('Website unavailable. Please try again later.'), () => { void openWebsite() })
   }
 }
 export function mountPublicWebsite() { void openWebsite() }

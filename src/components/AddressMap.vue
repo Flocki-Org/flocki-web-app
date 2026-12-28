@@ -1,4 +1,5 @@
 <script setup>
+import { tr } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -37,8 +38,8 @@ const osmUrl = computed(() => {
 })
 
 const locationNote = computed(() => {
-  if (precision.value === 'street') return 'Showing the street. This house number is not on the map.'
-  if (precision.value === 'area') return 'Showing the area around this address.'
+  if (precision.value === 'street') return tr('Showing the street. This house number is not on the map.')
+  if (precision.value === 'area') return tr('Showing the area around this address.')
   return ''
 })
 
@@ -209,12 +210,12 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="address-map mt-3">
-    <p v-if="status === 'loading'" class="text-sm text-gray-400">Finding this address on the map…</p>
-    <p v-else-if="status === 'missing'" class="text-sm text-gray-400">No map location for this address yet.</p>
+    <p v-if="status === 'loading'" class="text-sm text-gray-400">{{ tr('Finding this address on the map…') }}</p>
+    <p v-else-if="status === 'missing'" class="text-sm text-gray-400">{{ tr('No map location for this address yet.') }}</p>
     <template v-else>
       <div ref="mapEl" class="address-map-canvas"></div>
       <p v-if="locationNote" class="mt-2 text-xs text-gray-400">{{ locationNote }}</p>
-      <a class="mt-2 inline-block text-sm text-sky-600 hover:text-sky-700" :href="osmUrl" target="_blank" rel="noopener noreferrer">Open in OpenStreetMap</a>
+      <a class="mt-2 inline-block text-sm text-sky-600 hover:text-sky-700" :href="osmUrl" target="_blank" rel="noopener noreferrer">{{ tr('Open in OpenStreetMap') }}</a>
     </template>
   </div>
 </template>

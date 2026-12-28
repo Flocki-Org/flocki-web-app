@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { apiPath, apiUrl, resolveApiBaseUrl } from '@/apiOrigin'
 import { setAccessIdentity } from '@/accessSession'
 import { clearProfileAvatarCache } from '@/profileAvatarCache'
@@ -123,7 +124,7 @@ export function installBrowserRenewal(api: AxiosInstance, auth: ReturnType<typeo
       if (expiry > Date.now()) return request
       throw error
     }
-    throw new Error('Session expired. Sign in again.')
+    throw new Error(tr('Session expired. Sign in again.'))
   })
 
   revokeSession = async () => {

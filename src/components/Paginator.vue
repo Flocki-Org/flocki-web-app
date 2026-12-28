@@ -1,4 +1,5 @@
 <script setup>
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 
 const props = defineProps({
@@ -39,11 +40,11 @@ const pages = computed(() => {
   <nav
     v-if="totalPages > 1"
     class="flex flex-wrap items-center justify-between gap-3 border-t border-gray-100 px-4 py-3 sm:px-6"
-    aria-label="Pagination"
+    :aria-label="tr('Pagination')"
   >
     <p class="text-sm text-gray-500">
-      Page <span class="tabular-nums text-gray-700">{{ page }}</span>
-      of <span class="tabular-nums text-gray-700">{{ totalPages }}</span>
+      {{ tr('Page') }} <span class="tabular-nums text-gray-700">{{ page }}</span>
+      {{ tr('of') }} <span class="tabular-nums text-gray-700">{{ totalPages }}</span>
     </p>
 
     <div class="inline-flex items-stretch overflow-hidden rounded-lg border border-gray-200 bg-white">
@@ -51,7 +52,7 @@ const pages = computed(() => {
         type="button"
         class="inline-flex h-8 w-8 items-center justify-center text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-800 disabled:pointer-events-none disabled:opacity-35"
         :disabled="page === 1"
-        aria-label="Previous page"
+        :aria-label="tr('Previous page')"
         @click="goToPage(page - 1)"
       >
         <svg class="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
@@ -85,7 +86,7 @@ const pages = computed(() => {
         type="button"
         class="inline-flex h-8 w-8 items-center justify-center border-l border-gray-200 text-gray-500 transition-colors hover:bg-gray-50 hover:text-gray-800 disabled:pointer-events-none disabled:opacity-35"
         :disabled="page === totalPages"
-        aria-label="Next page"
+        :aria-label="tr('Next page')"
         @click="goToPage(page + 1)"
       >
         <svg class="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">

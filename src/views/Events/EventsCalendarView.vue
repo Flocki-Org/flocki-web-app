@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import './eventDirectory.css'
 import { hasPermission, canOpenRoute } from '@/accessSession'
 import { rostersApi, type Duty } from '@/api/rosters'
@@ -44,8 +45,8 @@ const range = computed(() => {
 
 const heading = computed(() =>
   mode.value === 'week'
-    ? `${range.value.start.format('D MMM')} – ${range.value.end.format('D MMM YYYY')}`
-    : cursor.value.format('MMMM YYYY'),
+    ? `${range.value.start.locale(language.value).format('D MMM')} – ${range.value.end.locale(language.value).format('D MMM YYYY')}`
+    : cursor.value.locale(language.value).format('MMMM YYYY'),
 )
 
 const weeks = computed(() => monthGrid(cursor.value.startOf('month')))
@@ -151,7 +152,7 @@ onMounted(() => {
 const createEvent = async () => {
   if (creating.value) return
   if (!draft.value.title.trim() || !draft.value.eventTypeId || !draft.value.startDate) {
-    error.value = 'An event needs a type, title and date.'
+    error.value = tr('An event needs a type, title and date.')
     return
   }
   creating.value = true
@@ -166,7 +167,7 @@ const createEvent = async () => {
     if (first) {
       await router.push(occurrenceRoute({ seriesId: series.id, originalDate: first }))
     } else {
-      createNotice.value = 'Event saved, but there is no scheduled date to open.'
+      createNotice.value = tr('Event saved, but there is no scheduled date to open.')
       await load()
     }
   } catch (err: unknown) {
@@ -178,7 +179,7 @@ const createEvent = async () => {
 
 function messageOf(err: unknown) {
   const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail
-  return typeof detail === 'string' ? detail : "Couldn't save the event."
+  return typeof detail === 'string' ? detail : tr('Couldn\'t save the event.')
 }
 </script>
 
@@ -186,10 +187,10 @@ function messageOf(err: unknown) {
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <div class="app-page event-directory">
     <div class="app-page-header">
-      <h1 class="grow min-w-0">Events</h1>
-      <router-link class="app-link-btn" :to="{ name: 'event-list' }">Event list</router-link>
-      <router-link v-if="canOpenRoute('event-types')" class="app-link-btn" :to="{ name: 'event-types' }">Event types</router-link>
-      <button v-if="canCreate" class="app-action-primary" @click="openCreate()">Add event</button>
+      <h1 class="grow min-w-0">{{ tr('Events') }}</h1>
+      <router-link class="app-link-btn" :to="{ name: 'event-list' }">{{ tr('Event list') }}</router-link>
+      <router-link v-if="canOpenRoute('event-types')" class="app-link-btn" :to="{ name: 'event-types' }">{{ tr('Event types') }}</router-link>
+      <button v-if="canCreate" class="app-action-primary" @click="openCreate()">{{ tr('Add event') }}</button>
     </div>
 
     <div class="app-page-section space-y-4">
@@ -197,10 +198,10 @@ function messageOf(err: unknown) {
       <div class="app-panel">
         <div class="event-tools">
           <div class="event-period">
-            <button aria-label="Previous period" @click="step(-1)">‹</button>
+            <button :aria-label="tr('Previous period')" @click="step(-1)">‹</button>
             <h2 aria-live="polite">{{ heading }}</h2>
-            <button aria-label="Next period" @click="step(1)">›</button>
-            <button class="today-btn" @click="cursor = dayjs()">Today</button>
+            <button :aria-label="tr('Next period')" @click="step(1)">›</button>
+            <button class="today-btn" @click="cursor = dayjs()">{{ tr('Today') }}</button>
           </div>
           <div class="app-segmented">
             <button v-for="option in (['month','week','agenda'] as const)" :key="option" type="button"
@@ -208,13 +209,13 @@ function messageOf(err: unknown) {
           </div>
         </div>
         <div class="event-filters">
-          <input type="search" class="app-field" v-model="search" aria-label="Search calendar" placeholder="Search events, groups or venues" />
-          <select v-model="groupId" class="app-field" aria-label="Filter by group">
-            <option value="">All groups</option>
+          <input type="search" class="app-field" v-model="search" :aria-label="tr('Search calendar')" :placeholder="tr('Search events, groups or venues')" />
+          <select v-model="groupId" class="app-field" :aria-label="tr('Filter by group')">
+            <option value="">{{ tr('All groups') }}</option>
             <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
           </select>
           <span v-if="!loading && !loadFailed" class="text-sm text-slate-500">{{ filtered.length }} {{ filtered.length === 1 ? 'event' : 'events' }}</span>
-          <button v-if="search || selectedTypeIds.length || groupId" class="text-sm text-sky-700" @click="search=''; selectedTypeIds=[]; groupId=''">Clear filters</button>
+          <button v-if="search || selectedTypeIds.length || groupId" class="text-sm text-sky-700" @click="search=''; selectedTypeIds=[]; groupId=''">{{ tr('Clear filters') }}</button>
         </div>
         <div v-if="types.length" class="flex flex-wrap gap-1.5 px-4 pb-3">
         <button
@@ -231,14 +232,14 @@ function messageOf(err: unknown) {
       </div>
 
       </div>
-      <p v-if="!loading && !loadFailed && !filtered.length && mode !== 'agenda'" class="text-sm text-slate-600">No events match this period and filters.</p>
+      <p v-if="!loading && !loadFailed && !filtered.length && mode !== 'agenda'" class="text-sm text-slate-600">{{ tr('No events match this period and filters.') }}</p>
       <p v-if="dutiesUnavailable" role="alert" class="rounded-lg bg-amber-50 p-3 text-sm">
-        Standalone duties could not be loaded. <button class="app-link-btn" @click="load">Retry</button>
+        {{ tr('Standalone duties could not be loaded.') }} <button class="app-link-btn" @click="load">{{ tr('Retry') }}</button>
       </p>
-      <LoadingIndicator v-if="loading" label="Loading events…" />
+      <LoadingIndicator v-if="loading" :label="tr('Loading events…')" />
 
       <div v-else-if="loadFailed" class="app-empty-state" role="alert">
-        Couldn't load the calendar. <button type="button" class="app-link-btn" @click="load">Try again</button>
+        {{ tr('Couldn\'t load the calendar.') }} <button type="button" class="app-link-btn" @click="load">{{ tr('Try again') }}</button>
       </div>
 
       <div v-else-if="mode === 'month'" class="app-panel overflow-hidden">
@@ -249,9 +250,9 @@ function messageOf(err: unknown) {
           <div v-for="day in week" :key="isoDate(day)" class="event-cell" :class="{ outside: day.month() !== cursor.month(), chosen: selectedDate === isoDate(day) }">
             <div class="day-label">
               <span :class="{ 'today-number': isoDate(day) === isoDate(dayjs()) }">{{ day.date() }}</span>
-              <button v-if="canCreate" :aria-label="'Add event on ' + day.format('D MMMM YYYY')" @click="openCreate(isoDate(day))">+</button>
+              <button v-if="canCreate" :aria-label="tr('Add event on ') + day.locale(language).format('D MMMM YYYY')" @click="openCreate(isoDate(day))">+</button>
             </div>
-            <button class="day-pick" :aria-label="day.format('D MMMM YYYY') + ', ' + onDate(isoDate(day)).length + ' events'"
+            <button class="day-pick" :aria-label="day.locale(language).format('D MMMM YYYY') + ', ' + onDate(isoDate(day)).length + tr(' events')"
               :aria-pressed="selectedDate === isoDate(day)" :disabled="day.month() !== cursor.month()" @click="selected=isoDate(day)">
               <span :class="{ 'today-number': isoDate(day) === isoDate(dayjs()) }">{{ day.date() }}</span>
               <span class="flex justify-center gap-0.5">
@@ -261,23 +262,23 @@ function messageOf(err: unknown) {
             <router-link v-for="event in onDate(isoDate(day)).slice(0, expanded === isoDate(day) ? undefined : 3)" :key="event.key"
               :to="occurrenceRoute(event)" class="calendar-entry" :title="event.title + ' · ' + timeRange(event)"
               :class="{ 'line-through opacity-70': event.status === 'cancelled' }" :style="{ '--accent': typeColour(event.eventType.colour) }">
-              <span>{{ event.allDay ? 'All day' : formatTime(event.startTime) }}</span> {{ event.title }}<template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} rostered</template>
+              <span>{{ event.allDay ? tr('All day') : formatTime(event.startTime) }}</span> {{ event.title }}<template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} {{ tr('rostered') }}</template>
             </router-link>
             <button v-if="onDate(isoDate(day)).length > 3" class="more-events" :aria-expanded="expanded === isoDate(day)"
-              @click="expanded = expanded === isoDate(day) ? '' : isoDate(day)">{{ expanded === isoDate(day) ? 'Show less' : '+' + (onDate(isoDate(day)).length - 3) + ' more' }}</button>
+              @click="expanded = expanded === isoDate(day) ? '' : isoDate(day)">{{ expanded === isoDate(day) ? tr('Show less') : '+' + (onDate(isoDate(day)).length - 3) + tr(' more') }}</button>
           </div>
         </div>
         <section class="day-schedule">
           <div class="flex items-center justify-between p-3">
-            <h3 class="text-sm font-semibold">{{ dayjs(selectedDate).format('dddd D MMMM') }}</h3>
-            <button v-if="canCreate" class="app-link-btn" @click="openCreate(selectedDate)">Add event</button>
+            <h3 class="text-sm font-semibold">{{ dayjs(selectedDate).locale(language).format('dddd D MMMM') }}</h3>
+            <button v-if="canCreate" class="app-link-btn" @click="openCreate(selectedDate)">{{ tr('Add event') }}</button>
           </div>
-          <p v-if="!onDate(selectedDate).length" class="px-3 pb-4 text-sm text-slate-500">Nothing scheduled for this day.</p>
+          <p v-if="!onDate(selectedDate).length" class="px-3 pb-4 text-sm text-slate-500">{{ tr('Nothing scheduled for this day.') }}</p>
           <router-link v-for="event in onDate(selectedDate)" :key="event.key" :to="occurrenceRoute(event)" class="day-event">
             <strong :class="{ 'line-through': event.status === 'cancelled' }">{{ event.title }}</strong>
             <span>{{ timeRange(event) }} · {{ event.eventType.name }}<template v-if="event.venue?.name"> · {{ event.venue.name }}</template></span>
-            <span v-if="event.rosterDutyCount">{{ event.rosterDutyCount }} rostered</span>
-            <span v-if="event.status === 'cancelled'" class="text-red-700">Cancelled</span>
+            <span v-if="event.rosterDutyCount">{{ event.rosterDutyCount }} {{ tr('rostered') }}</span>
+            <span v-if="event.status === 'cancelled'" class="text-red-700">{{ tr('Cancelled') }}</span>
           </router-link>
         </section>
       </div>
@@ -285,7 +286,7 @@ function messageOf(err: unknown) {
       <div v-else-if="mode === 'week'" class="grid gap-3 lg:grid-cols-7">
         <section v-for="day in weekDays" :key="isoDate(day)" class="app-panel p-3">
           <button type="button" :disabled="!canCreate" class="text-sm font-semibold text-gray-800" @click="openCreate(isoDate(day))">
-            {{ day.format('ddd D') }}
+            {{ day.locale(language).format('ddd D') }}
           </button>
           <button
             v-for="event in onDate(isoDate(day))"
@@ -296,17 +297,17 @@ function messageOf(err: unknown) {
             @click="router.push(occurrenceRoute(event))"
           >
             <span class="block text-sm font-medium text-gray-900" :class="{ 'line-through': event.status === 'cancelled' }">{{ event.title }}</span>
-            <span class="block text-xs text-gray-500">{{ timeRange(event) }}<template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} rostered</template></span>
+            <span class="block text-xs text-gray-500">{{ timeRange(event) }}<template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} {{ tr('rostered') }}</template></span>
           </button>
         </section>
       </div>
 
       <div v-else class="app-panel">
         <div v-if="agendaDays.length === 0" class="app-empty-state m-4">
-          <p>Nothing scheduled in this range.</p>
+          <p>{{ tr('Nothing scheduled in this range.') }}</p>
         </div>
         <div v-for="[date, events] in agendaDays" :key="date" class="border-b border-gray-100 last:border-b-0">
-          <h3 class="bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-700">{{ dayjs(date).format('dddd D MMMM') }}</h3>
+          <h3 class="bg-gray-50 px-4 py-2 text-sm font-semibold text-gray-700">{{ dayjs(date).locale(language).format('dddd D MMMM') }}</h3>
           <button
             v-for="event in events"
             :key="event.key"
@@ -318,17 +319,17 @@ function messageOf(err: unknown) {
             <span class="w-28 shrink-0 text-sm text-gray-500">{{ timeRange(event) }}</span>
             <span class="min-w-0">
               <span class="block truncate font-medium text-gray-900" :class="{ 'line-through': event.status === 'cancelled' }">{{ event.title }}</span>
-              <span class="block truncate text-xs text-gray-500">{{ event.eventType.name }}<template v-if="event.groupName"> · {{ event.groupName }}</template><template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} rostered</template></span>
+              <span class="block truncate text-xs text-gray-500">{{ event.eventType.name }}<template v-if="event.groupName"> · {{ event.groupName }}</template><template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} {{ tr('rostered') }}</template></span>
             </span>
-            <span v-if="event.status === 'cancelled'" class="ml-auto text-xs text-red-600">Cancelled</span>
+            <span v-if="event.status === 'cancelled'" class="ml-auto text-xs text-red-600">{{ tr('Cancelled') }}</span>
           </button>
         </div>
       </div>
       <section v-if="visibleDuties.length" class="app-panel mt-4 p-4">
-        <h2 class="font-semibold text-slate-800">Standalone ministry duties</h2>
+        <h2 class="font-semibold text-slate-800">{{ tr('Standalone ministry duties') }}</h2>
         <ul class="mt-2 divide-y divide-slate-100">
           <li v-for="duty in visibleDuties" :key="duty.id" class="py-2 text-sm text-slate-700">
-            <strong>{{ dayjs(duty.dutyDate).format('ddd D MMM') }} {{ duty.startTime?.slice(0, 5) }}</strong>
+            <strong>{{ dayjs(duty.dutyDate).locale(language).format('ddd D MMM') }} {{ duty.startTime?.slice(0, 5) }}</strong>
             · {{ duty.label }} · {{ duty.assigneeName }} <span class="text-slate-500">({{ duty.ministry }})</span>
           </li>
         </ul>
@@ -336,12 +337,12 @@ function messageOf(err: unknown) {
     </div>
   </div>
 
-  <Dialog :show="showCreate" title="Add event" :is-form="true" size="lg" @close="showCreate = false" @submit="createEvent">
+  <Dialog :show="showCreate" :title="tr('Add event')" :is-form="true" size="lg" @close="showCreate = false" @submit="createEvent">
     <EventForm v-model="draft" mode="create" />
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth @click="showCreate = false">Cancel</Button></div>
-        <Button type="submit" :show-loader="creating">Create</Button>
+        <div class="grow"><Button stealth @click="showCreate = false">{{ tr('Cancel') }}</Button></div>
+        <Button type="submit" :show-loader="creating">{{ tr('Create') }}</Button>
       </div>
     </template>
   </Dialog>

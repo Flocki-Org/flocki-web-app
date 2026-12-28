@@ -14,7 +14,8 @@
     "test:e2e": "start-server-and-test preview http://127.0.0.1:4173/ 'cypress open --e2e'",
     "test:e2e:ci": "start-server-and-test preview http://127.0.0.1:4173/ 'cypress run --e2e'",
     "build-only": "vite build",
-    "type-check": "vue-tsc --noEmit -p tsconfig.vitest.json",
+    "check:locales": "node tools/check-locales.mjs",
+    "type-check": "node tools/check-locales.mjs && vue-tsc --noEmit -p tsconfig.vitest.json",
     "lint": "eslint . --fix"
   },
   "dependencies": {
@@ -36,6 +37,7 @@
     "vue": "^3.5.44",
     "vue-cropperjs": "^5.0.0",
     "vue-draggable-plus": "^0.6.1",
+    "vue-i18n": "^11.7.2",
     "vue-router": "^5.4.0",
     "vue-skeletor": "^1.0.6"
   },

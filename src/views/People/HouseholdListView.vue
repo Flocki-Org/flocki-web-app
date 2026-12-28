@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref,shallowRef,computed,inject } from 'vue'
 import { useRouter } from 'vue-router'
 import type { AxiosInstance } from 'axios'
@@ -105,14 +106,14 @@ async function create() {
         if(r?.status!==409 || !r.data?.id) throw e
         id = r.data.id
       }
-      if(!id) throw Error('Missing address')
+      if(!id) throw Error(tr('Missing address'))
       saved = {key,id}
     }
     const {data} = await api.post('/households',{...payload,address_id:saved.id})
     adding.value = false
     void router.push({name:'household',params:{id:data.id}})
   } catch {
-    error.value = saved?.key === key ? 'Could not create the household. Check the members and try again.' : 'Could not save the address. Check the details and try again.'
+    error.value = saved?.key === key ? tr('Could not create the household. Check the members and try again.') : tr('Could not save the address. Check the details and try again.')
   } finally {saving.value = false}
 }
 </script>
@@ -120,47 +121,47 @@ async function create() {
 <template>
 <main class="app-page">
   <header class="app-page-header">
-    <h1 class="grow">Households <span v-if="!loading && !failed" class="rounded-full px-2 py-1 text-sm align-middle bg-sky-100 text-sky-800">{{ total }}</span></h1>
-    <Button v-if="canCreate" @click="start">+ Add household</Button>
+    <h1 class="grow">{{ tr('Households') }} <span v-if="!loading && !failed" class="rounded-full px-2 py-1 text-sm align-middle bg-sky-100 text-sky-800">{{ total }}</span></h1>
+    <Button v-if="canCreate" @click="start">{{ tr('+ Add household') }}</Button>
   </header>
   <div class="app-page-section">
     <div class="app-panel directory">
       <form role="search" @submit.prevent="apply">
-        <input type="search" class="app-field grow" maxlength="150" v-model="search" aria-label="Search households and members" placeholder="Search by household or member name">
-        <select class="app-field" v-model="size" aria-label="Household size" @change="apply">
-          <option value="">All household sizes</option>
-          <option v-for="n in 5" :key="n" :value="String(n)">{{ n===5?'5+ people':n===1?'1 person':n+' people' }}</option>
+        <input type="search" class="app-field grow" maxlength="150" v-model="search" :aria-label="tr('Search households and members')" :placeholder="tr('Search by household or member name')">
+        <select class="app-field" v-model="size" :aria-label="tr('Household size')" @change="apply">
+          <option value="">{{ tr('All household sizes') }}</option>
+          <option v-for="n in 5" :key="n" :value="String(n)">{{ n===5?tr('5+ people'):n===1?tr('1 person'):n+tr(' people') }}</option>
         </select>
-        <button class="app-action-secondary">Search</button>
-        <button v-if="filtered" type="button" class="app-link-btn" @click="clear">Clear filters</button>
+        <button class="app-action-secondary">{{ tr('Search') }}</button>
+        <button v-if="filtered" type="button" class="app-link-btn" @click="clear">{{ tr('Clear filters') }}</button>
       </form>
-      <LoadingIndicator v-if="loading" label="Loading households…" />
-      <p v-else-if="failed" role="alert" class="p-6">Couldn’t load households. <button class="app-link-btn" @click="load(page)">Retry</button></p>
-      <p v-else-if="!rows.length" class="p-8 text-center">{{ filtered?'No households match these filters.':'No households yet.' }}</p>
+      <LoadingIndicator v-if="loading" :label="tr('Loading households…')" />
+      <p v-else-if="failed" role="alert" class="p-6">{{ tr('Couldn’t load households.') }} <button class="app-link-btn" @click="load(page)">{{ tr('Retry') }}</button></p>
+      <p v-else-if="!rows.length" class="p-8 text-center">{{ filtered?tr('No households match these filters.'):tr('No households yet.') }}</p>
       <template v-else>
         <div class="layout heading" :class="{restricted:!area}" aria-hidden="true">
-          <span>Household</span><span v-if="area">Suburb / city</span><span>Members</span>
+          <span>{{ tr('Household') }}</span><span v-if="area">{{ tr('Suburb / city') }}</span><span>{{ tr('Members') }}</span>
         </div>
-        <ul aria-label="Households">
+        <ul :aria-label="tr('Households')">
           <li v-for="h in rows" :key="h.id">
             <div class="layout" :class="{restricted:!area}">
               <RouterLink class="home" :to="{name:'household',params:{id:h.id}}">
                 <AvatarBadge class="size-10 shrink-0 text-xs" :name="title(h)" :identity="'household:'+h.id">
                   <CachedImage v-if="getHouseholdImageUrl(h)" class="absolute inset-0 size-full object-cover" :src="getHouseholdImageUrl(h)" alt=""/>
                 </AvatarBadge>
-                <div><h2>{{ title(h) }}</h2><p v-if="h.leader">Led by {{ fullName(h.leader) }}</p></div>
+                <div><h2>{{ title(h) }}</h2><p v-if="h.leader">{{ tr('Led by') }} {{ fullName(h.leader) }}</p></div>
               </RouterLink>
               <div v-if="area" class="place">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
-                {{ place(h) || 'No area listed' }}
+                {{ place(h) || tr('No area listed') }}
               </div>
-              <button v-if="h.people?.length" class="members" :aria-expanded="expanded.includes(h.id!)" :aria-label="'Members of '+title(h)" @click="toggle(h.id!)">
+              <button v-if="h.people?.length" class="members" :aria-expanded="expanded.includes(h.id!)" :aria-label="tr('Members of ')+title(h)" @click="toggle(h.id!)">
                 <span class="avatars" aria-hidden="true"><PersonAvatar v-for="p in h.people.slice(0,4)" :key="p.id" :person="p"/></span>
                 {{ h.people.length }} {{ h.people.length===1?'person':'people' }}
                 <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m5 8 5 5 5-5"/></svg>
               </button>
-              <span v-else>No members</span>
-              <RouterLink class="open" :aria-label="'Open '+title(h)" :to="{name:'household',params:{id:h.id}}">›</RouterLink>
+              <span v-else>{{ tr('No members') }}</span>
+              <RouterLink class="open" :aria-label="tr('Open ')+title(h)" :to="{name:'household',params:{id:h.id}}">›</RouterLink>
             </div>
             <div v-if="expanded.includes(h.id!)" class="roster">
               <template v-for="p in h.people" :key="p.id">
@@ -174,32 +175,32 @@ async function create() {
       </template>
     </div>
   </div>
-  <Dialog v-if="adding" :show="true" is-form size="lg" title="Add household" @close="!saving && (adding=false)" @submit="create">
+  <Dialog v-if="adding" :show="true" is-form size="lg" :title="tr('Add household')" @close="!saving && (adding=false)" @submit="create">
     <fieldset :disabled="saving" class="min-w-0 space-y-4 text-sm">
-      <label class="block"><span class="app-label">Household name (optional)</span>
-        <input class="app-field w-full" v-model="name" placeholder="Defaults to the leader’s surname">
+      <label class="block"><span class="app-label">{{ tr('Household name (optional)') }}</span>
+        <input class="app-field w-full" v-model="name" :placeholder="tr('Defaults to the leader’s surname')">
       </label>
       <div>
-        <h3 class="app-label">Household leader</h3>
+        <h3 class="app-label">{{ tr('Household leader') }}</h3>
         <div v-if="leader" class="selected"><PersonAvatar :person="leader"/>{{ fullName(leader) }}
-          <button type="button" class="app-link-btn ml-auto" @click="leader=undefined">Change</button>
+          <button type="button" class="app-link-btn ml-auto" @click="leader=undefined">{{ tr('Change') }}</button>
         </div>
         <PersonSearch v-else inline :exclude-ids="ids" @select="leader=$event"/>
       </div>
       <div v-if="leader">
-        <h3 class="app-label">Other members (optional)</h3>
+        <h3 class="app-label">{{ tr('Other members (optional)') }}</h3>
         <div class="selected" v-for="p in others" :key="p.id"><PersonAvatar :person="p"/>{{ fullName(p) }}
-          <button type="button" class="app-link-btn ml-auto" @click="others=others.filter(other=>other.id!==p.id)">Remove</button>
+          <button type="button" class="app-link-btn ml-auto" @click="others=others.filter(other=>other.id!==p.id)">{{ tr('Remove') }}</button>
         </div>
         <PersonSearch inline :exclude-ids="ids" @select="others.push($event)"/>
       </div>
-      <h3 class="font-semibold">Home address</h3>
+      <h3 class="font-semibold">{{ tr('Home address') }}</h3>
       <AddressEntry v-model="address"/>
       <p v-if="error" role="alert" class="text-rose-700">{{ error }}</p>
     </fieldset>
     <template #controls><div class="flex justify-between">
-      <Button stealth :disabled="saving" @click="adding=false">Cancel</Button>
-      <Button type="submit" :disabled="!leader || saving" :show-loader="saving">Create household</Button>
+      <Button stealth :disabled="saving" @click="adding=false">{{ tr('Cancel') }}</Button>
+      <Button type="submit" :disabled="!leader || saving" :show-loader="saving">{{ tr('Create household') }}</Button>
     </div></template>
   </Dialog>
 </main>

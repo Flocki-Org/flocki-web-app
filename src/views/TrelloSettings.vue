@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { axios } from '@/axios'
@@ -55,10 +56,10 @@ const headerConnection = computed(() => liveConnections.value[0] || connections.
 const health = computed(() => classifyTrelloHealth(headerConnection.value))
 const mappedMinistryIds = computed(() => mappings.value.map(item => item.ministryId))
 const setupSteps = computed(() => [
-  { label: 'Connect Trello', done: liveConnections.value.some(item => item.status !== 'pending') },
-  { label: 'Map a board', done: mappings.value.length > 0 },
-  { label: 'Map columns', done: mappings.value.some(item => item.columns.length > 0) },
-  { label: 'Activate sync', done: mappings.value.some(item => item.status === 'active' || item.status === 'paused') },
+  { get label() { return tr('Connect Trello') }, done: liveConnections.value.some(item => item.status !== 'pending') },
+  { get label() { return tr('Map a board') }, done: mappings.value.length > 0 },
+  { get label() { return tr('Map columns') }, done: mappings.value.some(item => item.columns.length > 0) },
+  { get label() { return tr('Activate sync') }, done: mappings.value.some(item => item.status === 'active' || item.status === 'paused') },
 ])
 const ministryName = (id: number) => ministries.value.find(item => item.id === id)?.name || `Ministry ${id}`
 const connectionName = (connection: TrelloConnection) =>
@@ -150,7 +151,7 @@ async function finishCallback() {
   }
   if (!code || !nonce) return
   if (sessionStorage.getItem('trello-state') !== nonce) {
-    actionError.value = 'Restart Trello connection'
+    actionError.value = tr('Restart Trello connection')
     actionKind.value = 'configuration'
     await router.replace({ query: {} })
     return
@@ -195,17 +196,17 @@ function refresh(connection: TrelloConnection) {
 
 function revoke(connection: TrelloConnection) {
   if (!connection.id) return
-  if (!window.confirm('Revoke stored Trello tokens? The Trello user can also remove the grant from the Atlassian account.')) return
+  if (!window.confirm(tr('Revoke stored Trello tokens? The Trello user can also remove the grant from the Atlassian account.'))) return
   return run(async () => {
     await trelloApi.revoke(connection.id!)
     await loadStatus()
-    notice.value = 'Stored Trello tokens were cleared. Reauthorise to reconnect.'
+    notice.value = tr('Stored Trello tokens were cleared. Reauthorise to reconnect.')
   })
 }
 
 function disconnect(connection: TrelloConnection) {
   if (!connection.id) return
-  if (!window.confirm('Disconnect this Trello account? Board mappings stay until you unlink them, and native tasks are unchanged.')) return
+  if (!window.confirm(tr('Disconnect this Trello account? Board mappings stay until you unlink them, and native tasks are unchanged.'))) return
   return run(async () => {
     await trelloApi.disconnect(connection.id!)
     await loadStatus()
@@ -214,11 +215,11 @@ function disconnect(connection: TrelloConnection) {
 }
 
 function unlink(mapping: TrelloBoardMapping) {
-  if (!window.confirm('Unlink this Trello board? Native ministry tasks stay in Flocki.')) return
+  if (!window.confirm(tr('Unlink this Trello board? Native ministry tasks stay in Flocki.'))) return
   return run(async () => {
     await trelloApi.deleteMapping(mapping.id)
     await loadMappings()
-    notice.value = 'Board mapping unlinked.'
+    notice.value = tr('Board mapping unlinked.')
   })
 }
 
@@ -256,25 +257,25 @@ async function onWizardSaved() {
   wizardOpen.value = false
   editingMappingId.value = null
   await loadMappings()
-  notice.value = 'Board mapping saved. Confirm people, then preview and activate.'
+  notice.value = tr('Board mapping saved. Confirm people, then preview and activate.')
 }
 
 async function onPeopleSaved() {
   peopleMappingId.value = null
-  notice.value = 'People mappings confirmed.'
+  notice.value = tr('People mappings confirmed.')
 }
 
 async function onActivated() {
   previewMapping.value = null
   await loadMappings()
-  notice.value = 'Mapping activation finished.'
+  notice.value = tr('Mapping activation finished.')
 }
 
 function pauseMapping(mapping: TrelloBoardMapping) {
   return run(async () => {
     await trelloApi.pauseMapping(mapping.id)
     await loadMappings()
-    notice.value = 'Board mapping paused.'
+    notice.value = tr('Board mapping paused.')
   })
 }
 
@@ -282,7 +283,7 @@ function resumeMapping(mapping: TrelloBoardMapping) {
   return run(async () => {
     await trelloApi.resumeMapping(mapping.id)
     await loadMappings()
-    notice.value = 'Board mapping resumed.'
+    notice.value = tr('Board mapping resumed.')
   })
 }
 
@@ -290,7 +291,7 @@ function reconcile(mapping: TrelloBoardMapping, full = false) {
   return run(async () => {
     const job = await trelloApi.reconcile(mapping.id, full)
     rememberJob(job)
-    notice.value = full ? 'Full reconciliation queued.' : 'Incremental reconciliation queued.'
+    notice.value = full ? tr('Full reconciliation queued.') : tr('Incremental reconciliation queued.')
   })
 }
 
@@ -298,7 +299,7 @@ function changeConflictPolicy(mapping: TrelloBoardMapping, policy: string) {
   return run(async () => {
     await trelloApi.updateMapping(mapping.id, { conflictPolicy: policy as TrelloConflictPolicy })
     await loadMappings()
-    notice.value = 'Conflict policy saved.'
+    notice.value = tr('Conflict policy saved.')
   })
 }
 
@@ -333,7 +334,7 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
   <main class="app-page tr-page">
     <div class="app-page-section tr-shell">
       <div class="tr-breadcrumb">
-        <RouterLink :to="{ name: 'integrations' }">Integrations</RouterLink>
+        <RouterLink :to="{ name: 'integrations' }">{{ tr('Integrations') }}</RouterLink>
         <span aria-hidden="true">/</span><span>Trello</span>
       </div>
       <header class="tr-header">
@@ -341,40 +342,40 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
           <img :src="trelloMark" alt="" width="48" height="48" />
           <div class="min-w-0">
             <h1>Trello</h1>
-            <p>Connect church Trello accounts and map ministry boards.</p>
+            <p>{{ tr('Connect church Trello accounts and map ministry boards.') }}</p>
           </div>
         </div>
         <span v-if="headerConnection && !loading" class="tr-pill" :data-tone="connectionTone(headerConnection)">
           <span class="tr-dot" aria-hidden="true"></span>{{ connectionLabel(headerConnection) }}
         </span>
         <span v-else-if="state && !loading" class="tr-pill" data-tone="neutral">
-          <span class="tr-dot" aria-hidden="true"></span>Disconnected
+          <span class="tr-dot" aria-hidden="true"></span>{{ tr('Disconnected') }}
         </span>
       </header>
 
-      <div v-if="loading" class="app-panel tr-skeleton" role="status" aria-label="Loading Trello settings">
+      <div v-if="loading" class="app-panel tr-skeleton" role="status" :aria-label="tr('Loading Trello settings')">
         <span class="tr-skeleton-line w-1/3"></span><span class="tr-skeleton-line w-2/3"></span>
         <span class="tr-skeleton-field"></span>
-        <span class="sr-only">Loading Trello settings…</span>
+        <span class="sr-only">{{ tr('Loading Trello settings…') }}</span>
       </div>
       <div v-else-if="loadError" class="app-panel tr-card" role="alert">
         <div class="tr-alert" :data-tone="loadKind === 'operational' ? 'warning' : 'danger'">
-          <p class="font-semibold">{{ loadKind === 'operational' ? 'Operational error' : loadKind === 'permission' ? 'Permission error' : 'Configuration error' }}</p>
+          <p class="font-semibold">{{ loadKind === 'operational' ? tr('Operational error') : loadKind === 'permission' ? tr('Permission error') : tr('Configuration error') }}</p>
           <p>{{ loadError }}</p>
         </div>
-        <button type="button" class="tr-btn mt-4" @click="loadStatus">Try again</button>
+        <button type="button" class="tr-btn mt-4" @click="loadStatus">{{ tr('Try again') }}</button>
       </div>
 
       <template v-else-if="state">
         <div v-if="canManage && (!state.configured || !mappings.length)" class="app-panel tr-progress">
-          <div class="tr-progress-label">Setup checklist</div>
+          <div class="tr-progress-label">{{ tr('Setup checklist') }}</div>
           <ol class="tr-steps" aria-label="Trello setup progress">
             <li v-for="(step, index) in setupSteps" :key="step.label" :class="{ 'tr-step-done': step.done, 'tr-step-current': !step.done && setupSteps.slice(0, index).every(item => item.done) }">
               <span class="tr-step-number" aria-hidden="true">
                 <svg v-if="step.done" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" width="15" height="15"><path d="m5 10 3 3 7-7" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 <template v-else>{{ index + 1 }}</template>
               </span>
-              <span>{{ step.label }}<span v-if="step.done" class="sr-only"> complete</span></span>
+              <span>{{ step.label }}<span v-if="step.done" class="sr-only"> {{ tr('complete') }}</span></span>
             </li>
           </ol>
         </div>
@@ -382,20 +383,20 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
         <nav v-if="canManage" class="tr-tabs" aria-label="Trello settings">
           <button v-for="name in (['Connection', 'Board mapping', 'Conflicts', 'History'] as Tab[])" :key="name" type="button"
             :aria-pressed="tab === name" :class="{ 'tr-tab-active': tab === name }" @click="openTab(name)">
-            <span>{{ name }}</span>
+            <span>{{ tr(name) }}</span>
           </button>
         </nav>
 
         <p v-if="notice" role="status" class="tr-alert" data-tone="success">{{ notice }}</p>
         <p v-if="actionError" role="alert" class="tr-alert" :data-tone="actionKind === 'operational' ? 'warning' : 'danger'">
-          {{ actionKind === 'operational' ? 'Operational error: ' : actionKind === 'configuration' ? 'Configuration error: ' : '' }}{{ actionError }}
+          {{ actionKind === 'operational' ? tr('Operational error: ') : actionKind === 'configuration' ? tr('Configuration error: ') : '' }}{{ actionError }}
         </p>
         <p v-if="pendingConnections.length" class="tr-alert" data-tone="warning">
-          Finish Trello consent, then return here and refresh. Authorisation returns on this church host.
+          {{ tr('Finish Trello consent, then return here and refresh. Authorisation returns on this church host.') }}
         </p>
 
         <div v-if="!canManage" class="app-panel tr-card">
-          <h2>{{ liveConnections.length ? 'Trello connections' : 'No Trello account connected' }}</h2>
+          <h2>{{ liveConnections.length ? 'Trello connections' : tr('No Trello account connected') }}</h2>
           <p class="tr-muted">{{ health.message }}</p>
           <ul v-if="liveConnections.length" class="tr-list" aria-label="Trello connections">
             <li v-for="connection in liveConnections" :key="connection.id || connection.username || 'connection'" class="tr-list-row">
@@ -405,26 +406,26 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
               </div>
             </li>
           </ul>
-          <p class="tr-alert mt-4" data-tone="neutral">An administrator with integration access can connect Trello and map boards.</p>
+          <p class="tr-alert mt-4" data-tone="neutral">{{ tr('An administrator with integration access can connect Trello and map boards.') }}</p>
         </div>
 
         <section v-if="canManage && tab === 'Connection'" class="tr-stack" :aria-busy="busy">
           <div v-if="!liveConnections.length" class="app-panel tr-onboarding">
             <div class="tr-card">
-              <p class="tr-eyebrow">Get started</p>
-              <h2>Connect a Trello account</h2>
-              <p class="tr-muted mt-2">Authorise a church-controlled Trello account. Flocki stores tokens on the server and never shows them here.</p>
+              <p class="tr-eyebrow">{{ tr('Get started') }}</p>
+              <h2>{{ tr('Connect a Trello account') }}</h2>
+              <p class="tr-muted mt-2">{{ tr('Authorise a church-controlled Trello account. Flocki stores tokens on the server and never shows them here.') }}</p>
               <div class="tr-actions">
-                <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="startAuthorisation()">Connect Trello</button>
+                <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="startAuthorisation()">{{ tr('Connect Trello') }}</button>
               </div>
             </div>
             <aside class="tr-guide">
               <div class="tr-guide-icon"><img :src="trelloMark" alt="" width="32" height="32" /></div>
-              <h3>Before you connect</h3>
+              <h3>{{ tr('Before you connect') }}</h3>
               <ol class="tr-instructions">
-                <li><span>1</span><div><strong>Use a church Trello account</strong><p>Sign in with the account that can open the boards you want to map.</p></div></li>
-                <li><span>2</span><div><strong>Approve board access</strong><p>Flocki asks for board read, board write, and offline access. It does not request member emails.</p></div></li>
-                <li><span>3</span><div><strong>Map one board at a time</strong><p>After connecting, map a ministry board to one Trello board and choose column destinations.</p></div></li>
+                <li><span>1</span><div><strong>{{ tr('Use a church Trello account') }}</strong><p>{{ tr('Sign in with the account that can open the boards you want to map.') }}</p></div></li>
+                <li><span>2</span><div><strong>{{ tr('Approve board access') }}</strong><p>{{ tr('Flocki asks for board read, board write, and offline access. It does not request member emails.') }}</p></div></li>
+                <li><span>3</span><div><strong>{{ tr('Map one board at a time') }}</strong><p>{{ tr('After connecting, map a ministry board to one Trello board and choose column destinations.') }}</p></div></li>
               </ol>
             </aside>
           </div>
@@ -433,10 +434,10 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
             <div class="app-panel tr-card">
               <div class="tr-section-header">
                 <div>
-                  <h2>Connected accounts</h2>
-                  <p class="tr-muted mt-1">Each church can keep more than one Trello connection.</p>
+                  <h2>{{ tr('Connected accounts') }}</h2>
+                  <p class="tr-muted mt-1">{{ tr('Each church can keep more than one Trello connection.') }}</p>
                 </div>
-                <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="startAuthorisation()">Connect another account</button>
+                <button type="button" class="tr-btn tr-primary" :disabled="busy" @click="startAuthorisation()">{{ tr('Connect another account') }}</button>
               </div>
               <ul class="tr-list" aria-label="Trello connections">
                 <li v-for="connection in connections" :key="connection.id || connection.username || connection.status" class="tr-list-row">
@@ -450,13 +451,13 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
                   </div>
                   <div class="tr-list-actions">
                     <span class="tr-pill" :data-tone="connectionTone(connection)">{{ connectionLabel(connection) }}</span>
-                    <button v-if="connection.status === 'connected' || connection.status === 'degraded'" type="button" class="tr-btn tr-small" :disabled="busy" @click="pause(connection)">Pause</button>
-                    <button v-if="connection.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="resume(connection)">Resume</button>
-                    <button v-if="['connected', 'degraded', 'paused'].includes(connection.status)" type="button" class="tr-btn tr-small" :disabled="busy" @click="refresh(connection)">Refresh</button>
-                    <button v-if="connection.status === 'reauthorisation_required' || connection.status === 'pending'" type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="startAuthorisation(connection.id || undefined)">Reauthorise</button>
-                    <button v-if="connection.status !== 'disconnected'" type="button" class="tr-btn tr-small" :disabled="busy" @click="revoke(connection)">Revoke</button>
-                    <button v-if="connection.status !== 'disconnected'" type="button" class="tr-btn tr-small tr-danger" :disabled="busy" @click="disconnect(connection)">Disconnect</button>
-                    <button v-if="connection.status === 'disconnected'" type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="startAuthorisation()">Connect again</button>
+                    <button v-if="connection.status === 'connected' || connection.status === 'degraded'" type="button" class="tr-btn tr-small" :disabled="busy" @click="pause(connection)">{{ tr('Pause') }}</button>
+                    <button v-if="connection.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="resume(connection)">{{ tr('Resume') }}</button>
+                    <button v-if="['connected', 'degraded', 'paused'].includes(connection.status)" type="button" class="tr-btn tr-small" :disabled="busy" @click="refresh(connection)">{{ tr('Refresh') }}</button>
+                    <button v-if="connection.status === 'reauthorisation_required' || connection.status === 'pending'" type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="startAuthorisation(connection.id || undefined)">{{ tr('Reauthorise') }}</button>
+                    <button v-if="connection.status !== 'disconnected'" type="button" class="tr-btn tr-small" :disabled="busy" @click="revoke(connection)">{{ tr('Revoke') }}</button>
+                    <button v-if="connection.status !== 'disconnected'" type="button" class="tr-btn tr-small tr-danger" :disabled="busy" @click="disconnect(connection)">{{ tr('Disconnect') }}</button>
+                    <button v-if="connection.status === 'disconnected'" type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="startAuthorisation()">{{ tr('Connect again') }}</button>
                   </div>
                 </li>
               </ul>
@@ -488,26 +489,26 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
           <div v-else class="app-panel tr-card">
             <div class="tr-section-header">
               <div>
-                <h2>Mapped boards</h2>
-                <p class="tr-muted mt-1">One ministry board maps to one Trello board. Unmapped lists and columns stay valid.</p>
+                <h2>{{ tr('Mapped boards') }}</h2>
+                <p class="tr-muted mt-1">{{ tr('One ministry board maps to one Trello board. Unmapped lists and columns stay valid.') }}</p>
               </div>
               <button type="button" class="tr-btn tr-primary" :disabled="busy || !liveConnections.some(item => ['connected', 'degraded', 'paused'].includes(item.status))" @click="openWizard()">
-                Map a board
+                {{ tr('Map a board') }}
               </button>
             </div>
             <p v-if="mappingsError" role="alert" class="tr-alert mt-4" data-tone="danger">{{ mappingsError }}</p>
-            <p v-else-if="mappingLoading && !mappings.length" class="tr-empty" role="status">Loading board mappings…</p>
+            <p v-else-if="mappingLoading && !mappings.length" class="tr-empty" role="status">{{ tr('Loading board mappings…') }}</p>
             <div v-else-if="!mappings.length" class="tr-empty">
-              <strong>No ministry boards are mapped yet.</strong>
-              <p>Connect Trello, then map a ministry board to a Trello board.</p>
+              <strong>{{ tr('No ministry boards are mapped yet.') }}</strong>
+              <p>{{ tr('Connect Trello, then map a ministry board to a Trello board.') }}</p>
             </div>
-            <ul v-else class="tr-list" aria-label="Mapped Trello boards">
+            <ul v-else class="tr-list" :aria-label="tr('Mapped Trello boards')">
               <li v-for="mapping in mappings" :key="mapping.id" class="tr-list-row">
                 <div class="tr-list-icon"><img :src="trelloMark" alt="" width="25" height="25" /></div>
                 <div class="tr-list-main">
                   <p class="font-semibold text-slate-800 break-words">{{ ministryName(mapping.ministryId) }} → {{ mapping.trelloBoardName || mapping.trelloBoardId }}</p>
-                  <p class="tr-help">{{ DIRECTION_LABELS[mapping.direction] }} · {{ mapping.columns.length }} mapped {{ mapping.columns.length === 1 ? 'list' : 'lists' }} · {{ mappingStatusLabel(mapping.status) }}</p>
-                  <label class="tr-help" :for="'conflict-policy-' + mapping.id">Conflict policy</label>
+                  <p class="tr-help">{{ DIRECTION_LABELS[mapping.direction] }} · {{ mapping.columns.length }} {{ tr('mapped') }} {{ mapping.columns.length === 1 ? 'list' : 'lists' }} · {{ mappingStatusLabel(mapping.status) }}</p>
+                  <label class="tr-help" :for="'conflict-policy-' + mapping.id">{{ tr('Conflict policy') }}</label>
                   <select
                     :id="'conflict-policy-' + mapping.id"
                     class="app-field tr-input tr-policy"
@@ -519,14 +520,14 @@ onUnmounted(() => window.removeEventListener('focus', refreshExternal))
                   </select>
                 </div>
                 <div class="tr-list-actions">
-                  <button type="button" class="tr-btn tr-small" :disabled="busy" @click="openWizard(mapping.id)">Edit mapping</button>
-                  <button type="button" class="tr-btn tr-small" :disabled="busy" @click="openPeople(mapping)">People</button>
-                  <button v-if="mapping.status === 'draft' || mapping.status === 'importing'" type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="openPreview(mapping)">Preview and activate</button>
-                  <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="pauseMapping(mapping)">Pause mapping</button>
-                  <button v-if="mapping.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="resumeMapping(mapping)">Resume mapping</button>
-                  <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping)">Reconcile</button>
-                  <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping, true)">Full reconcile</button>
-                  <button type="button" class="tr-btn tr-small tr-danger" :disabled="busy" @click="unlink(mapping)">Unlink</button>
+                  <button type="button" class="tr-btn tr-small" :disabled="busy" @click="openWizard(mapping.id)">{{ tr('Edit mapping') }}</button>
+                  <button type="button" class="tr-btn tr-small" :disabled="busy" @click="openPeople(mapping)">{{ tr('People') }}</button>
+                  <button v-if="mapping.status === 'draft' || mapping.status === 'importing'" type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="openPreview(mapping)">{{ tr('Preview and activate') }}</button>
+                  <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="pauseMapping(mapping)">{{ tr('Pause mapping') }}</button>
+                  <button v-if="mapping.status === 'paused'" type="button" class="tr-btn tr-small" :disabled="busy" @click="resumeMapping(mapping)">{{ tr('Resume mapping') }}</button>
+                  <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping)">{{ tr('Reconcile') }}</button>
+                  <button v-if="mapping.status === 'active'" type="button" class="tr-btn tr-small" :disabled="busy" @click="reconcile(mapping, true)">{{ tr('Full reconcile') }}</button>
+                  <button type="button" class="tr-btn tr-small tr-danger" :disabled="busy" @click="unlink(mapping)">{{ tr('Unlink') }}</button>
                 </div>
               </li>
             </ul>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import { inject, ref, watch } from "vue";
 import { useRoute } from "vue-router";
 import type { AxiosInstance } from "axios";
@@ -25,7 +26,7 @@ watch(() => route.params.entryId, async (id, _, onCleanup) => {
     });
     if (!controller.signal.aborted) detail.value = data;
   } catch {
-    if (!controller.signal.aborted) error.value = "This step is unavailable. It may have ended or your access may have changed.";
+    if (!controller.signal.aborted) error.value = tr('This step is unavailable. It may have ended or your access may have changed.');
   }
 }, { immediate: true });
 </script>
@@ -33,12 +34,12 @@ watch(() => route.params.entryId, async (id, _, onCleanup) => {
 <template>
   <section class="app-page" aria-live="polite">
     <article v-if="detail" class="max-w-xl rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-      <p class="text-sm font-semibold text-sky-800">{{ detail.flow }} · Read only</p>
+      <p class="text-sm font-semibold text-sky-800">{{ detail.flow }} {{ tr('· Read only') }}</p>
       <h1 class="mt-2 text-2xl font-bold text-slate-900">{{ detail.step }}</h1>
       <p class="mt-1 text-lg">{{ detail.person }}</p>
-      <p v-if="detail.due" class="mt-3">Due {{ new Date(detail.due + 'T12:00:00').toLocaleDateString(undefined, { dateStyle: 'medium' }) }}</p>
+      <p v-if="detail.due" class="mt-3">{{ tr('Due') }} {{ new Date(detail.due + 'T12:00:00').toLocaleDateString(formatLocale, { dateStyle: 'medium' }) }}</p>
       <p class="mt-4 whitespace-pre-wrap break-words">{{ detail.instructions }}</p>
     </article>
-    <p v-else>{{ error || "Loading step…" }}</p>
+    <p v-else>{{ error || tr('Loading step…') }}</p>
   </section>
 </template>

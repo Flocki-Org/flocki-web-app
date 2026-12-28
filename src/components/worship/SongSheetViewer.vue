@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { openPdfDocument, renderPdfPage, stepZoom } from './pdfDocument'
@@ -130,37 +131,37 @@ watch(zoom, async () => {
       <header class="flex flex-wrap items-center gap-2 border-b border-white/10 bg-slate-950/90 px-3 py-2.5 text-white sm:px-5">
         <div class="min-w-0 grow">
           <p class="truncate text-sm font-semibold">{{ title }}</p>
-          <p class="text-xs text-slate-400">{{ pageLabel || 'Song sheet' }}</p>
+          <p class="text-xs text-slate-400">{{ pageLabel || tr('Song sheet') }}</p>
         </div>
         <div class="flex items-center gap-1 rounded-full bg-white/10 p-1">
-          <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-lg leading-none text-white/90 hover:bg-white/10 disabled:opacity-40" :disabled="zoom <= 0.75" aria-label="Zoom out" @click="changeZoom(-1)">−</button>
+          <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-lg leading-none text-white/90 hover:bg-white/10 disabled:opacity-40" :disabled="zoom <= 0.75" :aria-label="tr('Zoom out')" @click="changeZoom(-1)">−</button>
           <span class="min-w-12 text-center text-xs font-medium tabular-nums text-slate-200">{{ zoomLabel }}</span>
-          <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-lg leading-none text-white/90 hover:bg-white/10 disabled:opacity-40" :disabled="zoom >= 2" aria-label="Zoom in" @click="changeZoom(1)">+</button>
+          <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-lg leading-none text-white/90 hover:bg-white/10 disabled:opacity-40" :disabled="zoom >= 2" :aria-label="tr('Zoom in')" @click="changeZoom(1)">+</button>
         </div>
         <div class="flex items-center gap-1 rounded-full bg-white/10 p-1">
-          <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/90 hover:bg-white/10 disabled:opacity-40" :disabled="currentPage <= 1" aria-label="Previous page" @click="goToPage(currentPage - 1)">‹</button>
-          <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/90 hover:bg-white/10 disabled:opacity-40" :disabled="currentPage >= pageCount" aria-label="Next page" @click="goToPage(currentPage + 1)">›</button>
+          <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/90 hover:bg-white/10 disabled:opacity-40" :disabled="currentPage <= 1" :aria-label="tr('Previous page')" @click="goToPage(currentPage - 1)">‹</button>
+          <button type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/90 hover:bg-white/10 disabled:opacity-40" :disabled="currentPage >= pageCount" :aria-label="tr('Next page')" @click="goToPage(currentPage + 1)">›</button>
         </div>
-        <a :href="src" target="_blank" rel="noopener noreferrer" class="rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 no-underline hover:bg-white/10">Open in new tab</a>
-        <a :href="src" :download="title.replaceAll(' ', '-') + '.pdf'" class="rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 no-underline hover:bg-white/10">Download</a>
-        <button ref="closeButton" type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/90 hover:bg-white/10" aria-label="Close viewer" @click="emit('close')">
+        <a :href="src" target="_blank" rel="noopener noreferrer" class="rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 no-underline hover:bg-white/10">{{ tr('Open in new tab') }}</a>
+        <a :href="src" :download="title.replaceAll(' ', '-') + '.pdf'" class="rounded-full px-3 py-1.5 text-xs font-medium text-slate-200 no-underline hover:bg-white/10">{{ tr('Download') }}</a>
+        <button ref="closeButton" type="button" class="inline-flex h-8 w-8 items-center justify-center rounded-full text-white/90 hover:bg-white/10" :aria-label="tr('Close viewer')" @click="emit('close')">
           <svg class="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M19,6.41L17.59,5L12,10.59L6.41,5L5,6.41L10.59,12L5,17.59L6.41,19L12,13.41L17.59,19L19,17.59L13.41,12L19,6.41Z" /></svg>
         </button>
       </header>
 
       <div ref="stage" class="relative grow overflow-auto px-4 py-8 sm:px-8" @scroll.passive="updateCurrentPage">
-        <p v-if="loading" role="status" class="flex h-full items-center justify-center text-sm text-slate-300">Loading song sheet…</p>
-        <p v-else-if="failed" role="alert" class="flex h-full items-center justify-center text-sm text-rose-200">Couldn't open this PDF.</p>
+        <p v-if="loading" role="status" class="flex h-full items-center justify-center text-sm text-slate-300">{{ tr('Loading song sheet…') }}</p>
+        <p v-else-if="failed" role="alert" class="flex h-full items-center justify-center text-sm text-rose-200">{{ tr('Couldn\'t open this PDF.') }}</p>
         <div v-else class="mx-auto flex w-fit flex-col items-center gap-5">
           <canvas
             v-for="page in pageCount"
             :key="page"
             :ref="el => { if (el) pages[page - 1] = el as HTMLCanvasElement }"
             class="rounded-sm bg-white shadow-[0_18px_50px_rgba(0,0,0,0.35)]"
-            :aria-label="'Page ' + page + ' of ' + title"
+            :aria-label="tr('Page ') + page + tr(' of ') + title"
           />
         </div>
-        <p v-if="rendering && !loading" class="pointer-events-none absolute right-4 top-4 rounded-full bg-slate-950/70 px-2.5 py-1 text-xs text-slate-200">Updating…</p>
+        <p v-if="rendering && !loading" class="pointer-events-none absolute right-4 top-4 rounded-full bg-slate-950/70 px-2.5 py-1 text-xs text-slate-200">{{ tr('Updating…') }}</p>
       </div>
     </div>
   </Teleport>

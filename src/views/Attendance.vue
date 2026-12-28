@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
 import { onBeforeRouteLeave, useRoute } from "vue-router";
 import { axios } from "@/axios";
@@ -50,7 +51,7 @@ const end = ref(until);
 const path = (m: Meeting) => "/attendance/" + m.key.replace(":", "/");
 const date = computed(
   () =>
-    dayjs(current.value?.date).format("ddd, D MMM YYYY") +
+    dayjs(current.value?.date).locale(language.value).format("ddd, D MMM YYYY") +
     " · " +
     (current.value?.time?.slice(0, 5) || "All day"),
 );
@@ -97,7 +98,7 @@ const failure = (e: unknown) => {
   error.value =
     typeof detail === "string"
       ? detail
-      : "Could not save or load attendance. Please retry.";
+      : tr('Could not save or load attendance. Please retry.');
 };
 async function load(older = false) {
   busy.value = true;
@@ -208,7 +209,7 @@ async function leave() {
     await save("save");
     if (dirty.value) return;
   }
-  if (!dirty.value || window.confirm("Discard unsaved changes?")) {
+  if (!dirty.value || window.confirm(tr('Discard unsaved changes?'))) {
     clearTimeout(timer);
     current.value = undefined;
     dirty.value = false;
@@ -220,7 +221,7 @@ async function leave() {
   }
 }
 onBeforeRouteLeave(
-  () => !dirty.value || window.confirm("Discard unsaved changes?"),
+  () => !dirty.value || window.confirm(tr('Discard unsaved changes?')),
 );
 let timer: ReturnType<typeof setTimeout>;
 onUnmounted(() => clearTimeout(timer));
@@ -409,7 +410,7 @@ function adjust(p: Member) {
   const i = m.members.findIndex((x) => x.id === p.id);
   if (i < 0) {
     if (r.extra.some((a) => a.personId === p.id)) {
-      error.value = "Remove this person from other attendees first.";
+      error.value = tr('Remove this person from other attendees first.');
       return;
     }
     m.members.push(p);
@@ -435,7 +436,7 @@ function add(person?: Member, previous?: Member) {
       (v) => v.name.toLowerCase() === visitor.value.trim().toLowerCase(),
     ) &&
     !window.confirm(
-      "This name already exists. Add a different visitor with the same name?",
+      tr('This name already exists. Add a different visitor with the same name?'),
     )
   )
     return;
@@ -457,7 +458,7 @@ function add(person?: Member, previous?: Member) {
           (previous && e.visitorId === previous.id),
       )
     ) {
-      error.value = "Already on the register";
+      error.value = tr('Already on the register');
       return;
     }
     if (replaceGuest.value !== "no") {
@@ -483,8 +484,8 @@ async function convert(person?: Member) {
   if (
     !window.confirm(
       person
-        ? "Link visits to " + person.name + "?"
-        : "Create a People profile for " +
+        ? tr('Link visits to ') + person.name + "?"
+        : tr('Create a People profile for ') +
             visitor.value +
             " and link these visits?",
     )
@@ -507,7 +508,7 @@ async function convert(person?: Member) {
 }
 
 function discard() {
-  if (window.confirm("Discard this correction and keep the completed report?"))
+  if (window.confirm(tr('Discard this correction and keep the completed report?')))
     void save("discard");
 }
 </script>
@@ -517,18 +518,18 @@ function discard() {
       <div class="alert spread" v-if="error" role="alert">
         {{ error }}
         <button v-if="dirty" :disabled="busy || saving" @click="save('save')">
-          Retry save
+          {{ tr('Retry save') }}
         </button>
         <button
           v-else-if="!current"
           :disabled="busy"
           @click="load(!!rows.length)"
         >
-          Retry
+          {{ tr('Retry') }}
         </button>
         <button
           v-else
-          aria-label="Dismiss"
+          :aria-label="tr('Dismiss')"
           class="icon-only"
           @click="error = ''"
         >
@@ -551,7 +552,7 @@ function discard() {
         <header class="meeting-head">
           <div class="spread">
             <button :disabled="busy || saving" @click="leave">
-              ← Attendance
+              {{ tr('← Attendance') }}
             </button>
             <div class="inline-info">
               <span
@@ -570,8 +571,8 @@ function discard() {
               <button
                 v-if="current.manage && current.mode !== 'off'"
                 class="icon-only"
-                aria-label="Meeting options"
-                title="Meeting options"
+                :aria-label="tr('Meeting options')"
+                :title="tr('Meeting options')"
                 :disabled="busy"
                 @click="show('Meeting options')"
               >
@@ -590,10 +591,9 @@ function discard() {
           </p>
         </header>
         <section v-if="current.mode === 'off'" class="card pad stack">
-          <h2>Tracking off</h2>
+          <h2>{{ tr('Tracking off') }}</h2>
           <p>
-            Enable attendance for this meeting only. Other dates will stay
-            unchanged.
+            {{ tr('Enable attendance for this meeting only. Other dates will stay unchanged.') }}
           </p>
           <button
             v-if="current.manage"
@@ -601,21 +601,21 @@ function discard() {
             :disabled="busy"
             @click="save('enable')"
           >
-            Enable attendance for this date
+            {{ tr('Enable attendance for this date') }}
           </button>
         </section>
         <section v-else-if="!editing" class="card pad report">
           <div class="spread">
-            <h2>Meeting report</h2>
+            <h2>{{ tr('Meeting report') }}</h2>
             <button
               v-if="current.manage"
-              aria-label="Correct attendance"
+              :aria-label="tr('Correct attendance')"
               @click="
                 editing = true;
                 focusHeading();
               "
             >
-              <Icon name="edit" />Correct
+              <Icon name="edit" />{{ tr('Correct') }}
             </button>
           </div>
           <AttendanceSummary
@@ -630,10 +630,10 @@ function discard() {
               <section class="card roster" v-if="current.mode === 'group'">
                 <div class="spread roster-title">
                   <h2>
-                    Regulars <span>· {{ data.marks.length }}</span>
+                    {{ tr('Regulars') }} <span>· {{ data.marks.length }}</span>
                   </h2>
                   <button v-if="onlyUnmarked" @click="subset = undefined">
-                    See all {{ data.marks.length }}
+                    {{ tr('See all') }} {{ data.marks.length }}
                   </button>
                   <button
                     v-else-if="
@@ -641,7 +641,7 @@ function discard() {
                     "
                     @click="unmarked"
                   >
-                    {{ stats.unmarked }} unmarked
+                    {{ stats.unmarked }} {{ tr('unmarked') }}
                   </button>
                 </div>
                 <label
@@ -650,19 +650,19 @@ function discard() {
                   ><Icon name="search" /><input
                     type="search"
                     v-model="rosterSearch"
-                    aria-label="Find a regular"
-                    placeholder="Find a regular"
+                    :aria-label="tr('Find a regular')"
+                    :placeholder="tr('Find a regular')"
                 /></label>
                 <div class="spread bulk" v-if="data.marks.length">
                   <span v-if="rosterSearch.trim()"
-                    >Clear search to mark everyone else.</span
+                    >{{ tr('Clear search to mark everyone else.') }}</span
                   >
                   <button v-else-if="stats.unmarked" @click="bulk">
-                    <Icon name="tick" />Mark remaining
-                    {{ stats.unmarked }} present
+                    <Icon name="tick" />{{ tr('Mark remaining') }}
+                    {{ stats.unmarked }} {{ tr('present') }}
                   </button>
                   <span v-else class="inline-info saved"
-                    ><Icon name="tick" />Everyone marked</span
+                    ><Icon name="tick" />{{ tr('Everyone marked') }}</span
                   >
                   <button
                     v-if="undo"
@@ -672,21 +672,21 @@ function discard() {
                       changed();
                     "
                   >
-                    <Icon name="undo" />Undo
+                    <Icon name="undo" />{{ tr('Undo') }}
                   </button>
                 </div>
-                <div class="matrix" role="table" aria-label="Group register">
+                <div class="matrix" role="table" :aria-label="tr('Group register')">
                   <div
                     v-if="roster.length"
                     role="row"
                     class="mark-row headings"
                   >
-                    <span role="columnheader">Name</span
+                    <span role="columnheader">{{ tr('Name') }}</span
                     ><span
                       role="columnheader"
                       v-for="label in labels.slice(1)"
                       :key="label"
-                      >{{ label }}</span
+                      >{{ tr(label) }}</span
                     >
                   </div>
                   <div
@@ -701,7 +701,7 @@ function discard() {
                     <div v-for="n in [1, 2, 3]" role="cell" :key="n">
                       <button
                         :class="'mark mark-' + n"
-                        :aria-label="person.name + ', ' + labels[n]"
+                        :aria-label="person.name + ', ' + tr(labels[n])"
                         :aria-pressed="data.marks[i] === n"
                         @click="mark(i, n)"
                       >
@@ -719,10 +719,10 @@ function discard() {
                 <p v-if="!roster.length" class="blank">
                   {{
                     !data.marks.length
-                      ? "No regulars listed for this date."
+                      ? tr('No regulars listed for this date.')
                       : rosterSearch
-                        ? "No matching names."
-                        : "Everyone marked."
+                        ? tr('No matching names.')
+                        : tr('Everyone marked.')
                   }}
                   <button
                     v-if="
@@ -730,7 +730,7 @@ function discard() {
                     "
                     @click="show('Check group list')"
                   >
-                    Check group list
+                    {{ tr('Check group list') }}
                   </button>
                 </p>
               </section>
@@ -738,19 +738,19 @@ function discard() {
                 class="card pad stack"
                 v-if="['room', 'both'].includes(current.mode)"
               >
-                <h2><label for="room-total">Everyone in the room</label></h2>
+                <h2><label for="room-total">{{ tr('Everyone in the room') }}</label></h2>
                 <p>
-                  Include all
+                  {{ tr('Include all') }}
                   {{
-                    current.mode === "both" ? "named attendees and " : ""
-                  }}guests in this total.
+                    current.mode === "both" ? tr('named attendees and ') : ""
+                  }}{{ tr('guests in this total.') }}
                 </p>
                 <input
                   id="room-total"
                   ref="headcount"
                   class="field"
                   type="number"
-                  placeholder="Enter headcount"
+                  :placeholder="tr('Enter headcount')"
                   min="0"
                   max="999999"
                   inputmode="numeric"
@@ -766,18 +766,17 @@ function discard() {
                   role="alert"
                   class="alert"
                 >
-                  Enter a whole number from {{ stats.minimum }} to 999,999.
+                  {{ tr('Enter a whole number from') }} {{ stats.minimum }} {{ tr('to 999,999.') }}
                 </p>
                 <div class="spread rule" v-if="current.mode === 'room'">
                   <div>
-                    <b>Guests</b
+                    <b>{{ tr('Guests') }}</b
                     ><small
-                      >{{ data.anonymous }} included · {{ data.first }} first
-                      time at church</small
+                      >{{ data.anonymous }} {{ tr('included ·') }} {{ data.first }} {{ tr('first time at church') }}</small
                     >
                   </div>
                   <button @click="show('Anonymous guests')">
-                    {{ data.anonymous ? "Edit count" : "Count guests" }}
+                    {{ data.anonymous ? tr('Edit count') : tr('Count guests') }}
                   </button>
                 </div>
               </section>
@@ -793,18 +792,18 @@ function discard() {
                 <h2>
                   {{
                     current.mode === "names"
-                      ? "Named attendees"
+                      ? tr('Named attendees')
                       : current.mode === "group"
-                        ? "Other attendees"
-                        : "Names and guests"
+                        ? tr('Other attendees')
+                        : tr('Names and guests')
                   }}
                 </h2>
                 <p v-if="!data.extra.length && !data.anonymous" class="hint">
-                  Use Add to record
+                  {{ tr('Use Add to record') }}
                   {{
                     current.mode === "names"
-                      ? "people by name"
-                      : "names or anonymous guests"
+                      ? tr('people by name')
+                      : tr('names or anonymous guests')
                   }}.
                 </p>
                 <div class="spread entry" v-for="(a, i) in data.extra" :key="i">
@@ -812,10 +811,10 @@ function discard() {
                     <b>{{ a.name }}</b
                     ><small>{{
                       a.personId
-                        ? "In Flocki"
+                        ? tr('In Flocki')
                         : a.first
-                          ? "Named visitor · First visit"
-                          : "Named visitor"
+                          ? tr('Named visitor · First visit')
+                          : tr('Named visitor')
                     }}</small>
                   </div>
                   <button
@@ -828,11 +827,11 @@ function discard() {
                     "
                     @click="link(a)"
                   >
-                    Convert to person
+                    {{ tr('Convert to person') }}
                   </button>
                   <button
                     class="icon-only"
-                    :aria-label="'Remove ' + a.name"
+                    :aria-label="tr('Remove ') + a.name"
                     @click="
                       data.extra.splice(i, 1);
                       changed();
@@ -843,17 +842,17 @@ function discard() {
                 </div>
                 <div v-if="data.anonymous" class="spread entry">
                   <div>
-                    {{ data.anonymous }} anonymous
+                    {{ data.anonymous }} {{ tr('anonymous') }}
                     {{ data.anonymous === 1 ? "guest" : "guests"
-                    }}<small>{{ data.first }} first time at church</small>
+                    }}<small>{{ data.first }} {{ tr('first time at church') }}</small>
                   </div>
-                  <button @click="show('Anonymous guests')">Edit count</button>
+                  <button @click="show('Anonymous guests')">{{ tr('Edit count') }}</button>
                 </div>
               </section>
               <section class="card pad">
                 <label for="meeting-note" class="inline-info"
-                  ><Icon name="note" /><b>Meeting note</b>
-                  <small>Optional</small></label
+                  ><Icon name="note" /><b>{{ tr('Meeting note') }}</b>
+                  <small>{{ tr('Optional') }}</small></label
                 >
                 <textarea
                   class="field"
@@ -863,18 +862,18 @@ function discard() {
                   v-model="data.note"
                   @input="changed"
                 ></textarea>
-                <small>Included in the private meeting report.</small>
+                <small>{{ tr('Included in the private meeting report.') }}</small>
               </section>
             </div>
             <aside class="side">
               <div class="live-panel">
-                <h2>Attendance</h2>
+                <h2>{{ tr('Attendance') }}</h2>
                 <AttendanceSummary :meeting="current" :register="data" live />
               </div>
               <div class="actions">
                 <button v-if="stats.unmarked" class="tally" @click="jump">
                   <b>{{ attendanceTotalLabel(data, current.mode) }}</b
-                  ><span>{{ stats.unmarked }} unmarked ↑</span>
+                  ><span>{{ stats.unmarked }} {{ tr('unmarked ↑') }}</span>
                 </button>
                 <span v-else class="tally"
                   ><b>{{ attendanceTotalLabel(data, current.mode) }}</b></span
@@ -882,13 +881,13 @@ function discard() {
                 <button
                   v-if="current.mode !== 'room'"
                   class="add"
-                  aria-label="Add attendee"
+                  :aria-label="tr('Add attendee')"
                   @click="show('Add attendee')"
                 >
-                  <Icon name="add" />Add<span>attendee</span>
+                  <Icon name="add" />{{ tr('Add') }}<span>{{ tr('attendee') }}</span>
                 </button>
                 <button class="action" @click="show('Review')">
-                  Review<span>attendance</span><Icon name="arrow" />
+                  {{ tr('Review') }}<span>{{ tr('attendance') }}</span><Icon name="arrow" />
                 </button>
               </div>
             </aside>
@@ -905,7 +904,7 @@ function discard() {
                 ].includes(panel) && current.mode !== 'room'
               "
               class="icon-only"
-              aria-label="Back to add attendee"
+              :aria-label="tr('Back to add attendee')"
               @click="show('Add attendee')"
             >
               ←
@@ -915,7 +914,7 @@ function discard() {
             </h2>
             <button
               class="icon-only"
-              aria-label="Close"
+              :aria-label="tr('Close')"
               @click="dialog?.close()"
             >
               <Icon name="cross" />
@@ -930,7 +929,7 @@ function discard() {
               </div>
               <AttendanceSummary :meeting="current" :register="data" review />
               <button v-if="stats.unmarked" class="action" @click="jump">
-                Show {{ stats.unmarked }} unmarked
+                {{ tr('Show') }} {{ stats.unmarked }} {{ tr('unmarked') }}
               </button>
               <button
                 v-else-if="!stats.roomValid"
@@ -940,15 +939,14 @@ function discard() {
                   headcount?.focus();
                 "
               >
-                Check headcount · minimum {{ stats.minimum }}
+                {{ tr('Check headcount · minimum') }} {{ stats.minimum }}
               </button>
               <template v-else>
                 <label v-if="stats.total === 0" class="check"
-                  ><input type="checkbox" v-model="confirmed" />Confirm nobody
-                  attended</label
+                  ><input type="checkbox" v-model="confirmed" />{{ tr('Confirm nobody attended') }}</label
                 >
                 <label v-if="current.published"
-                  >Reason for correction<input
+                  >{{ tr('Reason for correction') }}<input
                     class="field"
                     maxlength="300"
                     v-model="reason"
@@ -963,7 +961,7 @@ function discard() {
                   "
                   @click="save('complete')"
                 >
-                  {{ busy ? "Submitting…" : "Complete attendance" }}
+                  {{ busy ? tr('Submitting…') : tr('Complete attendance') }}
                 </button>
               </template>
             </template>
@@ -974,7 +972,7 @@ function discard() {
                 @click="show('Check group list')"
               >
                 <Icon name="register" /><span class="grow"
-                  >Check group list for this date</span
+                  >{{ tr('Check group list for this date') }}</span
                 ><Icon name="next" />
               </button>
               <button
@@ -983,8 +981,8 @@ function discard() {
                 @click="show('Helpers')"
               >
                 <Icon name="people" /><span class="grow"
-                  >Manage helpers<small v-if="dirty || saving"
-                    >Available when your draft is saved.</small
+                  >{{ tr('Manage helpers') }}<small v-if="dirty || saving"
+                    >{{ tr('Available when your draft is saved.') }}</small
                   ></span
                 ><Icon name="next" />
               </button>
@@ -994,7 +992,7 @@ function discard() {
                 v-if="editing && current.published"
                 @click="discard"
               >
-                Discard correction
+                {{ tr('Discard correction') }}
               </button>
             </div>
             <div v-else-if="panel === 'Add attendee'">
@@ -1016,25 +1014,24 @@ function discard() {
                   "
                 />
                 <span class="grow"
-                  >{{ option
-                  }}<small>{{
+                  >{{ tr(option) }}<small>{{
                     option === "Named visitor"
-                      ? "Find a returning visitor or enter a name."
+                      ? tr('Find a returning visitor or enter a name.')
                       : option === "Anonymous guests"
-                        ? "Count guests without adding names."
-                        : "Search for a person by name."
+                        ? tr('Count guests without adding names.')
+                        : tr('Search for a person by name.')
                   }}</small></span
                 ><Icon name="next" />
               </button>
             </div>
             <template v-else-if="panel === 'Anonymous guests'">
-              <p>Count only guests whose names aren’t on this register.</p>
+              <p>{{ tr('Count only guests whose names aren’t on this register.') }}</p>
               <div class="spread">
-                <label for="guest-total">Guests</label>
+                <label for="guest-total">{{ tr('Guests') }}</label>
                 <div class="stepper">
                   <button
                     :disabled="guestCount <= 0"
-                    aria-label="Decrease anonymous guests"
+                    :aria-label="tr('Decrease anonymous guests')"
                     @click="guestCount--"
                   >
                     −
@@ -1049,7 +1046,7 @@ function discard() {
                   />
                   <button
                     :disabled="guestCount >= 999999"
-                    aria-label="Increase anonymous guests"
+                    :aria-label="tr('Increase anonymous guests')"
                     @click="guestCount++"
                   >
                     +
@@ -1057,11 +1054,11 @@ function discard() {
                 </div>
               </div>
               <div class="spread">
-                <label for="first-guests">Of these, first time at church</label>
+                <label for="first-guests">{{ tr('Of these, first time at church') }}</label>
                 <div class="stepper">
                   <button
                     :disabled="firstCount <= 0"
-                    aria-label="Decrease first visits"
+                    :aria-label="tr('Decrease first visits')"
                     @click="firstCount--"
                   >
                     −
@@ -1076,7 +1073,7 @@ function discard() {
                   />
                   <button
                     :disabled="firstCount >= guestCount"
-                    aria-label="Increase first visits"
+                    :aria-label="tr('Increase first visits')"
                     @click="firstCount++"
                   >
                     +
@@ -1084,13 +1081,13 @@ function discard() {
                 </div>
               </div>
               <p class="alert" v-if="!guestValid">
-                Use whole numbers. First visits cannot exceed the guest count.
+                {{ tr('Use whole numbers. First visits cannot exceed the guest count.') }}
               </p>
               <p v-else class="info">
                 {{
                   ["room", "both"].includes(current.mode)
-                    ? "Include these guests in your room total."
-                    : "Total attended · " +
+                    ? tr('Include these guests in your room total.')
+                    : tr('Total attended · ') +
                       (stats.minimum - data.anonymous + guestCount)
                 }}
               </p>
@@ -1099,7 +1096,7 @@ function discard() {
                 :disabled="!guestValid"
                 @click="applyGuests"
               >
-                Save guest count
+                {{ tr('Save guest count') }}
               </button>
             </template>
             <template v-else>
@@ -1108,27 +1105,27 @@ function discard() {
                   ['Named visitor', 'Already in Flocki'].includes(panel) &&
                   data.anonymous
                 "
-                >How should this person be counted?
+                >{{ tr('How should this person be counted?') }}
                 <select class="field" v-model="replaceGuest">
-                  <option value="no">Additional attendee</option>
+                  <option value="no">{{ tr('Additional attendee') }}</option>
                   <option value="first" v-if="data.first">
-                    Replace anonymous first visit
+                    {{ tr('Replace anonymous first visit') }}
                   </option>
                   <option value="other" v-if="data.anonymous > data.first">
-                    Replace other anonymous guest
+                    {{ tr('Replace other anonymous guest') }}
                   </option>
                 </select></label
               >
               <template v-if="panel === 'Named visitor'">
                 <label
-                  >Full name<input
+                  >{{ tr('Full name') }}<input
                     class="field"
                     maxlength="100"
                     v-model="visitor"
-                    placeholder="Find or add a visitor"
+                    :placeholder="tr('Find or add a visitor')"
                 /></label>
                 <div v-if="returning.length">
-                  <h3>Returning visitors</h3>
+                  <h3>{{ tr('Returning visitors') }}</h3>
                   <button
                     class="item"
                     v-for="p in returning"
@@ -1140,40 +1137,38 @@ function discard() {
                   </button>
                 </div>
                 <label v-if="replaceGuest === 'no'" class="check"
-                  ><input type="checkbox" v-model="first" />First time at
-                  church</label
+                  ><input type="checkbox" v-model="first" />{{ tr('First time at church') }}</label
                 >
                 <button
                   class="action"
                   :disabled="!visitor.trim()"
                   @click="add()"
                 >
-                  Add visitor
+                  {{ tr('Add visitor') }}
                 </button>
               </template>
               <template v-else>
                 <p v-if="panel === 'Helpers'">
-                  Helpers can record attendance for this date only.
+                  {{ tr('Helpers can record attendance for this date only.') }}
                 </p>
                 <p v-if="panel === 'Check group list'">
-                  Add a missing regular or remove someone for this date only.
+                  {{ tr('Add a missing regular or remove someone for this date only.') }}
                 </p>
                 <p v-if="panel === 'Convert to person'">
-                  Link previous visits to an existing person or create a
-                  profile.
+                  {{ tr('Link previous visits to an existing person or create a profile.') }}
                 </p>
                 <label
-                  >Search Flocki by name<input
+                  >{{ tr('Search Flocki by name') }}<input
                     type="search"
                     class="field"
                     v-model="search"
                     maxlength="80"
-                    placeholder="Type at least two letters"
+                    :placeholder="tr('Type at least two letters')"
                 /></label>
                 <small
                   role="status"
                   v-if="search.trim().length >= 2 && !candidates.length"
-                  >{{ searching ? "Searching…" : "No matches found." }}</small
+                  >{{ searching ? tr('Searching…') : tr('No matches found.') }}</small
                 >
                 <div v-if="candidates.length">
                   <button
@@ -1185,10 +1180,10 @@ function discard() {
                     <span class="grow">{{ p.name }}</span
                     >{{
                       panel === "Helpers"
-                        ? "Assign"
+                        ? tr('Assign')
                         : panel === "Convert to person"
-                          ? "Link"
-                          : "Add"
+                          ? tr('Link')
+                          : tr('Add')
                     }}
                   </button>
                 </div>
@@ -1206,9 +1201,9 @@ function discard() {
                   >
                     <span class="grow">{{
                       current.helperNames?.find((p) => p.id === id)?.name ||
-                      "Helper #" + id
+                      tr('Helper #') + id
                     }}</span
-                    >Remove
+                    >{{ tr('Remove') }}
                   </button>
                 </div>
                 <template v-if="panel === 'Check group list'">
@@ -1220,14 +1215,14 @@ function discard() {
                       @click="adjust(p)"
                     >
                       <span class="grow">{{ p.name }}</span
-                      >Remove
+                      >{{ tr('Remove') }}
                     </button>
                   </div>
-                  <button class="action" @click="dialog?.close()">Done</button>
+                  <button class="action" @click="dialog?.close()">{{ tr('Done') }}</button>
                 </template>
                 <template v-if="panel === 'Convert to person'">
                   <label
-                    >New visitor profile<input
+                    >{{ tr('New visitor profile') }}<input
                       class="field"
                       maxlength="100"
                       v-model="visitor"
@@ -1237,7 +1232,7 @@ function discard() {
                     :disabled="!visitor.trim() || searching"
                     @click="convert()"
                   >
-                    Create and link
+                    {{ tr('Create and link') }}
                   </button>
                 </template>
               </template>

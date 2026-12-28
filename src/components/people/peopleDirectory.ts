@@ -1,13 +1,14 @@
+import { tr } from '@/i18n'
 export const DIRECTORY_COLUMNS = [
-  { key: 'firstName', label: 'First name' },
-  { key: 'lastName', label: 'Last name' },
-  { key: 'preferredName', label: 'Preferred name' },
-  { key: 'lifecycleStatus', label: 'Status' },
-  { key: 'membershipStatus', label: 'Membership' },
-  { key: 'email', label: 'Email' },
-  { key: 'mobileNumber', label: 'Phone' },
-  { key: 'registeredDate', label: 'Created' },
-  { key: 'categories', label: 'Categories' },
+  { key: 'firstName', get label() { return tr('First name') } },
+  { key: 'lastName', get label() { return tr('Last name') } },
+  { key: 'preferredName', get label() { return tr('Preferred name') } },
+  { key: 'lifecycleStatus', get label() { return tr('Status') } },
+  { key: 'membershipStatus', get label() { return tr('Membership') } },
+  { key: 'email', get label() { return tr('Email') } },
+  { key: 'mobileNumber', get label() { return tr('Phone') } },
+  { key: 'registeredDate', get label() { return tr('Created') } },
+  { key: 'categories', get label() { return tr('Categories') } },
 ] as const
 
 export type DirectoryColumn = typeof DIRECTORY_COLUMNS[number]['key']

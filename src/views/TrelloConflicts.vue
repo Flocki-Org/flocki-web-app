@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, ref, watch } from 'vue'
 import {
   CONFLICT_FIELD_LABELS,
@@ -43,7 +44,7 @@ async function resolve(conflict: TrelloConflict, choice: 'local' | 'external') {
   notice.value = ''
   try {
     await trelloApi.resolveConflict(conflict.id, choice)
-    notice.value = choice === 'local' ? 'Kept the Flocki value.' : 'Applied the Trello value.'
+    notice.value = choice === 'local' ? tr('Kept the Flocki value.') : tr('Applied the Trello value.')
     await load()
   } catch (err) {
     error.value = trelloError(err, 'Could not resolve this conflict.').message
@@ -63,11 +64,11 @@ onMounted(load)
   <section class="app-panel tr-card" aria-labelledby="trello-conflicts-title">
     <div class="tr-section-header">
       <div>
-        <h2 id="trello-conflicts-title">Conflicts</h2>
-        <p class="tr-muted mt-1">Unresolved fields stay open until you choose the Flocki or Trello value. Independent fields keep syncing.</p>
+        <h2 id="trello-conflicts-title">{{ tr('Conflicts') }}</h2>
+        <p class="tr-muted mt-1">{{ tr('Unresolved fields stay open until you choose the Flocki or Trello value. Independent fields keep syncing.') }}</p>
       </div>
     </div>
-    <label v-if="mappings.length" for="trello-conflict-mapping" class="tr-label">Mapped board</label>
+    <label v-if="mappings.length" for="trello-conflict-mapping" class="tr-label">{{ tr('Mapped board') }}</label>
     <select v-if="mappings.length" id="trello-conflict-mapping" v-model="mappingId" class="app-field tr-input">
       <option v-for="mapping in mappings" :key="mapping.id" :value="mapping.id">
         {{ mapping.trelloBoardName || mapping.trelloBoardId }}
@@ -75,26 +76,26 @@ onMounted(load)
     </select>
     <p v-if="notice" role="status" class="tr-alert mt-4" data-tone="success">{{ notice }}</p>
     <p v-if="error" role="alert" class="tr-alert mt-4" data-tone="danger">{{ error }}</p>
-    <p v-else-if="loading" class="tr-empty" role="status">Loading conflicts…</p>
+    <p v-else-if="loading" class="tr-empty" role="status">{{ tr('Loading conflicts…') }}</p>
     <div v-else-if="!mappings.length" class="tr-empty">
-      <strong>No mapped boards yet.</strong>
-      <p>Map a board before reviewing conflicts.</p>
+      <strong>{{ tr('No mapped boards yet.') }}</strong>
+      <p>{{ tr('Map a board before reviewing conflicts.') }}</p>
     </div>
     <div v-else-if="!items.length" class="tr-empty">
-      <strong>No open conflicts{{ selected ? ' on this board' : '' }}.</strong>
-      <p>Manual conflicts appear here when Flocki and Trello change the same field.</p>
+      <strong>{{ tr('No open conflicts') }}{{ selected ? tr(' on this board') : '' }}.</strong>
+      <p>{{ tr('Manual conflicts appear here when Flocki and Trello change the same field.') }}</p>
     </div>
-    <ul v-else class="tr-conflict-list" aria-label="Open Trello conflicts">
+    <ul v-else class="tr-conflict-list" :aria-label="tr('Open Trello conflicts')">
       <li v-for="conflict in items" :key="conflict.id" class="tr-conflict">
         <p class="font-semibold">{{ CONFLICT_FIELD_LABELS[conflict.field] || conflict.field }}</p>
         <dl class="tr-metadata">
-          <div><dt>Baseline</dt><dd>{{ formatConflictValue(conflict.baseline) }}</dd></div>
+          <div><dt>{{ tr('Baseline') }}</dt><dd>{{ formatConflictValue(conflict.baseline) }}</dd></div>
           <div><dt>Flocki</dt><dd>{{ formatConflictValue(conflict.localValue) }}</dd></div>
           <div><dt>Trello</dt><dd>{{ formatConflictValue(conflict.externalValue) }}</dd></div>
         </dl>
         <div class="tr-actions">
-          <button type="button" class="tr-btn tr-small" :disabled="busy" @click="resolve(conflict, 'local')">Keep Flocki</button>
-          <button type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="resolve(conflict, 'external')">Use Trello</button>
+          <button type="button" class="tr-btn tr-small" :disabled="busy" @click="resolve(conflict, 'local')">{{ tr('Keep Flocki') }}</button>
+          <button type="button" class="tr-btn tr-small tr-primary" :disabled="busy" @click="resolve(conflict, 'external')">{{ tr('Use Trello') }}</button>
         </div>
       </li>
     </ul>

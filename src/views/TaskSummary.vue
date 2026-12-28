@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import { computed, inject, ref } from 'vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -68,7 +69,7 @@ async function openMinistry(task: MinistryAssignment) {
     if (!card) throw Error()
     selected.value = { board, card }
   } catch {
-    failure.value = 'This task could not be opened. Refresh your tasks and try again.'
+    failure.value = tr('This task could not be opened. Refresh your tasks and try again.')
   } finally {
     opening.value = false
   }
@@ -81,38 +82,38 @@ function reset() {
 <template>
   <div class="summary">
     <header class="row split">
-      <h1>My Tasks <span class="count">{{ items.length }}</span></h1>
+      <h1>{{ tr('My Tasks') }} <span class="count">{{ items.length }}</span></h1>
       <button class="refresh" @click="failure = ''; emit('refresh')">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>Refresh</button>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>{{ tr('Refresh') }}</button>
     </header>
     <div class="controls">
-    <div class="totals" role="group" aria-label="Filter by due date">
-      <button :aria-pressed="!period" @click="period = ''">All tasks <span>{{ matching.length }}</span></button>
+    <div class="totals" role="group" :aria-label="tr('Filter by due date')">
+      <button :aria-pressed="!period" @click="period = ''">{{ tr('All tasks') }} <span>{{ matching.length }}</span></button>
       <button v-for="label in dueGroups" :class="tone(label)" :key="label" :aria-pressed="period === label"
         @click="period = period === label ? '' : label">
         {{ label }}<strong>{{ matching.filter(row => row.period === label).length }}</strong>
       </button>
     </div>
     <div class="filters">
-      <select class="mobile-period" v-model="period" aria-label="Filter by due date">
-        <option value="">All due dates ({{ matching.length }})</option>
+      <select class="mobile-period" v-model="period" :aria-label="tr('Filter by due date')">
+        <option value="">{{ tr('All due dates (') }}{{ matching.length }})</option>
         <option v-for="label in dueGroups" :key="label" :value="label">{{ label }} ({{ matching.filter(row => row.period === label).length }})</option>
       </select>
-      <label class="lookup"><Icon name="search" /><input v-model="search" type="search" aria-label="Search tasks" placeholder="Search tasks, people or boards" /></label>
-      <select v-model="assignment" aria-label="Assignment">
-        <option value="">All assignments</option><option value="mine">Assigned to me</option>
-        <option value="shared">Shared with my groups</option>
+      <label class="lookup"><Icon name="search" /><input v-model="search" type="search" :aria-label="tr('Search tasks')" :placeholder="tr('Search tasks, people or boards')" /></label>
+      <select v-model="assignment" :aria-label="tr('Assignment')">
+        <option value="">{{ tr('All assignments') }}</option><option value="mine">{{ tr('Assigned to me') }}</option>
+        <option value="shared">{{ tr('Shared with my groups') }}</option>
       </select>
-      <select v-model="source" aria-label="Board">
-        <option value="">All boards</option>
-        <option v-if="source && !sources.has(source)" :value="source">Board with no tasks</option>
+      <select v-model="source" :aria-label="tr('Board')">
+        <option value="">{{ tr('All boards') }}</option>
+        <option v-if="source && !sources.has(source)" :value="source">{{ tr('Board with no tasks') }}</option>
         <option v-for="[id, label] in sources" :key="id" :value="id">{{ label }}</option>
       </select>
-      <button v-if="period || source || assignment || search" class="link" @click="reset">Clear filters</button>
+      <button v-if="period || source || assignment || search" class="link" @click="reset">{{ tr('Clear filters') }}</button>
     </div>
     </div>
     <p v-if="failure" role="alert">{{ failure }}</p>
-    <p v-if="!sections.length" role="status" class="surface empty"><Icon name="check" />{{ items.length ? 'No tasks match these filters.' : 'You have no outstanding tasks.' }}</p>
+    <p v-if="!sections.length" role="status" class="surface empty"><Icon name="check" />{{ items.length ? tr('No tasks match these filters.') : tr('You have no outstanding tasks.') }}</p>
     <section v-for="section in sections" :key="section.title">
       <div class="sectionTitle">
         <h2>{{ section.title }} <span class="count">{{ section.rows.length }}</span></h2>
@@ -131,19 +132,19 @@ function reset() {
             </div>
           </div>
           <div class="board">
-            <small>{{ row.flow ? 'People Flow' : 'Ministry' }}</small>
+            <small>{{ row.flow ? tr('People Flow') : tr('Ministry') }}</small>
             <RouterLink :to="row.to" @click.stop>{{ row.name }}</RouterLink>
           </div>
           <div class="deadline" :class="tone(row.period)">
             <span>{{ row.period }}</span>
-            <time v-if="row.due" :datetime="row.due">{{ dayjs(row.due).format('D MMM YYYY') }}</time>
+            <time v-if="row.due" :datetime="row.due">{{ dayjs(row.due).locale(language).format('D MMM YYYY') }}</time>
           </div>
           <div class="actions" @click.stop>
-            <button v-if="row.flow" class="details" @click="emit('open', row.flow)">Details &amp; comments</button>
+            <button v-if="row.flow" class="details" @click="emit('open', row.flow)">{{ tr('Details \x26 comments') }}</button>
             <button v-if="row.flow && progress" class="primary" @click="emit('complete', row.flow)">
-              <Icon name="check" />Complete task
+              <Icon name="check" />{{ tr('Complete task') }}
             </button>
-            <button v-if="row.ministry" :disabled="opening" @click="openMinistry(row.ministry)">Open task</button>
+            <button v-if="row.ministry" :disabled="opening" @click="openMinistry(row.ministry)">{{ tr('Open task') }}</button>
           </div>
         </article>
       </div>

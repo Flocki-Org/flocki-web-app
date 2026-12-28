@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
+import LanguageChoice from '@/i18n/LanguageChoice.vue'
+import { setChurchLanguage, setLanguage } from '@/i18n'
+import { accessIdentity } from '@/accessSession'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
 import { axios } from '@/axios'
@@ -8,6 +12,7 @@ import AddressEntry, { type AddressDraft } from '@/components/AddressEntry.vue'
 import { churchLogo, refreshChurchLogo } from '@/churchLogo'
 
 type Church = {
+  defaultLocale?: string
   id: number
   name: string
   description: string | null
@@ -19,6 +24,7 @@ type Church = {
 }
 function fields(c: Church) {
   return {
+    defaultLocale: c.defaultLocale || 'en',
     name: c.name,
     description: c.description || '',
     email: c.email || '',
@@ -96,7 +102,7 @@ async function load() {
     church.value = (await axios.get<Church>('/church')).data
     reset()
   } catch {
-    error.value = 'Could not load church details. Check your access and try again.'
+    error.value = tr('Could not load church details. Check your access and try again.')
   } finally {
     loading.value = false
   }
@@ -110,7 +116,7 @@ function selectLogo(event: Event) {
   saved.value = false
   clearLogo()
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 6 * 1024 * 1024) {
-    error.value = 'Choose a PNG, JPEG or WebP logo up to 6 MB.'
+    error.value = tr('Choose a PNG, JPEG or WebP logo up to 6 MB.')
     return
   }
   logo.value = file
@@ -119,7 +125,7 @@ function selectLogo(event: Event) {
 function imageFailed() {
   if (preview.value) {
     clearLogo()
-    error.value = 'This image could not be displayed. Choose a different file.'
+    error.value = tr('This image could not be displayed. Choose a different file.')
   } else broken.value = true
 }
 async function save() {
@@ -128,11 +134,11 @@ async function save() {
   saved.value = false
   const f = form.value
   if (!f.name.trim()) {
-    error.value = 'Enter a church name.'
+    error.value = tr('Enter a church name.')
     return
   }
   if (f.website.trim() && !/^https?:\/\//i.test(f.website.trim())) {
-    error.value = 'Use a website URL starting with https:// or http://.'
+    error.value = tr('Use a website URL starting with https:// or http://.')
     return
   }
   if (addressChanged.value) {
@@ -142,6 +148,7 @@ async function save() {
   saving.value = true
   try {
     const payload = {
+      ...(f.defaultLocale !== (church.value?.defaultLocale || 'en') ? { defaultLocale: f.defaultLocale } : {}),
       name: f.name.trim(),
       description: f.description.trim() || null,
       email: f.email.trim() || null,
@@ -182,6 +189,8 @@ async function save() {
     }
     const { data } = await axios.put<Church>('/church', payload)
     church.value = data
+    setChurchLanguage(data.defaultLocale)
+    if (!accessIdentity.value?.uiLocale) await setLanguage(data.defaultLocale)
     document.title = 'Flocki - ' + data.name
     if (payload.logoImageId) refreshChurchLogo(payload.logoImageId)
     reset()
@@ -191,7 +200,7 @@ async function save() {
       .response?.data?.detail
     error.value = Array.isArray(detail)
       ? detail.map((x) => x.loc.slice(1).join(' ') + ' – ' + x.msg).join('. ')
-      : detail || 'Could not save church details. Your edits are still here. Please retry.'
+      : detail || tr('Could not save church details. Your edits are still here. Please retry.')
   } finally {
     saving.value = false
   }
@@ -199,7 +208,7 @@ async function save() {
 function beforeUnload(event: BeforeUnloadEvent) {
   if (dirty.value) event.preventDefault()
 }
-onBeforeRouteLeave(() => !dirty.value || confirm('Leave without saving the church details?'))
+onBeforeRouteLeave(() => !dirty.value || confirm(tr('Leave without saving the church details?')))
 onMounted(() => {
   window.addEventListener('beforeunload', beforeUnload)
   void load()
@@ -214,21 +223,21 @@ onUnmounted(() => {
   <main class="app-page">
     <header class="app-page-header">
       <div>
-        <p class="app-settings-label">Settings</p>
-        <h1>Church details</h1>
+        <p class="app-settings-label">{{ tr('Settings') }}</p>
+        <h1>{{ tr('Church details') }}</h1>
         <p class="mt-1 text-sm text-slate-600">
-          Manage contact details, location and the logo shown in Flocki.
+          {{ tr('Manage contact details, location and the logo shown in Flocki.') }}
         </p>
       </div>
     </header>
     <div class="app-page-section max-w-5xl">
-      <p v-if="loading" role="status">Loading church details…</p>
+      <p v-if="loading" role="status">{{ tr('Loading church details…') }}</p>
       <div v-else-if="!church" class="app-panel app-panel-pad py-5" role="alert">
-        {{ error }} <button class="app-link-btn" @click="load">Retry</button>
+        {{ error }} <button class="app-link-btn" @click="load">{{ tr('Retry') }}</button>
       </div>
       <form v-else @submit.prevent="save">
         <p v-if="!editable" class="mb-4 text-sm text-slate-600">
-          You have read-only access to church details.
+          {{ tr('You have read-only access to church details.') }}
         </p>
         <fieldset
           :disabled="saving || !editable"
@@ -236,9 +245,10 @@ onUnmounted(() => {
         >
           <div class="space-y-5 min-w-0">
             <section class="app-panel app-panel-pad py-5 space-y-4">
-              <h2 class="app-settings-section">Church profile</h2>
+              <h2 class="app-settings-section">{{ tr('Church profile') }}</h2>
+              <div><p class="app-label mb-1">{{ tr('Default language') }}</p><LanguageChoice v-model="form.defaultLocale" /></div>
               <label class="block"
-                ><span class="app-label">Church name</span
+                ><span class="app-label">{{ tr('Church name') }}</span
                 ><input
                   v-model="form.name"
                   name="name"
@@ -247,18 +257,18 @@ onUnmounted(() => {
                   required
               /></label>
               <label class="block"
-                ><span class="app-label">Description</span
+                ><span class="app-label">{{ tr('Description') }}</span
                 ><textarea
                   v-model="form.description"
                   name="description"
                   rows="4"
                   class="app-field"
-                  placeholder="A short introduction to your church"
+                  :placeholder="tr('A short introduction to your church')"
                 ></textarea>
               </label>
               <div class="grid gap-4 sm:grid-cols-2">
                 <label
-                  ><span class="app-label">Email</span
+                  ><span class="app-label">{{ tr('Email') }}</span
                   ><input
                     v-model="form.email"
                     name="email"
@@ -267,12 +277,12 @@ onUnmounted(() => {
                     class="app-field"
                 /></label>
                 <label
-                  ><span class="app-label">Phone</span
+                  ><span class="app-label">{{ tr('Phone') }}</span
                   ><input v-model="form.phone" name="phone" type="tel" autocomplete="tel" class="app-field"
                 /></label>
               </div>
               <label class="block"
-                ><span class="app-label">Website URL</span
+                ><span class="app-label">{{ tr('Website URL') }}</span
                 ><input
                   v-model="form.website"
                   name="website"
@@ -282,52 +292,52 @@ onUnmounted(() => {
               /></label>
             </section>
             <section class="app-panel app-panel-pad py-5 space-y-3">
-              <h2 class="app-settings-section">Church location</h2>
+              <h2 class="app-settings-section">{{ tr('Church location') }}</h2>
               <AddressEntry v-if="addressAllowed" :key="editorKey" v-model="address" />
               <p v-else class="text-sm text-slate-600">{{ formattedAddress }}</p>
             </section>
           </div>
           <section class="app-panel app-panel-pad py-5 space-y-4">
-            <h2 class="app-settings-section">Church logo</h2>
+            <h2 class="app-settings-section">{{ tr('Church logo') }}</h2>
             <div class="grid h-40 place-items-center rounded-lg border border-slate-200 bg-white">
               <img
                 v-if="preview || (church.logoImage && !broken)"
                 :key="preview || churchLogo"
                 :src="preview || churchLogo"
                 class="h-36 w-full object-contain"
-                alt="Church logo"
+                :alt="tr('Church logo')"
                 @error="imageFailed"
               />
               <span v-else class="text-sm text-slate-500">{{
-                broken ? 'Logo unavailable' : 'No logo set'
+                broken ? tr('Logo unavailable') : tr('No logo set')
               }}</span>
             </div>
             <p class="text-sm text-slate-600">
-              This logo is public and appears on the sign-in screen and sidebar.
+              {{ tr('This logo is public and appears on the sign-in screen and sidebar.') }}
             </p>
             <template v-if="uploadAllowed">
               <label class="block"
-                ><span class="app-label">{{ church.logoImage ? 'Replace logo' : 'Upload logo' }}</span>
+                ><span class="app-label">{{ church.logoImage ? tr('Replace logo') : tr('Upload logo') }}</span>
                 <input
                   class="block w-full text-sm file:mr-2 file:rounded-md file:bg-sky-50 file:p-2 file:font-medium file:text-sky-800"
                   type="file"
                   accept="image/png,image/jpeg,image/webp"
                   @change="selectLogo"
               /></label>
-              <p class="text-xs text-slate-500">PNG, JPEG or WebP up to 6 MB.</p>
+              <p class="text-xs text-slate-500">{{ tr('PNG, JPEG or WebP up to 6 MB.') }}</p>
               <button v-if="logo" class="app-link-btn" type="button" @click="clearLogo">
-                Undo logo change
+                {{ tr('Undo logo change') }}
               </button>
             </template>
             <p v-else-if="editable" class="text-sm text-slate-600">
-              Uploading a logo requires permission to create media.
+              {{ tr('Uploading a logo requires permission to create media.') }}
             </p>
           </section>
         </fieldset>
         <div class="mt-4 flex flex-wrap items-center justify-end gap-3">
           <p v-if="error" role="alert" class="mr-auto text-sm text-red-700">{{ error }}</p>
           <p v-else-if="saved && !dirty" role="status" class="mr-auto text-sm text-emerald-700">
-            Church details saved.
+            {{ tr('Church details saved.') }}
           </p>
           <template v-if="editable">
             <button
@@ -336,14 +346,14 @@ onUnmounted(() => {
               :disabled="!dirty || saving"
               @click="reset"
             >
-              Discard changes
+              {{ tr('Discard changes') }}
             </button>
             <button
               class="rounded-lg bg-sky-700 px-4 py-2 text-sm font-semibold text-white hover:bg-sky-800 disabled:opacity-50"
               type="submit"
               :disabled="!dirty || saving"
             >
-              {{ saving ? 'Saving…' : 'Save changes' }}
+              {{ saving ? tr('Saving…') : tr('Save changes') }}
             </button>
           </template>
         </div>

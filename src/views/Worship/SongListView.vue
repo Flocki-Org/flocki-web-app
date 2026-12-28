@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import { hasPermission } from '@/accessSession'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -15,13 +16,13 @@ import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import { getLibrarySnapshot, saveLibraryScroll, setLibrarySnapshot, settleLibraryUsage, updateCachedSong, type LibrarySong, type LibraryUsage } from './songLibraryCache'
 
 const columns = [
-  { key: 'code', label: 'Code' },
-  { key: 'name', label: 'Song' },
-  { key: 'song_key', label: 'Key' },
+  { key: 'code', get label() { return tr('Code') } },
+  { key: 'name', get label() { return tr('Song') } },
+  { key: 'song_key', get label() { return tr('Key') } },
   { key: 'ccli_number', label: 'CCLI' },
-  { key: 'last_used', label: 'Last planned' },
-  { key: 'services_last_3_months', label: 'Services in the last 3 months' },
-  { key: 'next_scheduled', label: 'Next scheduled' },
+  { key: 'last_used', get label() { return tr('Last planned') } },
+  { key: 'services_last_3_months', get label() { return tr('Services in the last 3 months') } },
+  { key: 'next_scheduled', get label() { return tr('Next scheduled') } },
 ] as const
 type SortKey = typeof columns[number]['key'] | 'relevance'
 type Direction = 'asc' | 'desc'
@@ -183,7 +184,7 @@ const load = async (allowCache = true) => {
   } catch {
     if (request === loadSequence) {
       loadError.value = !quiet
-      error.value = quiet ? "Couldn't refresh the songs. Your saved changes are shown." : "Couldn't load songs."
+      error.value = quiet ? tr('Couldn\'t refresh the songs. Your saved changes are shown.') : tr('Couldn\'t load songs.')
     }
   } finally {
     if (request === loadSequence) {
@@ -204,14 +205,14 @@ onBeforeUnmount(() => { ++loadSequence })
 function lastPlanned(songId: number) {
   const usage = songUsage.value[songId]
   if (!usage) return loadingUsage.value ? 'Loading…' : 'Unavailable'
-  return usage.lastUsed ? dayjs(usage.lastUsed).format('D MMM YYYY') : 'No past plans'
+  return usage.lastUsed ? dayjs(usage.lastUsed).locale(language.value).format('D MMM YYYY') : 'No past plans'
 }
 
 function nextScheduled(songId: number) {
   const usage = songUsage.value[songId]
   if (!usage) return loadingUsage.value ? 'Loading…' : 'Unavailable'
   if (usage.nextScheduled === undefined) return 'Unavailable'
-  return usage.nextScheduled ? dayjs(usage.nextScheduled).format('D MMM YYYY') : 'None scheduled'
+  return usage.nextScheduled ? dayjs(usage.nextScheduled).locale(language.value).format('D MMM YYYY') : 'None scheduled'
 }
 
 const createSong = async () => {
@@ -223,7 +224,7 @@ const createSong = async () => {
     showAdd.value = false
     await router.push(songRoute(response.data.id))
   } catch (err) {
-    error.value = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail || "Couldn't add the song."
+    error.value = (err as { response?: { data?: { detail?: string } } }).response?.data?.detail || tr('Couldn\'t add the song.')
   } finally {
     saving.value = false
   }
@@ -235,52 +236,52 @@ const createSong = async () => {
   <Toaster :message="error" type="error" :show="Boolean(error)" @close="error = ''" />
   <div class="app-page">
     <div class="app-page-header">
-      <h1 class="w-full grow sm:w-auto">Song library</h1>
-      <router-link v-if="hasPermission('song_usage.export')" class="app-link-btn" :to="{ name: 'ccli-report' }">CCLI report</router-link>
-      <router-link v-if="hasPermission('song_sheets.view')" class="app-link-btn" :to="{ name: 'song-booklet-builder' }">Build song booklet</router-link>
-      <Button v-if="hasPermission('songs.create')" @click="showAdd = true">Add song</Button>
+      <h1 class="w-full grow sm:w-auto">{{ tr('Song library') }}</h1>
+      <router-link v-if="hasPermission('song_usage.export')" class="app-link-btn" :to="{ name: 'ccli-report' }">{{ tr('CCLI report') }}</router-link>
+      <router-link v-if="hasPermission('song_sheets.view')" class="app-link-btn" :to="{ name: 'song-booklet-builder' }">{{ tr('Build song booklet') }}</router-link>
+      <Button v-if="hasPermission('songs.create')" @click="showAdd = true">{{ tr('Add song') }}</Button>
     </div>
     <div class="app-page-section space-y-4">
       <div class="space-y-2">
         <form class="flex gap-2" @submit.prevent="showPage(1, search.trim())">
-          <input v-model="search" class="app-field min-w-0 max-w-md" aria-label="Search songs"
-            placeholder="Search songs, lyrics or tags" />
-          <Button type="submit">Search</Button>
+          <input v-model="search" class="app-field min-w-0 max-w-md" :aria-label="tr('Search songs')"
+            :placeholder="tr('Search songs, lyrics or tags')" />
+          <Button type="submit">{{ tr('Search') }}</Button>
         </form>
         <p class="text-sm text-slate-600">
-          Use quotes to find an exact lyric phrase.
+          {{ tr('Use quotes to find an exact lyric phrase.') }}
           <button v-if="queryText && sortKey !== 'relevance'" type="button" class="ml-1 underline"
-            @click="showPage(1, queryText, 'relevance', 'asc')">Sort by best match</button>
+            @click="showPage(1, queryText, 'relevance', 'asc')">{{ tr('Sort by best match') }}</button>
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-3">
         <button ref="browseButton" type="button" class="app-link-btn" :aria-expanded="showTagCloud"
-          @click="showTagCloud = !showTagCloud">{{ showTagCloud ? 'Hide tags' : 'Browse tags' }}</button>
+          @click="showTagCloud = !showTagCloud">{{ showTagCloud ? tr('Hide tags') : tr('Browse tags') }}</button>
         <div v-if="selectedLabel" class="flex flex-wrap items-center gap-2 text-sm" role="status">
           <span class="rounded-full bg-slate-100 px-3 py-1 text-slate-800">
             {{ labelCategories[selectedLabel.kind] }}: <strong>{{ selectedLabel.label }}</strong>
           </span>
-          <button type="button" class="px-2 py-2 underline" @click="clearLabel">Clear filter</button>
+          <button type="button" class="px-2 py-2 underline" @click="clearLabel">{{ tr('Clear filter') }}</button>
         </div>
       </div>
       <SongTagCloud v-if="showTagCloud" :selected-kind="selectedLabel?.kind"
         :selected-label="selectedLabel?.label" @select="chooseLabel" />
-      <LoadingIndicator v-if="loading" label="Loading songs…" />
+      <LoadingIndicator v-if="loading" :label="tr('Loading songs…')" />
       <div v-else-if="loadError" class="app-empty-state">
-        <p>Couldn't load songs.</p><Button @click="load(false)">Try again</Button>
+        <p>{{ tr('Couldn\'t load songs.') }}</p><Button @click="load(false)">{{ tr('Try again') }}</Button>
       </div>
-      <span v-if="refreshing" class="sr-only" role="status">Updating songs…</span>
-      <div v-if="!loading && !loadError && songs.length === 0" class="app-empty-state"><p>No songs match.</p></div>
+      <span v-if="refreshing" class="sr-only" role="status">{{ tr('Updating songs…') }}</span>
+      <div v-if="!loading && !loadError && songs.length === 0" class="app-empty-state"><p>{{ tr('No songs match.') }}</p></div>
       <div v-else-if="!loading && !loadError" class="app-panel song-results">
         <div class="song-results-compact">
           <div class="flex items-center gap-3 border-b border-slate-100 bg-slate-50/70 px-3 py-2.5 sm:px-4">
-            <label for="song-list-sort" class="shrink-0 text-sm font-medium text-slate-700">Sort by</label>
+            <label for="song-list-sort" class="shrink-0 text-sm font-medium text-slate-700">{{ tr('Sort by') }}</label>
             <select id="song-list-sort" class="app-field min-w-0 flex-1 sm:max-w-xs"
               :value="mobileSortValue" @change="changeMobileSort">
-              <option v-if="queryText" value="relevance:asc">Best match</option>
+              <option v-if="queryText" value="relevance:asc">{{ tr('Best match') }}</option>
               <optgroup v-for="column in visibleColumns" :key="column.key" :label="column.label">
-                <option :value="`${column.key}:asc`">{{ column.label }} · {{ dateSortLabels[column.key]?.[0] ?? 'Ascending' }}</option>
-                <option :value="`${column.key}:desc`">{{ column.label }} · {{ dateSortLabels[column.key]?.[1] ?? 'Descending' }}</option>
+                <option :value="`${column.key}:asc`">{{ column.label }} · {{ dateSortLabels[column.key]?.[0] ?? tr('Ascending') }}</option>
+                <option :value="`${column.key}:desc`">{{ column.label }} · {{ dateSortLabels[column.key]?.[1] ?? tr('Descending') }}</option>
               </optgroup>
             </select>
           </div>
@@ -295,11 +296,11 @@ const createSong = async () => {
                   </div>
                   <dl v-if="canViewUsage" class="mt-2 grid grid-cols-2 gap-2 text-xs sm:max-w-sm">
                     <div>
-                      <dt class="text-slate-500">Last planned</dt>
+                      <dt class="text-slate-500">{{ tr('Last planned') }}</dt>
                       <dd class="mt-0.5 font-medium text-slate-800">{{ lastPlanned(song.id) }}</dd>
                     </div>
                     <div>
-                      <dt class="text-slate-500">Next scheduled</dt>
+                      <dt class="text-slate-500">{{ tr('Next scheduled') }}</dt>
                       <dd class="mt-0.5 font-medium text-slate-800">{{ nextScheduled(song.id) }}</dd>
                     </div>
                   </dl>
@@ -321,7 +322,7 @@ const createSong = async () => {
                     <span aria-hidden="true" :class="sortKey === column.key ? '' : 'opacity-40'">{{ sortKey === column.key ? (direction === 'asc' ? '↑' : '↓') : '↕' }}</span>
                   </button>
                 </th>
-                <th scope="col">Labels</th>
+                <th scope="col">{{ tr('Labels') }}</th>
               </tr>
             </thead>
             <tbody>
@@ -348,17 +349,17 @@ const createSong = async () => {
       </div>
     </div>
   </div>
-  <Dialog :show="showAdd && hasPermission('songs.create')" title="Add song" :is-form="true" @close="showAdd = false" @submit="createSong">
+  <Dialog :show="showAdd && hasPermission('songs.create')" :title="tr('Add song')" :is-form="true" @close="showAdd = false" @submit="createSong">
     <div class="space-y-3">
-      <input v-model="draft.name" class="app-field" placeholder="Song name" />
-      <input v-model="draft.secondaryName" class="app-field" placeholder="Secondary name" />
-      <input v-model="draft.songKey" class="app-field" placeholder="Default key" />
+      <input v-model="draft.name" class="app-field" :placeholder="tr('Song name')" />
+      <input v-model="draft.secondaryName" class="app-field" :placeholder="tr('Secondary name')" />
+      <input v-model="draft.songKey" class="app-field" :placeholder="tr('Default key')" />
       <input v-model="draft.ccliNumber" class="app-field" placeholder="CCLI number" />
     </div>
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth @click="showAdd = false">Cancel</Button></div>
-        <Button type="submit" :show-loader="saving">Add</Button>
+        <div class="grow"><Button stealth @click="showAdd = false">{{ tr('Cancel') }}</Button></div>
+        <Button type="submit" :show-loader="saving">{{ tr('Add') }}</Button>
       </div>
     </template>
   </Dialog>

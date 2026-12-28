@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import type { AxiosInstance } from 'axios'
 import { computed, inject, ref } from 'vue'
 
@@ -100,16 +101,16 @@ const editField = (key: keyof AddressDraft, value: string) => {
 <template>
   <div class="space-y-3 sm:col-span-2">
     <label class="block text-sm">
-      <span class="app-label">Address</span>
+      <span class="app-label">{{ tr('Address') }}</span>
       <input
         v-model="query"
         class="app-field"
-        placeholder="Start typing an address"
+        :placeholder="tr('Start typing an address')"
         autocomplete="off"
         @input="search"
       />
     </label>
-    <p v-if="searching" class="text-xs text-gray-400">Searching…</p>
+    <p v-if="searching" class="text-xs text-gray-400">{{ tr('Searching…') }}</p>
     <ul v-if="suggestions.length" class="overflow-hidden rounded-md border border-gray-200 bg-white">
       <li v-for="suggestion in suggestions" :key="suggestion.label">
         <button type="button" class="block w-full px-3 py-2 text-left text-sm text-gray-800 hover:bg-sky-50" @click="choose(suggestion)">
@@ -118,21 +119,21 @@ const editField = (key: keyof AddressDraft, value: string) => {
       </li>
     </ul>
     <p v-if="summary && !suggestions.length" class="text-sm text-gray-700">{{ summary }}</p>
-    <p v-if="searchUnavailable" class="text-xs text-gray-500">Address search is not configured. Enter the address below.</p>
-    <p v-else class="text-xs text-gray-400">Search by Geoapify and OpenStreetMap</p>
+    <p v-if="searchUnavailable" class="text-xs text-gray-500">{{ tr('Address search is not configured. Enter the address below.') }}</p>
+    <p v-else class="text-xs text-gray-400">{{ tr('Search by Geoapify and OpenStreetMap') }}</p>
     <button type="button" class="text-sm font-medium text-sky-700" @click="showDetails = !showDetails">
-      {{ showDetails ? 'Hide address details' : 'Edit address details' }}
+      {{ showDetails ? tr('Hide address details') : tr('Edit address details') }}
     </button>
     <div v-if="showDetails" class="grid gap-3 sm:grid-cols-2">
-      <label class="block text-sm"><span class="app-label">Street number</span><input class="app-field" :value="modelValue.streetNumber" @input="editField('streetNumber', ($event.target as HTMLInputElement).value)" /></label>
-      <label class="block text-sm"><span class="app-label">Street</span><input class="app-field" :value="modelValue.street" @input="editField('street', ($event.target as HTMLInputElement).value)" /></label>
-      <label class="block text-sm"><span class="app-label">Unit</span><input class="app-field" :value="modelValue.unit || ''" @input="editField('unit', ($event.target as HTMLInputElement).value)" /></label>
-      <label class="block text-sm"><span class="app-label">Building</span><input class="app-field" :value="modelValue.building || ''" @input="editField('building', ($event.target as HTMLInputElement).value)" /></label>
-      <label class="block text-sm"><span class="app-label">Suburb</span><input class="app-field" :value="modelValue.suburb" @input="editField('suburb', ($event.target as HTMLInputElement).value)" /></label>
-      <label class="block text-sm"><span class="app-label">City</span><input class="app-field" :value="modelValue.city" @input="editField('city', ($event.target as HTMLInputElement).value)" /></label>
-      <label class="block text-sm"><span class="app-label">Province</span><input class="app-field" :value="modelValue.province" @input="editField('province', ($event.target as HTMLInputElement).value)" /></label>
-      <label class="block text-sm"><span class="app-label">Country</span><input class="app-field" :value="modelValue.country" @input="editField('country', ($event.target as HTMLInputElement).value)" /></label>
-      <label class="block text-sm sm:col-span-2"><span class="app-label">Postal code</span><input class="app-field" :value="modelValue.postalCode" @input="editField('postalCode', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Street number') }}</span><input class="app-field" :value="modelValue.streetNumber" @input="editField('streetNumber', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Street') }}</span><input class="app-field" :value="modelValue.street" @input="editField('street', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Unit') }}</span><input class="app-field" :value="modelValue.unit || ''" @input="editField('unit', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Building') }}</span><input class="app-field" :value="modelValue.building || ''" @input="editField('building', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Suburb') }}</span><input class="app-field" :value="modelValue.suburb" @input="editField('suburb', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('City') }}</span><input class="app-field" :value="modelValue.city" @input="editField('city', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Province') }}</span><input class="app-field" :value="modelValue.province" @input="editField('province', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Country') }}</span><input class="app-field" :value="modelValue.country" @input="editField('country', ($event.target as HTMLInputElement).value)" /></label>
+      <label class="block text-sm sm:col-span-2"><span class="app-label">{{ tr('Postal code') }}</span><input class="app-field" :value="modelValue.postalCode" @input="editField('postalCode', ($event.target as HTMLInputElement).value)" /></label>
     </div>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import { computed, inject, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 import { useRoute, useRouter } from 'vue-router'
@@ -87,7 +88,7 @@ async function load() {
     const card = data.cards.find(row => String(row.id) === route.query.card)
     if (card) task.value = { card, columnId: card.columnId }
   } catch {
-    if (id === ministryId.value) error.value = "Couldn't load this board."
+    if (id === ministryId.value) error.value = tr('Couldn\'t load this board.')
   } finally {
     if (id === ministryId.value) loading.value = false
   }
@@ -229,30 +230,30 @@ async function saveColumn() {
 </script>
 
 <template>
-  <LoadingIndicator v-if="loading" label="Loading ministry tasks…" />
+  <LoadingIndicator v-if="loading" :label="tr('Loading ministry tasks…')" />
   <div v-else class="tasks app-page">
     <div class="app-page-section">
       <RouterLink class="back" :to="{ name: 'ministry', params: { id: ministryId } }">
-        <Icon name="back" />{{ board?.name || 'Back to ministry' }}
+        <Icon name="back" />{{ board?.name || tr('Back to ministry') }}
       </RouterLink>
       <div class="row split heading">
-        <h1>Ministry Tasks</h1>
+        <h1>{{ tr('Ministry Tasks') }}</h1>
         <button v-if="board?.canManage && board.columns[0]" class="primary" :disabled="busy"
-          @click="task = { columnId: board.columns[0].id }"><Icon name="plus" />Add task</button>
+          @click="task = { columnId: board.columns[0].id }"><Icon name="plus" />{{ tr('Add task') }}</button>
       </div>
-      <p v-if="error" role="alert">{{ error }} <button class="link" @click="load">Reload board</button></p>
+      <p v-if="error" role="alert">{{ error }} <button class="link" @click="load">{{ tr('Reload board') }}</button></p>
       <template v-if="board">
         <div class="row toolbar">
           <label class="search">
             <Icon name="search" />
-            <input v-model="search" type="search" aria-label="Search board" placeholder="Search this board" />
+            <input v-model="search" type="search" :aria-label="tr('Search board')" :placeholder="tr('Search this board')" />
           </label>
-          <div class="modes" role="group" aria-label="Card display">
-            <button :aria-pressed="compact" @click="setMode(true)">Compact</button>
-            <button :aria-pressed="!compact" @click="setMode(false)">Detailed</button>
+          <div class="modes" role="group" :aria-label="tr('Card display')">
+            <button :aria-pressed="compact" @click="setMode(true)">{{ tr('Compact') }}</button>
+            <button :aria-pressed="!compact" @click="setMode(false)">{{ tr('Detailed') }}</button>
           </div>
           <button v-if="board.canManage" class="add-column" :disabled="busy" @click="openColumn({ mode: 'add' })">
-            <Icon name="plus" />Add column
+            <Icon name="plus" />{{ tr('Add column') }}
           </button>
         </div>
         <div class="board" :class="{ dense: compact }" @dragleave.self="target = undefined">
@@ -261,25 +262,25 @@ async function saveColumn() {
             @dragover="dragOver($event, column.id)" @drop.prevent="drop(column)">
             <header>
               <span v-if="column.marksCompleted" class="inline-flex rounded-full bg-emerald-700 text-white"
-                role="img" aria-label="Marks task as completed" title="Tasks in this column are complete">
+                role="img" :aria-label="tr('Marks task as completed')" :title="tr('Tasks in this column are complete')">
                 <Icon name="check" />
               </span>
               <span v-else class="dot"></span>
               <h2>{{ column.name }}</h2>
               <span class="count">{{ cards.length }}</span>
               <Menu v-if="board.canManage" as="div" class="actions">
-                <MenuButton class="icon" :aria-label="'Options for ' + column.name">
+                <MenuButton class="icon" :aria-label="tr('Options for ') + column.name">
                   <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
                     <circle v-for="x in [4,10,16]" :key="x" :cx="x" cy="10" r="1.6" />
                   </svg>
                 </MenuButton>
                 <MenuItems class="options">
-                  <MenuItem v-slot="{ active }"><button :class="{active}" @click="openColumn({ mode: 'settings', column })"><Icon name="edit" />Column settings</button></MenuItem>
-                  <MenuItem v-slot="{ active }"><button class="rules" :class="{active}" @click="openColumn({ mode: 'rules', column })"><Icon name="bell" />Notification rules</button></MenuItem>
+                  <MenuItem v-slot="{ active }"><button :class="{active}" @click="openColumn({ mode: 'settings', column })"><Icon name="edit" />{{ tr('Column settings') }}</button></MenuItem>
+                  <MenuItem v-slot="{ active }"><button class="rules" :class="{active}" @click="openColumn({ mode: 'rules', column })"><Icon name="bell" />{{ tr('Notification rules') }}</button></MenuItem>
                 </MenuItems>
               </Menu>
             </header>
-            <p v-if="!cards.length" class="empty">{{ search.trim() ? 'No matches' : 'No tasks yet' }}</p>
+            <p v-if="!cards.length" class="empty">{{ search.trim() ? tr('No matches') : tr('No tasks yet') }}</p>
             <div v-for="card in cards" :key="card.id" class="card-wrap">
               <button class="surface card" :class="{ dragging: dragging?.id === card.id }"
                 :draggable="board.canMove && !busy" :disabled="busy"
@@ -288,20 +289,20 @@ async function saveColumn() {
                 <span v-if="!compact && card.description" class="preview">{{ card.description }}</span>
                 <TrelloTaskStatus v-if="card.trello" :trello="card.trello" :show-link="false" />
                 <span class="meta">
-                  <span class="owner" :title="card.assigneeName || 'Unassigned'">
+                  <span class="owner" :title="card.assigneeName || tr('Unassigned')">
                     <AvatarBadge v-if="card.assigneeName" class="avatar" :name="card.assigneeName" :identity="card.assigneePersonId" />
-                    <span :class="{ 'sr-only': compact }">{{ card.assigneeName || 'Unassigned' }}</span>
+                    <span :class="{ 'sr-only': compact }">{{ card.assigneeName || tr('Unassigned') }}</span>
                   </span>
-                  <time v-if="card.dueOn" :datetime="card.dueOn" :title="'Due ' + card.dueOn">
-                    <Icon name="clock" /><span class="sr-only">Due </span>{{ dayjs(card.dueOn).format('D MMM') }}
+                  <time v-if="card.dueOn" :datetime="card.dueOn" :title="tr('Due ') + card.dueOn">
+                    <Icon name="clock" /><span class="sr-only">{{ tr('Due') }} </span>{{ dayjs(card.dueOn).locale(language).format('D MMM') }}
                   </time>
                 </span>
               </button>
               <a v-if="trelloCardUrl(card.trello?.url)" class="trello-card-link" :href="trelloCardUrl(card.trello?.url)!"
-                target="_blank" rel="noopener noreferrer">Open in Trello</a>
+                target="_blank" rel="noopener noreferrer">{{ tr('Open in Trello') }}</a>
             </div>
-            <button v-if="board.canManage" class="link add" :disabled="busy" :aria-label="'Add task to ' + column.name"
-              @click="task = { columnId: column.id }"><Icon name="plus" />Add task</button>
+            <button v-if="board.canManage" class="link add" :disabled="busy" :aria-label="tr('Add task to ') + column.name"
+              @click="task = { columnId: column.id }"><Icon name="plus" />{{ tr('Add task') }}</button>
           </section>
         </div>
         <MinistryTaskDialog v-if="task" :board="board" :card="task.card" :column-id="task.columnId"
@@ -311,21 +312,21 @@ async function saveColumn() {
     <dialog v-if="columnAction" ref="columnDialog" aria-labelledby="column-title"
       class="surface" :class="{ wideDialog: columnAction.mode === 'rules' }" @close="columnAction = undefined">
       <header class="row split">
-        <h2 id="column-title">{{ columnAction.mode === 'rules' ? columnAction.column.name + ' rules' : columnAction.mode === 'add' ? 'Add column' : 'Column settings' }}</h2>
-        <button class="icon" aria-label="Close" @click="closeDialog(columnDialog)"><Icon name="close" /></button>
+        <h2 id="column-title">{{ columnAction.mode === 'rules' ? columnAction.column.name + tr(' rules') : columnAction.mode === 'add' ? tr('Add column') : tr('Column settings') }}</h2>
+        <button class="icon" :aria-label="tr('Close')" @click="closeDialog(columnDialog)"><Icon name="close" /></button>
       </header>
       <NotificationRulesView v-if="columnAction.mode === 'rules'" :column-id="columnAction.column.id" />
       <form v-else @submit.prevent="saveColumn">
-        <label>Column name<input v-model="columnName" autofocus required maxlength="80" /></label>
+        <label>{{ tr('Column name') }}<input v-model="columnName" autofocus required maxlength="80" /></label>
         <label class="row mt-4">
           <input v-model="marksCompleted" type="checkbox" aria-describedby="completion-help" />
-          Marks task as completed
+          {{ tr('Marks task as completed') }}
         </label>
-        <p id="completion-help" class="mt-1 text-sm">When checked, all current and future tasks in this column count as complete.</p>
+        <p id="completion-help" class="mt-1 text-sm">{{ tr('When checked, all current and future tasks in this column count as complete.') }}</p>
         <p v-if="columnError" role="alert">{{ columnError }}</p>
         <div class="row end">
-          <button type="button" @click="closeDialog(columnDialog)">Cancel</button>
-          <button class="primary" :disabled="busy || !columnName.trim()">{{ columnAction.mode === 'add' ? 'Add column' : 'Save' }}</button>
+          <button type="button" @click="closeDialog(columnDialog)">{{ tr('Cancel') }}</button>
+          <button class="primary" :disabled="busy || !columnName.trim()">{{ columnAction.mode === 'add' ? tr('Add column') : tr('Save') }}</button>
         </div>
       </form>
     </dialog>

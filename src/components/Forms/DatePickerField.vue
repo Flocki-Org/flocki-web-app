@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { calendarDate, calendarDays, calendarIso, changeCalendarMonth, parseCalendarDate } from './datePickerCalendar'
 
@@ -15,11 +16,12 @@ const open = ref(false)
 const active = ref(new Date())
 const position = ref<Record<string, string>>({})
 const today = ref(calendarIso(new Date()))
-const monthLabel = new Intl.DateTimeFormat('en-ZA', { month: 'long', year: 'numeric' })
-const shortMonth = new Intl.DateTimeFormat('en-ZA', { month: 'long' })
-const dayLabel = new Intl.DateTimeFormat('en-ZA', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-const months = Array.from({ length: 12 }, (_, month) => shortMonth.format(calendarDate(2000, month, 1)))
-const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const monthLabel = computed(() => new Intl.DateTimeFormat(formatLocale.value, { month: 'long', year: 'numeric' }))
+const shortMonth = computed(() => new Intl.DateTimeFormat(formatLocale.value, { month: 'long' }))
+const dayLabel = computed(() => new Intl.DateTimeFormat(formatLocale.value, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))
+const months = computed(() => Array.from({ length: 12 }, (_, month) => shortMonth.value.format(calendarDate(2000, month, 1))))
+const days = computed(() => Array.from({ length: 7 }, (_, day) =>
+  calendarDate(2024, 0, day + 1).toLocaleDateString(formatLocale.value, { weekday: 'short' })))
 const id = useId()
 const nativePopover = typeof HTMLElement !== 'undefined' && typeof HTMLElement.prototype.showPopover === 'function'
 const eraMin = computed(() => parseCalendarDate(props.min) ?? calendarDate(1, 0, 1))
@@ -215,7 +217,7 @@ onBeforeUnmount(unlisten)
       @input="model = ($event.target as HTMLInputElement).value" @pointerdown="touchDown" @click="fieldClick"
     />
     <button
-      ref="trigger" type="button" aria-label="Open calendar" aria-haspopup="dialog"
+      ref="trigger" type="button" :aria-label="tr('Open calendar')" aria-haspopup="dialog"
       :aria-expanded="open" :aria-controls="open ? id : undefined" :disabled="disabled || readonly || !validRange"
       class="absolute right-0.5 top-1/2 grid size-11 -translate-y-1/2 place-items-center rounded-lg text-sky-700 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-sky-700 disabled:cursor-not-allowed disabled:text-slate-400 group"
       @click.stop="toggle" @keydown.esc.stop.prevent="close(true)"
@@ -231,30 +233,30 @@ onBeforeUnmount(unlisten)
     >
       <div class="border-b border-sky-100 bg-linear-to-br from-sky-50 to-white px-4 py-3">
         <div class="flex items-center justify-between">
-          <h2 :id="id + '-heading'" class="text-xs font-bold tracking-wide text-sky-800 uppercase">Choose date</h2>
-          <button type="button" class="grid size-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-700" aria-label="Close calendar" @click="close(true)">
+          <h2 :id="id + '-heading'" class="text-xs font-bold tracking-wide text-sky-800 uppercase">{{ tr('Choose date') }}</h2>
+          <button type="button" class="grid size-8 place-items-center rounded-lg text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-700" :aria-label="tr('Close calendar')" @click="close(true)">
             <span aria-hidden="true" class="text-xl leading-none">×</span>
           </button>
         </div>
         <div class="mt-1 flex items-center gap-1.5">
-          <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg text-xl text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-300" aria-label="Previous month" :disabled="jumping || !monthAllowed(year, month - 1)" @click="changeMonth(year, month - 1)">‹</button>
+          <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg text-xl text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-300" :aria-label="tr('Previous month')" :disabled="jumping || !monthAllowed(year, month - 1)" @click="changeMonth(year, month - 1)">‹</button>
           <button ref="monthHeading" type="button" class="min-h-10 min-w-0 grow rounded-lg border border-sky-100 bg-white px-2 py-1 text-center text-base font-semibold text-slate-900 hover:border-sky-300 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700" :aria-expanded="jumping" :aria-controls="jumping ? id + '-jump' : undefined" @click="toggleJump">
             {{ monthLabel.format(active) }}
             <svg class="ml-0.5 inline size-3.5 text-sky-700 transition-transform" :class="{ 'rotate-180': jumping }" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
-          <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg text-xl text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-300" aria-label="Next month" :disabled="jumping || !monthAllowed(year, month + 1)" @click="changeMonth(year, month + 1)">›</button>
+          <button type="button" class="grid size-9 shrink-0 place-items-center rounded-lg text-xl text-sky-800 hover:bg-sky-100 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-300" :aria-label="tr('Next month')" :disabled="jumping || !monthAllowed(year, month + 1)" @click="changeMonth(year, month + 1)">›</button>
         </div>
       </div>
-      <div v-if="jumping" :id="id + '-jump'" class="space-y-3 px-4 py-3" aria-label="Jump to month and year">
+      <div v-if="jumping" :id="id + '-jump'" class="space-y-3 px-4 py-3" :aria-label="tr('Jump to month and year')">
         <div class="flex items-center gap-3">
-          <label :for="id + '-year'" class="text-sm font-semibold text-slate-700">Year</label>
+          <label :for="id + '-year'" class="text-sm font-semibold text-slate-700">{{ tr('Year') }}</label>
           <input :id="id + '-year'" ref="yearField" type="text" inputmode="numeric" autocomplete="off" maxlength="4"
             :value="jumpYear" :aria-describedby="id + '-year-help'" :aria-invalid="jumpYear.length === 4 && !validJumpYear"
             class="w-24 rounded-lg border border-slate-300 bg-white px-3 py-2 text-center text-base font-semibold tabular-nums focus-visible:outline-2 focus-visible:outline-sky-700"
             @input="updateJumpYear" @keydown.enter.prevent />
         </div>
         <p :id="id + '-year-help'" class="text-xs" :class="jumpYear.length === 4 && !validJumpYear ? 'text-rose-700' : 'text-slate-600'">{{ yearHint }}</p>
-        <div class="grid grid-cols-3 gap-1.5" role="group" aria-label="Months">
+        <div class="grid grid-cols-3 gap-1.5" role="group" :aria-label="tr('Months')">
           <button v-for="(name, index) in months" :key="name" type="button" :aria-label="name"
             :aria-pressed="typedYear === year && index === month"
             :data-jump-current="index === month ? '' : undefined"
@@ -264,7 +266,7 @@ onBeforeUnmount(unlisten)
             @click="jumpToMonth(index)">{{ name.slice(0, 3) }}</button>
         </div>
         <div class="flex justify-end border-t border-slate-100 pt-1">
-          <button type="button" class="rounded-lg px-2 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700" @click="leaveJump()">Back to days</button>
+          <button type="button" class="rounded-lg px-2 py-1.5 text-sm font-medium text-sky-800 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700" @click="leaveJump()">{{ tr('Back to days') }}</button>
         </div>
       </div>
       <table v-if="!jumping" class="w-full table-fixed border-separate border-spacing-0 px-3 pt-2 text-center" role="grid" :aria-label="monthLabel.format(active)">
@@ -287,8 +289,8 @@ onBeforeUnmount(unlisten)
         </tbody>
       </table>
       <div v-if="!jumping" class="mt-2 flex items-center justify-between border-t border-slate-100 px-4 py-2 text-sm">
-        <button v-if="model" type="button" class="rounded-lg px-2 py-1.5 font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-700" @click="model = ''; close(true)">Clear</button>
-        <button type="button" class="ml-auto rounded-lg px-2 py-1.5 font-semibold text-sky-800 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-400" :disabled="!allowed(parseCalendarDate(today)!)" @click="choose(parseCalendarDate(today)!)">Today</button>
+        <button v-if="model" type="button" class="rounded-lg px-2 py-1.5 font-medium text-slate-600 hover:bg-slate-100 focus-visible:outline-2 focus-visible:outline-sky-700" @click="model = ''; close(true)">{{ tr('Clear') }}</button>
+        <button type="button" class="ml-auto rounded-lg px-2 py-1.5 font-semibold text-sky-800 hover:bg-sky-50 focus-visible:outline-2 focus-visible:outline-sky-700 disabled:text-slate-400" :disabled="!allowed(parseCalendarDate(today)!)" @click="choose(parseCalendarDate(today)!)">{{ tr('Today') }}</button>
       </div>
     </section>
   </div>

@@ -1,9 +1,12 @@
+import { setLanguage, loginLanguage, churchLanguage } from './i18n'
 import { shallowRef } from 'vue'
 import { axios } from '@/axios'
 import { clearProfileAvatarCache } from '@/profileAvatarCache'
 
 type Grant = { permission: string; scope: string }
 export type AccessIdentity = {
+  uiLocale?: string | null
+  effectiveLocale?: string
   user: { id: number; firstName: string; lastName: string; email: string; mobileNumber?: string | null; personId?: number | null }
   person?: { id: number; firstName?: string; lastName?: string } | null
   grants: Grant[]
@@ -32,6 +35,7 @@ export function setAccessIdentity(identity: AccessIdentity | null) {
     clearProfileAvatarCache()
   }
   accessIdentity.value = next
+  void setLanguage(next ? next.effectiveLocale || next.uiLocale || churchLanguage.value : loginLanguage())
   refreshedAt = Date.now()
 }
 

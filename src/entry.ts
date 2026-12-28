@@ -1,3 +1,5 @@
+import { tr } from '@/i18n'
+import { setLanguage, loginLanguage, setChurchLanguage } from './i18n'
 import { initMonitoring } from './monitoring'
 import { legacyDemoLink, shouldShowApexLanding } from '@/tenantHost'
 import { leaveUnknownTenant, loadTenantBootstrap } from '@/tenantBootstrap'
@@ -6,6 +8,7 @@ import { showStartupLoading, showStartupError } from './startupLoading'
 initMonitoring()
 
 async function start() {
+  await setLanguage(navigator.language)
   const legacyLink = legacyDemoLink(window.location)
   if (legacyLink) {
     window.location.replace(legacyLink)
@@ -32,13 +35,15 @@ async function start() {
       const { mountPublicWebsite } = await import('./website/public')
       mountPublicWebsite()
     } catch {
-      showStartupError(root, 'Website unavailable. Please try again later.', () => window.location.reload())
+      showStartupError(root, tr('Website unavailable. Please try again later.'), () => window.location.reload())
     }
     return
   }
 
   try {
     const tenant = await loadTenantBootstrap()
+    setChurchLanguage(tenant.default_locale)
+    if (tenant.status === 'active') await setLanguage(window.location.pathname === '/roster-reply' ? tenant.default_locale : loginLanguage())
     if (tenant.status === 'pending_setup') {
       const { mountPendingSetup } = await import('./pendingSetup')
       mountPendingSetup(tenant)
@@ -60,7 +65,7 @@ async function start() {
       }
       return
     }
-    showStartupError(root, 'Couldn’t load this church. Check your connection and try again.', () => { void start() })
+    showStartupError(root, tr('Couldn’t load this church. Check your connection and try again.'), () => { void start() })
     return
   }
 
@@ -71,7 +76,7 @@ async function start() {
       await import('./main')
     }
   } catch {
-    showStartupError(root, 'Couldn’t open Flocki. Please try again.', () => window.location.reload())
+    showStartupError(root, tr('Couldn’t open Flocki. Please try again.'), () => window.location.reload())
   }
 }
 

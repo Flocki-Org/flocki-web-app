@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import { computed, inject, onMounted, ref } from "vue";
 import Icon from "./FlowIcon.vue";
 import type { AxiosInstance } from "axios";
@@ -95,7 +96,7 @@ async function post() {
 function close() {
   if (
     posting.value ||
-    (draft.value.trim() && !confirm("Discard your unsent comment?"))
+    (draft.value.trim() && !confirm(tr('Discard your unsent comment?')))
   )
     return;
   dialog.value?.close();
@@ -113,13 +114,13 @@ onMounted(() => {
         <small>{{ flow.name }}</small>
         <h2 id="task-title">{{ step?.name }}</h2>
         <RouterLink :to="'/people/' + card.person"
-          >{{ card.name }} · View profile</RouterLink
+          >{{ card.name }} {{ tr('· View profile') }}</RouterLink
         >
       </div>
       <button
         type="button"
         class="close"
-        aria-label="Close task"
+        :aria-label="tr('Close task')"
         :disabled="posting"
         @click="close"
       >
@@ -132,74 +133,73 @@ onMounted(() => {
         <span :class="{ late: card.overdue }">{{ due }}</span>
       </div>
       <p v-if="owner.shared" class="hint">{{ sharedReminder }}</p>
-      <h3>Task instructions</h3>
+      <h3>{{ tr('Task instructions') }}</h3>
       <p class="body">
-        {{ step?.instructions || "No instructions provided." }}
+        {{ step?.instructions || tr('No instructions provided.') }}
       </p>
       <details v-if="flow.description">
-        <summary>Flow description</summary>
+        <summary>{{ tr('Flow description') }}</summary>
         <p class="body">{{ flow.description }}</p>
       </details>
-      <h3>Comments <small>Newest first</small></h3>
+      <h3>{{ tr('Comments') }} <small>{{ tr('Newest first') }}</small></h3>
       <p v-if="stale" role="alert">
-        This task or your access has changed. Refresh the page before
-        commenting.
+        {{ tr('This task or your access has changed. Refresh the page before commenting.') }}
       </p>
       <form v-if="writable || draft" @submit.prevent="post">
         <textarea
           v-model="draft"
           :disabled="posting"
-          aria-label="Add a comment"
+          :aria-label="tr('Add a comment')"
           maxlength="4000"
           rows="3"
-          placeholder="Add a comment…"
+          :placeholder="tr('Add a comment…')"
         ></textarea>
-        <label v-if="available"><input type="checkbox" v-model="share" /> Also share with the linked Slack channel</label>
+        <label v-if="available"><input type="checkbox" v-model="share" /> {{ tr('Also share with the linked Slack channel') }}</label>
         <p v-if="postFailed" role="alert">
-          Couldn’t post your comment. Please try again.
+          {{ tr('Couldn’t post your comment. Please try again.') }}
         </p>
         <button
           type="submit"
           :disabled="!writable || !draft.trim() || posting || loading"
         >
-          {{ posting ? "Posting…" : "Post comment" }}
+          {{ posting ? tr('Posting…') : tr('Post comment') }}
         </button>
       </form>
       <div aria-live="polite">
         <p v-if="!comments.length && !loading && !loadFailed">
-          No comments yet.
+          {{ tr('No comments yet.') }}
         </p>
         <article v-for="item in comments" :key="item.id">
           <strong>{{ item.author }}</strong>
           <small
             >{{ item.step }} ·
             <time :datetime="item.at">{{
-              new Date(item.at).toLocaleString()
+              new Date(item.at).toLocaleString(formatLocale)
             }}</time></small
           >
           <p class="body">{{ item.body }}</p>
         </article>
       </div>
-      <p v-if="loading">Loading comments…</p>
-      <p v-if="loadFailed" role="alert">Couldn’t load comments.</p>
+      <p v-if="loading">{{ tr('Loading comments…') }}</p>
+      <p v-if="loadFailed" role="alert">{{ tr('Couldn’t load comments.') }}</p>
       <button
         v-if="(more || loadFailed) && !loading"
         :disabled="posting"
         @click="load"
       >
-        {{ loadFailed ? "Retry" : "Older comments" }}
+        {{ loadFailed ? tr('Retry') : tr('Older comments') }}
       </button>
     </section>
     <footer v-if="canComplete && !stale">
       <small v-if="draft.trim()"
-        >Post or clear your comment before completing the task.</small
+        >{{ tr('Post or clear your comment before completing the task.') }}</small
       >
       <button
         type="button"
         :disabled="posting || loading || !!draft.trim()"
         @click="emit('complete')"
       >
-        <Icon name="check" /> Complete task
+        <Icon name="check" /> {{ tr('Complete task') }}
       </button>
     </footer>
   </dialog>

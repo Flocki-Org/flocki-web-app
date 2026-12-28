@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { isAxiosError } from 'axios'
 import { axios } from '@/axios'
 import type { SheetType } from './songSheets'
@@ -35,6 +36,6 @@ export async function requestBooklet(
         throw new MissingBookletSheets(detail.missing.map(String), Number('available' in detail ? detail.available : 0))
       }
     }
-    throw new Error("Couldn't generate the booklet. Try again.")
+    throw new Error(tr('Couldn\'t generate the booklet. Try again.'))
   }
 }

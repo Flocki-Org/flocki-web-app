@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import dayjs from 'dayjs'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
@@ -69,73 +70,73 @@ async function openNotes() {
   <div class="app-page">
     <header class="app-page-header flex flex-wrap items-start justify-between gap-4">
       <div class="min-w-0">
-        <RouterLink class="text-sm font-medium text-indigo-700 hover:underline" :to="{ name: 'sermons' }">← Sermons</RouterLink>
-        <h1 class="mt-1 break-words">{{ sermon?.title || 'Sermon details' }}</h1>
+        <RouterLink class="text-sm font-medium text-indigo-700 hover:underline" :to="{ name: 'sermons' }">{{ tr('← Sermons') }}</RouterLink>
+        <h1 class="mt-1 break-words">{{ sermon?.title || tr('Sermon details') }}</h1>
         <p v-if="sermon?.passage" class="mt-1 break-words text-slate-600">{{ sermon.passage }}</p>
       </div>
       <RouterLink v-if="sermon && (mayEditDetails || mayEditNotes)" class="rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800"
         :to="{ name: 'sermon-edit', params: { id: sermon.id } }">
-        {{ mayEditDetails ? 'Edit' : 'Edit private notes' }}
+        {{ mayEditDetails ? tr('Edit') : tr('Edit private notes') }}
       </RouterLink>
     </header>
 
     <div class="app-page-section mx-auto max-w-5xl pb-10">
-      <LoadingIndicator v-if="busy" label="Loading sermon…" />
+      <LoadingIndicator v-if="busy" :label="tr('Loading sermon…')" />
       <section v-else-if="error" class="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
         <p role="alert" class="text-sm text-rose-800">{{ error }}</p>
-        <button type="button" class="app-link-btn" @click="load">Try again</button>
+        <button type="button" class="app-link-btn" @click="load">{{ tr('Try again') }}</button>
       </section>
 
       <div v-else-if="sermon" class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,.65fr)]">
         <div class="min-w-0 space-y-4">
-          <section aria-label="Sermon information" class="rounded-xl border border-slate-200 bg-white p-5">
+          <section :aria-label="tr('Sermon information')" class="rounded-xl border border-slate-200 bg-white p-5">
             <dl class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div class="min-w-0"><dt class="text-sm text-slate-600">Preacher</dt><dd class="mt-1 break-words font-medium">{{ sermon.preacherName || 'Not recorded' }}</dd></div>
-              <div class="min-w-0"><dt class="text-sm text-slate-600">Series</dt><dd class="mt-1 break-words font-medium">{{ sermon.seriesName || 'Standalone sermon' }}</dd></div>
+              <div class="min-w-0"><dt class="text-sm text-slate-600">{{ tr('Preacher') }}</dt><dd class="mt-1 break-words font-medium">{{ sermon.preacherName || tr('Not recorded') }}</dd></div>
+              <div class="min-w-0"><dt class="text-sm text-slate-600">{{ tr('Series') }}</dt><dd class="mt-1 break-words font-medium">{{ sermon.seriesName || tr('Standalone sermon') }}</dd></div>
             </dl>
             <div class="mt-5 border-t border-slate-200 pt-4">
-              <h2 class="text-lg font-bold">Summary</h2>
+              <h2 class="text-lg font-bold">{{ tr('Summary') }}</h2>
               <p v-if="sermon.summary" class="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">{{ sermon.summary }}</p>
-              <p v-else class="mt-2 text-sm text-slate-600">No summary has been added.</p>
+              <p v-else class="mt-2 text-sm text-slate-600">{{ tr('No summary has been added.') }}</p>
             </div>
           </section>
           <section v-if="sermon.serviceNotes" class="rounded-xl border border-slate-200 bg-white p-5">
-            <h2 class="text-lg font-bold">Service-team notes</h2>
+            <h2 class="text-lg font-bold">{{ tr('Service-team notes') }}</h2>
             <p class="mt-2 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-800">{{ sermon.serviceNotes }}</p>
           </section>
           <section v-if="sermon.canViewPrivate" class="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
-            <h2 class="text-lg font-bold">Private preaching notes</h2>
-            <p class="text-sm text-slate-600">Visible only to people with access to private notes.</p>
+            <h2 class="text-lg font-bold">{{ tr('Private preaching notes') }}</h2>
+            <p class="text-sm text-slate-600">{{ tr('Visible only to people with access to private notes.') }}</p>
             <button v-if="!notes" type="button" class="app-link-btn" :disabled="loadingNotes" @click="openNotes">
-              {{ loadingNotes ? 'Opening notes…' : 'Open private notes' }}
+              {{ loadingNotes ? tr('Opening notes…') : tr('Open private notes') }}
             </button>
             <p v-if="notesError" class="text-sm text-rose-800" role="alert">{{ notesError }}</p>
             <template v-if="notes">
-              <p v-if="!notes.outline && !notes.manuscript" class="text-sm text-slate-600">No private notes have been added.</p>
-              <div v-if="notes.outline"><h3 class="font-semibold">Outline</h3><p class="mt-1 whitespace-pre-wrap break-words text-sm">{{ notes.outline }}</p></div>
-              <div v-if="notes.manuscript"><h3 class="font-semibold">Manuscript</h3><p class="mt-1 whitespace-pre-wrap break-words text-sm">{{ notes.manuscript }}</p></div>
+              <p v-if="!notes.outline && !notes.manuscript" class="text-sm text-slate-600">{{ tr('No private notes have been added.') }}</p>
+              <div v-if="notes.outline"><h3 class="font-semibold">{{ tr('Outline') }}</h3><p class="mt-1 whitespace-pre-wrap break-words text-sm">{{ notes.outline }}</p></div>
+              <div v-if="notes.manuscript"><h3 class="font-semibold">{{ tr('Manuscript') }}</h3><p class="mt-1 whitespace-pre-wrap break-words text-sm">{{ notes.manuscript }}</p></div>
             </template>
           </section>
         </div>
         <div class="min-w-0 space-y-4">
           <section v-if="sermon.hasImage" class="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <img v-if="artwork" :src="artwork" alt="Sermon artwork" class="max-h-72 w-full bg-slate-50 object-contain" />
-            <p v-else class="p-4 text-sm text-slate-600">{{ artworkFailed ? 'Sermon artwork could not be loaded.' : 'Loading sermon artwork…' }}</p>
+            <img v-if="artwork" :src="artwork" :alt="tr('Sermon artwork')" class="max-h-72 w-full bg-slate-50 object-contain" />
+            <p v-else class="p-4 text-sm text-slate-600">{{ artworkFailed ? tr('Sermon artwork could not be loaded.') : tr('Loading sermon artwork…') }}</p>
           </section>
           <section class="space-y-2 rounded-xl border border-slate-200 bg-white p-5">
-            <h2 class="text-lg font-bold">Service</h2>
+            <h2 class="text-lg font-bold">{{ tr('Service') }}</h2>
             <template v-if="sermon.service">
               <RouterLink v-if="hasAnyScope('services.view')" class="break-words font-medium text-indigo-700 hover:underline"
                 :to="planRoute(sermon.service)">{{ sermon.service.title }}</RouterLink>
               <p v-else class="break-words font-medium">{{ sermon.service.title }}</p>
-              <p class="text-sm text-slate-600">{{ dayjs(sermon.service.date).format('D MMM YYYY') }}<template v-if="sermon.service.startTime"> · {{ formatTime(sermon.service.startTime) }}</template><template v-if="sermon.service.cancelled"> · Cancelled</template></p>
+              <p class="text-sm text-slate-600">{{ dayjs(sermon.service.date).locale(language).format('D MMM YYYY') }}<template v-if="sermon.service.startTime"> · {{ formatTime(sermon.service.startTime) }}</template><template v-if="sermon.service.cancelled"> {{ tr('· Cancelled') }}</template></p>
             </template>
-            <p v-else class="text-sm text-slate-600">No service is linked.</p>
+            <p v-else class="text-sm text-slate-600">{{ tr('No service is linked.') }}</p>
           </section>
           <section class="space-y-2 rounded-xl border border-slate-200 bg-white p-5">
-            <h2 class="text-lg font-bold">Recording</h2>
-            <a v-if="recording" :href="recording" target="_blank" rel="noopener noreferrer" class="app-link-btn">Watch on YouTube</a>
-            <p v-else class="text-sm text-slate-600">No recording has been added.</p>
+            <h2 class="text-lg font-bold">{{ tr('Recording') }}</h2>
+            <a v-if="recording" :href="recording" target="_blank" rel="noopener noreferrer" class="app-link-btn">{{ tr('Watch on YouTube') }}</a>
+            <p v-else class="text-sm text-slate-600">{{ tr('No recording has been added.') }}</p>
           </section>
         </div>
       </div>

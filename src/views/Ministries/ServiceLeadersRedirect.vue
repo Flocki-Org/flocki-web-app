@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { axios } from '@/axios'
@@ -18,4 +19,4 @@ onMounted(async () => {
   return router.replace({ name: hasPermission('services.view') ? 'services' : 'my-assignments' })
 })
 </script>
-<template><p class="p-5 text-sm" role="status">Opening Service Leaders…</p></template>
+<template><p class="p-5 text-sm" role="status">{{ tr('Opening Service Leaders…') }}</p></template>

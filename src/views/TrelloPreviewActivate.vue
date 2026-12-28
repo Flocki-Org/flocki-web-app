@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import {
   jobIsOpen,
@@ -149,51 +150,51 @@ onUnmounted(() => {
   <section class="app-panel tr-card" aria-labelledby="trello-preview-title">
     <div class="tr-section-header">
       <div>
-        <p class="tr-eyebrow">Preview and activation</p>
-        <h2 id="trello-preview-title">Review planned creates, links, and exclusions</h2>
-        <p class="tr-muted mt-1">Title matches are candidates only. Link by ID, keep both, or exclude before activation.</p>
+        <p class="tr-eyebrow">{{ tr('Preview and activation') }}</p>
+        <h2 id="trello-preview-title">{{ tr('Review planned creates, links, and exclusions') }}</h2>
+        <p class="tr-muted mt-1">{{ tr('Title matches are candidates only. Link by ID, keep both, or exclude before activation.') }}</p>
       </div>
-      <button type="button" class="tr-btn" :disabled="busy" @click="emit('close')">Close</button>
+      <button type="button" class="tr-btn" :disabled="busy" @click="emit('close')">{{ tr('Close') }}</button>
     </div>
 
     <p v-if="error" role="alert" class="tr-alert mt-4" data-tone="danger">{{ error }}</p>
 
     <div class="tr-form">
-      <label for="trello-preview-mode" class="tr-label">Initial sync mode</label>
+      <label for="trello-preview-mode" class="tr-label">{{ tr('Initial sync mode') }}</label>
       <select id="trello-preview-mode" v-model="mode" class="app-field tr-input" :disabled="busy">
         <option v-for="item in modes" :key="item" :value="item">{{ INITIAL_MODE_LABELS[item] }}</option>
       </select>
-      <label for="trello-preview-baseline" class="tr-label">Initial baseline</label>
+      <label for="trello-preview-baseline" class="tr-label">{{ tr('Initial baseline') }}</label>
       <select id="trello-preview-baseline" v-model="baseline" class="app-field tr-input" :disabled="busy">
         <option value="trello">{{ BASELINE_LABELS.trello }}</option>
         <option value="flocki">{{ BASELINE_LABELS.flocki }}</option>
       </select>
       <div class="tr-actions">
-        <button type="button" class="tr-btn" :disabled="busy" @click="buildPreview">Build preview</button>
+        <button type="button" class="tr-btn" :disabled="busy" @click="buildPreview">{{ tr('Build preview') }}</button>
       </div>
     </div>
 
     <template v-if="preview">
       <dl class="tr-metadata">
-        <div><dt>Creates</dt><dd>{{ preview.creations.length }}</dd></div>
-        <div><dt>Updates</dt><dd>{{ preview.updates.length }}</dd></div>
-        <div><dt>Title candidates</dt><dd>{{ preview.duplicates.length }}</dd></div>
-        <div><dt>Exclusions</dt><dd>{{ preview.exclusions.length }}</dd></div>
+        <div><dt>{{ tr('Creates') }}</dt><dd>{{ preview.creations.length }}</dd></div>
+        <div><dt>{{ tr('Updates') }}</dt><dd>{{ preview.updates.length }}</dd></div>
+        <div><dt>{{ tr('Title candidates') }}</dt><dd>{{ preview.duplicates.length }}</dd></div>
+        <div><dt>{{ tr('Exclusions') }}</dt><dd>{{ preview.exclusions.length }}</dd></div>
       </dl>
 
       <div v-if="preview.privacy.length" class="tr-alert" data-tone="warning">
-        <p class="font-semibold">Privacy implications</p>
+        <p class="font-semibold">{{ tr('Privacy implications') }}</p>
         <ul class="tr-plain-list">
           <li v-for="item in preview.privacy" :key="item">{{ item }}</li>
         </ul>
       </div>
 
       <div v-if="preview.duplicates.length" class="tr-stack">
-        <h3>Title-duplicate candidates</h3>
-        <p class="tr-help">These cards share a title with a local task. They are not linked automatically.</p>
+        <h3>{{ tr('Title-duplicate candidates') }}</h3>
+        <p class="tr-help">{{ tr('These cards share a title with a local task. They are not linked automatically.') }}</p>
         <article v-for="item in preview.duplicates" :key="item.trelloCardId" class="tr-dup">
           <p><strong>{{ item.title || item.trelloCardId }}</strong></p>
-          <p class="tr-help">Choose the matching Flocki task, or keep the two tasks separate.</p>
+          <p class="tr-help">{{ tr('Choose the matching Flocki task, or keep the two tasks separate.') }}</p>
           <div class="tr-actions">
             <button
               v-for="taskId in item.localTaskIds"
@@ -204,54 +205,54 @@ onUnmounted(() => {
               :disabled="busy"
               @click="chooseDuplicate(item.trelloCardId, 'link', taskId)"
             >
-              Link to {{ item.localTasks?.find(task => task.id === taskId)?.title || 'task ' + taskId }}
+              {{ tr('Link to') }} {{ item.localTasks?.find(task => task.id === taskId)?.title || tr('task ') + taskId }}
               <span v-if="item.localTasks?.find(task => task.id === taskId)" class="tr-help">
-                · {{ item.localTasks?.find(task => task.id === taskId)?.column || 'No column' }}
-                · {{ item.localTasks?.find(task => task.id === taskId)?.dueOn || 'No due date' }}
+                · {{ item.localTasks?.find(task => task.id === taskId)?.column || tr('No column') }}
+                · {{ item.localTasks?.find(task => task.id === taskId)?.dueOn || tr('No due date') }}
                 · #{{ taskId }}
               </span>
             </button>
-            <button type="button" class="tr-btn tr-small" :disabled="busy" @click="chooseDuplicate(item.trelloCardId, 'keep_both')">Keep both</button>
-            <button type="button" class="tr-btn tr-small" :disabled="busy" @click="chooseDuplicate(item.trelloCardId, 'exclude')">Exclude</button>
+            <button type="button" class="tr-btn tr-small" :disabled="busy" @click="chooseDuplicate(item.trelloCardId, 'keep_both')">{{ tr('Keep both') }}</button>
+            <button type="button" class="tr-btn tr-small" :disabled="busy" @click="chooseDuplicate(item.trelloCardId, 'exclude')">{{ tr('Exclude') }}</button>
           </div>
         </article>
       </div>
 
       <div v-if="preview.creations.length" class="tr-stack">
-        <h3>Planned creations</h3>
+        <h3>{{ tr('Planned creations') }}</h3>
         <ul class="tr-plain-list">
           <li v-for="(item, index) in preview.creations" :key="(item.trelloCardId || item.localTaskId || index) + '-' + item.side">
-            {{ item.side === 'trello' ? 'Export' : 'Import' }} {{ item.title || item.trelloCardId || item.localTaskId }}
-            <button v-if="item.trelloCardId" type="button" class="tr-btn tr-small" :disabled="busy" @click="excludeCard(item.trelloCardId)">Exclude card</button>
-            <button v-if="item.localTaskId" type="button" class="tr-btn tr-small" :disabled="busy" @click="excludeTask(item.localTaskId)">Exclude task</button>
+            {{ item.side === 'trello' ? tr('Export') : tr('Import') }} {{ item.title || item.trelloCardId || item.localTaskId }}
+            <button v-if="item.trelloCardId" type="button" class="tr-btn tr-small" :disabled="busy" @click="excludeCard(item.trelloCardId)">{{ tr('Exclude card') }}</button>
+            <button v-if="item.localTaskId" type="button" class="tr-btn tr-small" :disabled="busy" @click="excludeTask(item.localTaskId)">{{ tr('Exclude task') }}</button>
           </li>
         </ul>
       </div>
 
       <div v-if="preview.exclusions.length" class="tr-stack">
-        <h3>Exclusions</h3>
+        <h3>{{ tr('Exclusions') }}</h3>
         <ul class="tr-plain-list">
           <li v-for="(item, index) in preview.exclusions" :key="index">
-            {{ item.trelloCardId || ('Task ' + item.localTaskId) }} · {{ item.reason }}
+            {{ item.trelloCardId || (tr('Task ') + item.localTaskId) }} · {{ item.reason }}
           </li>
         </ul>
       </div>
 
-      <p v-if="pendingDuplicates.length" class="tr-alert" data-tone="warning">Choose link, keep both, or exclude for every title candidate.</p>
-      <p v-if="previewStale" class="tr-alert" data-tone="warning">Rebuild the preview after changing decisions. Activation revalidates the last preview.</p>
+      <p v-if="pendingDuplicates.length" class="tr-alert" data-tone="warning">{{ tr('Choose link, keep both, or exclude for every title candidate.') }}</p>
+      <p v-if="previewStale" class="tr-alert" data-tone="warning">{{ tr('Rebuild the preview after changing decisions. Activation revalidates the last preview.') }}</p>
       <label class="tr-check">
         <input v-model="confirmed" type="checkbox" :disabled="busy" />
-        <span>I understand Trello board members can edit synced tasks, and I have reviewed this preview.</span>
+        <span>{{ tr('I understand Trello board members can edit synced tasks, and I have reviewed this preview.') }}</span>
       </label>
       <div class="tr-actions">
-        <button type="button" class="tr-btn" :disabled="busy" @click="buildPreview">Rebuild preview with decisions</button>
-        <button type="button" class="tr-btn tr-primary" :disabled="busy || !canActivate" @click="activate">Activate mapping</button>
+        <button type="button" class="tr-btn" :disabled="busy" @click="buildPreview">{{ tr('Rebuild preview with decisions') }}</button>
+        <button type="button" class="tr-btn tr-primary" :disabled="busy || !canActivate" @click="activate">{{ tr('Activate mapping') }}</button>
       </div>
     </template>
 
     <div v-if="job" class="tr-alert mt-4" :data-tone="job.status === 'done' ? 'success' : job.lastError ? 'danger' : 'neutral'" role="status">
-      <p class="font-semibold">Job {{ job.kind }} · {{ progressLabel }}</p>
-      <p v-if="job.progress?.created != null">Created {{ job.progress.created }} · linked {{ job.progress.linked ?? 0 }} · excluded {{ job.progress.excluded ?? 0 }}</p>
+      <p class="font-semibold">{{ tr('Job') }} {{ job.kind }} · {{ progressLabel }}</p>
+      <p v-if="job.progress?.created != null">{{ tr('Created') }} {{ job.progress.created }} {{ tr('· linked') }} {{ job.progress.linked ?? 0 }} {{ tr('· excluded') }} {{ job.progress.excluded ?? 0 }}</p>
       <p v-if="job.lastError">{{ job.lastError }}</p>
     </div>
   </section>

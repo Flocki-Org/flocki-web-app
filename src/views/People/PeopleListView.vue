@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -81,9 +82,9 @@ const people = computed(() => {
   return useRepo(Person).all()
 })
 
-const displayStatus = (value: string) => value.replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase())
+const displayStatus = (value: string) => tr(value.replaceAll('_', ' ').replace(/^./, (first) => first.toUpperCase()))
 
-const compactDate = (value?: string | null) => (value ? dayjs(value).format("D MMM YYYY") : '')
+const compactDate = (value?: string | null) => (value ? dayjs(value).locale(language.value).format("D MMM YYYY") : '')
 
 const columnText = (person: Person, key: DirectoryColumn) => {
   if (key === 'categories') return person.categories.map(category => category.name).join(', ')
@@ -163,7 +164,7 @@ const togglePage = (checked: boolean) => {
 
 const requireSelection = () => {
   if (selectedIds.value.length) return true
-  actionError.value = 'Select at least one person.'
+  actionError.value = tr('Select at least one person.')
   return false
 }
 
@@ -173,10 +174,10 @@ const archiveSelected = async () => {
   try {
     await Promise.all(selectedIds.value.map((id) => axios.post(`/people/${id}/archive`)))
     selectedIds.value = []
-    actionNotice.value = 'Archived.'
+    actionNotice.value = tr('Archived.')
     loadPeople(page.value, perPage.value)
   } catch {
-    actionError.value = "Couldn't archive the selected people."
+    actionError.value = tr('Couldn\'t archive the selected people.')
   } finally {
     working.value = false
   }
@@ -216,7 +217,7 @@ const createHousehold = async () => {
     showHousehold.value = false
     await router.push({ name: 'household', params: { id: response.data.id } })
   } catch {
-    actionError.value = "Couldn't create that household."
+    actionError.value = tr('Couldn\'t create that household.')
   } finally {
     working.value = false
   }
@@ -251,53 +252,53 @@ const createPerson = () => {
   <Toaster :message="actionNotice" type="success" :show="Boolean(actionNotice)" @close="actionNotice = ''"></Toaster>
   <div class="app-page" id="people-list">
     <div class="app-page-header">
-      <h1 class="grow min-w-0">All People <span v-if="!isLoadingPeople && !loadFailed" class="directory-total">{{ total }}</span></h1>
+      <h1 class="grow min-w-0">{{ tr('All People') }} <span v-if="!isLoadingPeople && !loadFailed" class="directory-total">{{ total }}</span></h1>
       <button type="button" class="app-action-secondary" @click="categoryTargets = []">
         <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
           <path d="M3 4h10l8 8-9 9-9-9z" stroke-linejoin="round"/><circle cx="8" cy="9" r="1.4"/>
-        </svg>Categories
+        </svg>{{ tr('Categories') }}
       </button>
-      <router-link v-if="accessIdentity?.superadmin" :to="{ name: 'people-settings' }" class="app-action-secondary">Custom fields</router-link>
+      <router-link v-if="accessIdentity?.superadmin" :to="{ name: 'people-settings' }" class="app-action-secondary">{{ tr('Custom fields') }}</router-link>
       <Button class="add-person" v-if="hasPermission('people.create')" @click="toggleAddPersonDialog(true)">
         <svg class="mr-2" style="width:16px;height:16px" viewBox="0 0 24 24">
           <path fill="currentColor" d="M15,4A4,4 0 0,0 11,8A4,4 0 0,0 15,12A4,4 0 0,0 19,8A4,4 0 0,0 15,4M15,5.9C16.16,5.9 17.1,6.84 17.1,8C17.1,9.16 16.16,10.1 15,10.1A2.1,2.1 0 0,1 12.9,8A2.1,2.1 0 0,1 15,5.9M4,7V10H1V12H4V15H6V12H9V10H6V7H4M15,13C12.33,13 7,14.33 7,17V20H23V17C23,14.33 17.67,13 15,13M15,14.9C17.97,14.9 21.1,16.36 21.1,17V18.1H8.9V17C8.9,16.36 12,14.9 15,14.9Z"></path>
-        </svg>Add person
+        </svg>{{ tr('Add person') }}
       </Button>
     </div>
     <div class="app-page-section">
       <div ref="resultsPanel" class="app-panel">
         <PeopleDirectoryControls v-model:settings="directorySettings" @notice="actionNotice = $event" @error="actionError = $event" />
-        <div v-if="selectedIds.length" class="bulk-actions" role="group" aria-label="Selected people">
-          <strong aria-live="polite">{{ selectedIds.length }} selected</strong>
-          <button v-if="hasPermission('people.edit')" type="button" :disabled="working" @click="categoryTargets = [...selectedIds]">Assign category</button>
-          <button v-if="hasPermission('households.create')" type="button" :disabled="working" @click="openHousehold">Create household</button>
-          <button v-if="mayMerge" type="button" aria-label="Review duplicate profiles" :disabled="working || !canMergeSelected"
-            :title="canMergeSelected ? 'Review duplicate profiles' : 'Select exactly two profiles on this page'" @click="openMerge">Review duplicates</button>
-          <button v-if="hasPermission('people.delete')" type="button" class="archive" :disabled="working" @click="archiveSelected">Archive selected</button>
-          <button type="button" class="clear" :disabled="working" @click="selectedIds = []">Clear selection</button>
+        <div v-if="selectedIds.length" class="bulk-actions" role="group" :aria-label="tr('Selected people')">
+          <strong aria-live="polite">{{ selectedIds.length }} {{ tr('selected') }}</strong>
+          <button v-if="hasPermission('people.edit')" type="button" :disabled="working" @click="categoryTargets = [...selectedIds]">{{ tr('Assign category') }}</button>
+          <button v-if="hasPermission('households.create')" type="button" :disabled="working" @click="openHousehold">{{ tr('Create household') }}</button>
+          <button v-if="mayMerge" type="button" :aria-label="tr('Review duplicate profiles')" :disabled="working || !canMergeSelected"
+            :title="canMergeSelected ? tr('Review duplicate profiles') : tr('Select exactly two profiles on this page')" @click="openMerge">{{ tr('Review duplicates') }}</button>
+          <button v-if="hasPermission('people.delete')" type="button" class="archive" :disabled="working" @click="archiveSelected">{{ tr('Archive selected') }}</button>
+          <button type="button" class="clear" :disabled="working" @click="selectedIds = []">{{ tr('Clear selection') }}</button>
         </div>
-        <LoadingIndicator v-if="isLoadingPeople" label="Loading people…" />
+        <LoadingIndicator v-if="isLoadingPeople" :label="tr('Loading people…')" />
         <div v-else-if="loadFailed" class="app-empty-state" role="alert">
-          Couldn't retrieve people. <button type="button" class="app-link-btn" @click="loadPeople(page, perPage)">Try again</button>
+          {{ tr('Couldn\'t retrieve people.') }} <button type="button" class="app-link-btn" @click="loadPeople(page, perPage)">{{ tr('Try again') }}</button>
         </div>
         <div v-else-if="people.length === 0 && !hasDirectoryFilters" class="app-empty-state">
           <img class="h-24 w-auto opacity-80" src="@/assets/no-list-found.svg" alt="">
           <div>
-            <p class="font-medium text-gray-800">No people yet</p>
-            <p class="mt-1 text-sm text-gray-500">Add the first person in your church directory.</p>
+            <p class="font-medium text-gray-800">{{ tr('No people yet') }}</p>
+            <p class="mt-1 text-sm text-gray-500">{{ tr('Add the first person in your church directory.') }}</p>
           </div>
         </div>
-        <p v-else-if="people.length === 0" class="px-4 py-8 text-center text-sm text-gray-500 sm:px-6">No people match these filters.</p>
+        <p v-else-if="people.length === 0" class="px-4 py-8 text-center text-sm text-gray-500 sm:px-6">{{ tr('No people match these filters.') }}</p>
         <div v-else-if="!showDesktopTable" class="people-results-compact">
           <label class="flex min-h-11 items-center gap-2.5 border-b border-gray-100 px-4 text-sm text-gray-600">
             <input type="checkbox" class="size-4 shrink-0 accent-sky-600"
               :indeterminate="!allOnPageSelected && selectedPeople.length > 0" :checked="allOnPageSelected" @change="togglePage(($event.target as HTMLInputElement).checked)">
-            Select all on this page
+            {{ tr('Select all on this page') }}
           </label>
-          <ul role="list" aria-label="People" class="divide-y divide-gray-100">
+          <ul role="list" :aria-label="tr('People')" class="divide-y divide-gray-100">
             <li v-for="person in people" :key="person.id" :class="{ chosen: selectedIds.includes(person.id) }" class="flex items-start px-3 py-2">
               <label class="flex size-11 shrink-0 cursor-pointer items-center justify-center">
-                <span class="sr-only">Select {{ person.displayName }}</span>
+                <span class="sr-only">{{ tr('Select') }} {{ person.displayName }}</span>
                 <input type="checkbox" class="size-4 accent-sky-600"
                   :checked="selectedIds.includes(person.id)" @change="togglePerson(person.id, ($event.target as HTMLInputElement).checked)">
               </label>
@@ -338,7 +339,7 @@ const createPerson = () => {
               <tr>
                 <th>
                   <div class="flex items-center justify-center">
-                    <input class="size-4 cursor-pointer accent-sky-700" type="checkbox" :indeterminate="!allOnPageSelected && selectedPeople.length > 0" :checked="allOnPageSelected" aria-label="Select all" @change="togglePage(($event.target as HTMLInputElement).checked)">
+                    <input class="size-4 cursor-pointer accent-sky-700" type="checkbox" :indeterminate="!allOnPageSelected && selectedPeople.length > 0" :checked="allOnPageSelected" :aria-label="tr('Select all')" @change="togglePage(($event.target as HTMLInputElement).checked)">
                   </div>
                 </th>
                 <th v-for="column in activeColumns" :key="column.key">{{ column.label }}</th>
@@ -375,7 +376,7 @@ const createPerson = () => {
                   <template v-else>{{ columnText(person, column.key) || '—' }}</template>
                 </td>
                 <td class="w-12 text-right">
-                  <router-link :aria-label="'Open ' + person.displayName" class="profile-link" :to="{ name: 'person', params: { id: person.id } }"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></router-link>
+                  <router-link :aria-label="tr('Open ') + person.displayName" class="profile-link" :to="{ name: 'person', params: { id: person.id } }"><svg viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="m8 5 5 5-5 5"/></svg></router-link>
                 </td>
               </tr>
             </tbody>
@@ -385,42 +386,42 @@ const createPerson = () => {
       </div>
     </div>
   </div>
-  <Dialog :show="isOpenAddPersonDialog" title="Add Person" :is-form="true" :initial-focus="initialFocusRef" @close="toggleAddPersonDialog(false)" @submit="createPerson">
+  <Dialog :show="isOpenAddPersonDialog" :title="tr('Add Person')" :is-form="true" :initial-focus="initialFocusRef" @close="toggleAddPersonDialog(false)" @submit="createPerson">
     <template #default>
       <div class="mb-4">
-        <Label for-id="first_name">First name</Label>
+        <Label for-id="first_name">{{ tr('First name') }}</Label>
         <Input class="w-full" id="first_name" type="text" v-model="newPerson.firstName" ref="initialFocusRef"></Input>
       </div>
       <div class="mb-4">
-        <Label for-id="last_name">Last name</Label>
+        <Label for-id="last_name">{{ tr('Last name') }}</Label>
         <Input class="w-full" id="last_name" type="text" v-model="newPerson.lastName"></Input>
       </div>
       <div class="mb-4">
-        <Label for-id="email">Email</Label>
+        <Label for-id="email">{{ tr('Email') }}</Label>
         <Input class="w-full" id="email" type="email" v-model="newPerson.email"></Input>
       </div>
       <div class="mb-4">
-        <Label for-id="phone_number">Phone number</Label>
+        <Label for-id="phone_number">{{ tr('Phone number') }}</Label>
         <Input class="w-full" id="phone_number" type="text" v-model="newPerson.mobileNumber"></Input>
       </div>
     </template>
     <template #controls>
       <div class="flex items-center">
         <div class="grow">
-          <Button stealth @click="toggleAddPersonDialog(false)">Cancel</Button>
+          <Button stealth @click="toggleAddPersonDialog(false)">{{ tr('Cancel') }}</Button>
         </div>
-        <Button type="submit" :show-loader="isCreatingPerson">Create</Button>
+        <Button type="submit" :show-loader="isCreatingPerson">{{ tr('Create') }}</Button>
       </div>
     </template>
   </Dialog>
   <PeopleMergeDialog :show="showMerge" :people="mergeCandidates" @close="closeMerge" @merged="onMerged" />
   <CategoryDialog v-if="categoryTargets" :ids="categoryTargets" @close="categoryTargets = null"
     @saved="categorySaved" @partial="categoryPartial" />
-  <Dialog :show="showHousehold" title="Create household" :is-form="true" @close="showHousehold = false" @submit="createHousehold">
+  <Dialog :show="showHousehold" :title="tr('Create household')" :is-form="true" @close="showHousehold = false" @submit="createHousehold">
     <div class="space-y-3">
-      <label class="block text-sm"><span class="app-label">Name</span><input v-model="householdName" class="app-field" /></label>
+      <label class="block text-sm"><span class="app-label">{{ tr('Name') }}</span><input v-model="householdName" class="app-field" /></label>
       <label class="block text-sm">
-        <span class="app-label">Leader</span>
+        <span class="app-label">{{ tr('Leader') }}</span>
         <select v-model="householdLeaderId" class="app-field">
           <option v-for="person in selectedPeople" :key="person.id" :value="person.id">{{ person.firstName }} {{ person.lastName }}</option>
         </select>
@@ -428,8 +429,8 @@ const createPerson = () => {
     </div>
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth @click="showHousehold = false">Cancel</Button></div>
-        <Button type="submit" :show-loader="working">Create</Button>
+        <div class="grow"><Button stealth @click="showHousehold = false">{{ tr('Cancel') }}</Button></div>
+        <Button type="submit" :show-loader="working">{{ tr('Create') }}</Button>
       </div>
     </template>
   </Dialog>

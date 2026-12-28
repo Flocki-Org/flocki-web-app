@@ -1,4 +1,5 @@
 <script setup>
+import { tr } from '@/i18n'
 import { nextTick, ref } from 'vue'
 import { getPersonImageUrl } from '@/imageUtils'
 import PersonAvatar from '@/components/people/PersonAvatar.vue'
@@ -133,22 +134,22 @@ const handleLinkClick = (event) => {
         </div>
         <dl class="space-y-2 px-3.5 py-3 text-xs">
           <div v-if="person.email" class="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2">
-            <dt class="text-gray-400">Email</dt>
+            <dt class="text-gray-400">{{ tr('Email') }}</dt>
             <dd class="break-all text-gray-700">{{ person.email }}</dd>
           </div>
           <div v-if="person.mobileNumber" class="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2">
-            <dt class="text-gray-400">Mobile</dt>
+            <dt class="text-gray-400">{{ tr('Mobile') }}</dt>
             <dd class="break-all text-gray-700">{{ person.mobileNumber }}</dd>
           </div>
           <div v-if="person.dateOfBirth" class="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2">
-            <dt class="text-gray-400">Birthday</dt>
+            <dt class="text-gray-400">{{ tr('Birthday') }}</dt>
             <dd class="text-gray-700">
               {{ $filters.humanDate(person.dateOfBirth) }}
               <span class="text-gray-400">· {{ $filters.durationInYearsOrMonths(person.dateOfBirth) }}</span>
             </dd>
           </div>
           <div v-if="person.categories && person.categories.length" class="grid grid-cols-[4.25rem_minmax(0,1fr)] gap-2">
-            <dt class="text-gray-400">Tags</dt>
+            <dt class="text-gray-400">{{ tr('Tags') }}</dt>
             <dd class="flex flex-wrap gap-1">
               <span
                 v-for="category in person.categories.slice(0, 3)"

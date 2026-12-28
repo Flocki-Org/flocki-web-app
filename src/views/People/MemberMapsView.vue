@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { axios } from '@/axios'
@@ -83,7 +84,7 @@ async function load(refreshChoices = false) {
       if (ministryId.value && route.params.groupId &&
           !choices.value.groups.some(group => String(group.id) === route.params.groupId)) {
         data.value = null
-        error.value = 'This group map is unavailable in this ministry.'
+        error.value = tr('This group map is unavailable in this ministry.')
         return
       }
     }
@@ -101,7 +102,7 @@ async function load(refreshChoices = false) {
       choices.value = { groups: [], ministries: [] }
       loadedScope = ''
     }
-    error.value = status === 403 ? 'Your account does not have access to this map.' : status === 404 ? 'Map unavailable.' : 'Could not load member locations.'
+    error.value = status === 403 ? tr('Your account does not have access to this map.') : status === 404 ? tr('Map unavailable.') : tr('Could not load member locations.')
   } finally { if (!current.signal.aborted) busy.value = false }
 }
 function selectMap(event: Event) {
@@ -142,57 +143,57 @@ const venueAreas = computed(() => (data.value?.venueAreas ?? []).map((area) => (
       <header class="map-heading">
         <div class="heading-text">
           <span>{{ context }}</span>
-          <h1>{{ planning ? 'Study planner' : 'Address map' }}</h1>
+          <h1>{{ planning ? tr('Study planner') : tr('Address map') }}</h1>
         </div>
         <button v-if="canPlan" class="plan-toggle" :aria-pressed="planning" @click="planning = !planning">
-          {{ planning ? 'Back to address map' : 'Open study planner' }}
+          {{ planning ? tr('Back to address map') : tr('Open study planner') }}
         </button>
         <label v-if="showSelector && !planning" class="map-picker">
-          <span class="sr-only">{{ choices.ministries.length ? 'Ministry or group' : 'Group' }}</span>
+          <span class="sr-only">{{ choices.ministries.length ? tr('Ministry or group') : tr('Group') }}</span>
           <select class="app-field" :value="filterValue" @change="selectMap">
-            <option value="" disabled>Choose a map</option>
-            <optgroup v-if="choices.ministries.length" label="Ministries">
+            <option value="" disabled>{{ tr('Choose a map') }}</option>
+            <optgroup v-if="choices.ministries.length" :label="tr('Ministries')">
               <option v-for="item in choices.ministries" :key="item.id" :value="'ministries/' + item.id">{{ item.name }}</option>
             </optgroup>
-            <optgroup v-if="choices.groups.length" label="Groups">
+            <optgroup v-if="choices.groups.length" :label="tr('Groups')">
               <option v-for="item in choices.groups" :key="item.id" :value="'groups/' + item.id">{{ item.name }}</option>
             </optgroup>
           </select>
         </label>
         <label v-if="!planning && (directory || ministryId)" class="venue-switch">
           <input v-model="showVenues" type="checkbox" role="switch" />
-          <span class="sr-only">{{ directory ? 'Show venues and the church' : 'Show venues' }}</span>
-          <span aria-hidden="true">{{ directory ? 'Venues & church' : 'Venues' }}</span>
+          <span class="sr-only">{{ directory ? tr('Show venues and the church') : tr('Show venues') }}</span>
+          <span aria-hidden="true">{{ directory ? tr('Venues \x26 church') : tr('Venues') }}</span>
         </label>
       </header>
       <PeopleDirectoryControls v-if="directory" extended :settings="settings" @update:settings="settings = $event">
         <template #location>
           <label>
-            <span class="sr-only">Location</span>
+            <span class="sr-only">{{ tr('Location') }}</span>
             <select v-model="placed" class="app-field">
-              <option value="any">All locations</option>
-              <option value="placed">On the map</option>
-              <option value="missing">Missing a location</option>
+              <option value="any">{{ tr('All locations') }}</option>
+              <option value="placed">{{ tr('On the map') }}</option>
+              <option value="missing">{{ tr('Missing a location') }}</option>
             </select>
           </label>
         </template>
       </PeopleDirectoryControls>
       <StudyPlanner v-if="planning && canPlan" :path="selected" />
       <div v-else class="map-content space-y-4" :aria-busy="busy">
-        <p v-if="busy" role="status" :class="data ? 'updating' : 'loading'">{{ data ? 'Updating map…' : 'Loading member locations…' }}</p>
-        <p v-if="error" role="alert">{{ error }} <button class="app-link-btn" @click="load(true)">Try again</button> <RouterLink v-if="selected && !directory && !ministryId" class="app-link-btn" :to="{name:'member-maps'}">All maps</RouterLink></p>
+        <p v-if="busy" role="status" :class="data ? 'updating' : 'loading'">{{ data ? tr('Updating map…') : tr('Loading member locations…') }}</p>
+        <p v-if="error" role="alert">{{ error }} <button class="app-link-btn" @click="load(true)">{{ tr('Try again') }}</button> <RouterLink v-if="selected && !directory && !ministryId" class="app-link-btn" :to="{name:'member-maps'}">{{ tr('All maps') }}</RouterLink></p>
         <template v-else-if="data">
-          <p v-if="!showExact && data.areas.length" class="text-sm text-gray-600">Shaded areas show approximate locations. Select an area or a name to see its members.</p>
+          <p v-if="!showExact && data.areas.length" class="text-sm text-gray-600">{{ tr('Shaded areas show approximate locations. Select an area or a name to see its members.') }}</p>
           <MemberPinMap v-if="showExact" :people="data.people" :venues="showVenues ? data.venues : []" />
           <MemberAreaMap v-else-if="data.areas.length" :areas="data.areas" />
           <MemberPinMap v-if="showPublicVenues" :people="[]" :venues="publicVenues" />
           <section v-if="!showExact && venueAreas.length" class="space-y-2">
-            <h2 class="text-sm font-semibold text-slate-900">Approximate home venues</h2>
+            <h2 class="text-sm font-semibold text-slate-900">{{ tr('Approximate home venues') }}</h2>
             <MemberAreaMap :areas="venueAreas" />
           </section>
-          <p v-else-if="!showExact && !data.areas.length && !showPublicVenues && !venueAreas.length">No member locations to display.</p>
-          <section v-if="data.unplacedPeople.length || data.unplacedVenues.length || data.unplacedCount" class="rounded-lg border border-slate-200 bg-white p-4" aria-label="Unplaced locations">
-            <h2 class="text-sm font-semibold text-slate-900">Not on the map</h2>
+          <p v-else-if="!showExact && !data.areas.length && !showPublicVenues && !venueAreas.length">{{ tr('No member locations to display.') }}</p>
+          <section v-if="data.unplacedPeople.length || data.unplacedVenues.length || data.unplacedCount" class="rounded-lg border border-slate-200 bg-white p-4" :aria-label="tr('Unplaced locations')">
+            <h2 class="text-sm font-semibold text-slate-900">{{ tr('Not on the map') }}</h2>
             <ul v-if="data.unplacedPeople.length" class="mt-2 list-disc pl-5 text-sm text-slate-700">
               <li v-for="person in data.unplacedPeople" :key="'p-' + (person.id ?? person.name)">{{ person.name }}<span v-if="person.reason"> · {{ person.reason }}</span></li>
             </ul>
@@ -200,24 +201,24 @@ const venueAreas = computed(() => (data.value?.venueAreas ?? []).map((area) => (
               <li v-for="venue in data.unplacedVenues" :key="'v-' + (venue.id ?? venue.name)">{{ venue.name }}<span v-if="venue.reason"> · {{ venue.reason }}</span></li>
             </ul>
             <p v-if="!data.unplacedPeople.length && !data.unplacedVenues.length && data.unplacedCount" class="mt-2 text-sm text-gray-600">
-              {{ data.unplacedCount }} {{ data.unplacedCount === 1 ? 'member has' : 'members have' }} no usable map location.
+              {{ data.unplacedCount }} {{ data.unplacedCount === 1 ? tr('member has') : tr('members have') }} {{ tr('no usable map location.') }}
             </p>
           </section>
           <section v-if="data.rotatingVenues.length" class="rounded-lg border border-slate-200 bg-white p-4">
-            <h2 class="text-sm font-semibold text-slate-900">Rotating venues</h2>
+            <h2 class="text-sm font-semibold text-slate-900">{{ tr('Rotating venues') }}</h2>
             <div v-for="row in data.rotatingVenues" :key="row.seriesTitle" class="mt-2 text-sm text-slate-700">
               <p class="font-medium">{{ row.seriesTitle }}</p>
               <p>{{ row.venues.map(venue => venue.name).join(', ') }}</p>
             </div>
           </section>
           <section v-if="data.listOnly.length" class="rounded-lg border border-slate-200 bg-white p-4">
-            <h2 class="text-sm font-semibold text-slate-900">Listed without a pin</h2>
+            <h2 class="text-sm font-semibold text-slate-900">{{ tr('Listed without a pin') }}</h2>
             <ul class="mt-2 list-disc pl-5 text-sm text-slate-700">
               <li v-for="item in data.listOnly" :key="item.name">{{ item.name }}<span v-if="item.detail"> · {{ item.detail }}</span></li>
             </ul>
           </section>
         </template>
-        <p v-else-if="!busy && !directory && !choices.groups.length && !choices.ministries.length">No active groups or ministries available.</p>
+        <p v-else-if="!busy && !directory && !choices.groups.length && !choices.ministries.length">{{ tr('No active groups or ministries available.') }}</p>
       </div>
     </div>
   </div>

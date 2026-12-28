@@ -52,3 +52,28 @@ it('sends a used link to the authenticated page without showing another reply fo
   expect(view.get('a').attributes('href')).toBe('/my-assignments')
   expect(location.hash).toBe('')
 })
+
+it('uses the invitation language without translating authored duty names or reply codes', async () => {
+  const { setLanguage } = await import('@/i18n')
+  await setLanguage('es')
+  post.mockResolvedValueOnce({ data: { ...duty, displayLocale: 'de' } }).mockResolvedValueOnce({ data: { response: 'accepted' } })
+  const view = mount(RosterReply)
+  try {
+    await vi.waitFor(() => expect(view.text()).toContain('Zusagen'))
+    expect(view.text()).toContain('Worship')
+    expect(view.text()).toContain('09:00')
+    await view.get('select').setValue('es')
+    await vi.waitFor(() => expect(view.text()).toContain('Aceptar'))
+    expect(post).toHaveBeenCalledTimes(1)
+    await view.get('input[value="accepted"]').setValue()
+    await view.get('form').trigger('submit')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('/ministry-rosters/invitation/reply', {
+      token, response: 'accepted', date: duty.date, time: duty.time,
+    })
+    expect(view.text()).toContain('Respuesta guardada')
+  } finally {
+    view.unmount()
+    await setLanguage('en')
+  }
+})

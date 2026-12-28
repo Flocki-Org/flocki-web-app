@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 withDefaults(defineProps<{ label?: string; variant?: 'page' | 'section' | 'inline' }>(), {
-  label: 'Loading…',
+  get label() { return tr('Loading…') },
   variant: 'page',
 })
 </script>

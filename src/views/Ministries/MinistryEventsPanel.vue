@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, inject, ref, watch } from 'vue'
 import type { AxiosInstance } from 'axios'
 import dayjs from 'dayjs'
@@ -91,7 +92,7 @@ async function saveLink() {
     }
   }
   if (venueNeeded.value && venueId.value === '') {
-    venueError.value = 'Choose a venue for this group.'
+    venueError.value = tr('Choose a venue for this group.')
     return
   }
   saving.value = true
@@ -128,14 +129,14 @@ watch(groupId, async (id) => {
 <template>
   <section class="app-panel">
     <header class="app-panel-pad py-5">
-      <h2>Events</h2>
-      <p class="mt-1 text-sm text-slate-600">Series linked to this ministry by event type or by a group in the ministry. Linking a group applies to every date in the series.</p>
+      <h2>{{ tr('Events') }}</h2>
+      <p class="mt-1 text-sm text-slate-600">{{ tr('Series linked to this ministry by event type or by a group in the ministry. Linking a group applies to every date in the series.') }}</p>
     </header>
-    <LoadingIndicator v-if="loading" variant="section" label="Loading ministry events…" />
+    <LoadingIndicator v-if="loading" variant="section" :label="tr('Loading ministry events…')" />
     <p v-else-if="failed" class="app-panel-pad pb-6 text-sm text-red-700" role="alert">
-      Couldn't load ministry events. <button type="button" class="app-link-btn" @click="load">Try again</button>
+      {{ tr('Couldn\'t load ministry events.') }} <button type="button" class="app-link-btn" @click="load">{{ tr('Try again') }}</button>
     </p>
-    <p v-else-if="!series.length" class="app-panel-pad pb-6 text-sm text-slate-600">No linked event series yet. Link event types in ministry settings, or link a series to a group in this ministry.</p>
+    <p v-else-if="!series.length" class="app-panel-pad pb-6 text-sm text-slate-600">{{ tr('No linked event series yet. Link event types in ministry settings, or link a series to a group in this ministry.') }}</p>
     <ul v-else class="divide-y divide-gray-100">
       <li v-for="item in series" :key="item.id" class="px-4 py-4 sm:px-6">
         <div class="flex flex-wrap items-start justify-between gap-3">
@@ -143,19 +144,19 @@ watch(groupId, async (id) => {
             <router-link v-if="item.nextDate" class="font-medium no-underline" :to="{ name: 'event-occurrence', params: { seriesId: item.id, date: item.nextDate } }">{{ item.title }}</router-link>
             <p v-else class="font-medium text-gray-900">{{ item.title }}</p>
             <p class="text-xs text-gray-500">{{ item.eventType.name }} · {{ item.scheduleLabel }}</p>
-            <p class="mt-1 text-sm text-slate-600">{{ item.groupName ? 'Group · ' + item.groupName : 'No group' }}</p>
+            <p class="mt-1 text-sm text-slate-600">{{ item.groupName ? tr('Group · ') + item.groupName : tr('No group') }}</p>
           </div>
-          <Button v-if="canEdit" stealth @click="openLink(item)">Link group</Button>
+          <Button v-if="canEdit" stealth @click="openLink(item)">{{ tr('Link group') }}</Button>
         </div>
         <div class="mt-2 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Upcoming</p>
-            <p v-if="!datesFor(item.id, upcoming).length">None in the next 90 days.</p>
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ tr('Upcoming') }}</p>
+            <p v-if="!datesFor(item.id, upcoming).length">{{ tr('None in the next 90 days.') }}</p>
             <router-link v-for="row in datesFor(item.id, upcoming)" :key="row.key" class="block no-underline" :to="occurrenceRoute(row)">{{ row.date }}</router-link>
           </div>
           <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">Recent</p>
-            <p v-if="!datesFor(item.id, recent).length">None in the last 30 days.</p>
+            <p class="text-xs font-semibold uppercase tracking-wide text-slate-500">{{ tr('Recent') }}</p>
+            <p v-if="!datesFor(item.id, recent).length">{{ tr('None in the last 30 days.') }}</p>
             <router-link v-for="row in datesFor(item.id, recent)" :key="row.key" class="block no-underline" :to="occurrenceRoute(row)">{{ row.date }}</router-link>
           </div>
         </div>
@@ -163,29 +164,29 @@ watch(groupId, async (id) => {
     </ul>
   </section>
 
-  <Dialog :show="Boolean(linking)" title="Link series to a group" :is-form="true" @close="linking = null" @submit="saveLink">
+  <Dialog :show="Boolean(linking)" :title="tr('Link series to a group')" :is-form="true" @close="linking = null" @submit="saveLink">
     <div class="space-y-3">
-      <p class="text-sm text-slate-600">The group applies to the whole series, including every date. Clearing the group leaves the series on this ministry.</p>
+      <p class="text-sm text-slate-600">{{ tr('The group applies to the whole series, including every date. Clearing the group leaves the series on this ministry.') }}</p>
       <label class="block text-sm">
-        <span class="app-label">Group in this ministry</span>
+        <span class="app-label">{{ tr('Group in this ministry') }}</span>
         <select v-model="groupId" class="app-field">
-          <option value="">No group</option>
+          <option value="">{{ tr('No group') }}</option>
           <option v-for="group in groups" :key="group.id" :value="group.id">{{ group.name }}</option>
         </select>
       </label>
       <p v-if="venueError" class="text-sm text-amber-800" role="alert">{{ venueError }}</p>
       <label v-if="venueNeeded" class="block text-sm">
-        <span class="app-label">Venue</span>
+        <span class="app-label">{{ tr('Venue') }}</span>
         <select v-model="venueId" class="app-field">
-          <option value="">Choose a venue</option>
+          <option value="">{{ tr('Choose a venue') }}</option>
           <option v-for="venue in venues" :key="venue.id" :value="venue.id">{{ venue.name }}</option>
         </select>
       </label>
     </div>
     <template #controls>
       <div class="flex items-center">
-        <div class="grow"><Button stealth type="button" @click="linking = null">Cancel</Button></div>
-        <Button type="submit" :show-loader="saving">Save</Button>
+        <div class="grow"><Button stealth type="button" @click="linking = null">{{ tr('Cancel') }}</Button></div>
+        <Button type="submit" :show-loader="saving">{{ tr('Save') }}</Button>
       </div>
     </template>
   </Dialog>

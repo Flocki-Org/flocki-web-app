@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import './Events/eventDirectory.css'
 import { computed, onMounted, ref } from 'vue'
 import { axios } from '@/axios'
@@ -48,24 +49,24 @@ function savedVenue(venue: Venue) {
   <main class="app-page px-main-lr event-directory">
     <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div>
-        <h1 class="text-2xl font-semibold text-slate-900">Venues</h1>
+        <h1 class="text-2xl font-semibold text-slate-900">{{ tr('Venues') }}</h1>
         <p class="mt-1 text-sm text-slate-600">
-          Save meeting places once, then choose a venue for each event.
+          {{ tr('Save meeting places once, then choose a venue for each event.') }}
         </p>
       </div>
-      <Button v-if="canEdit" @click="open()">Add venue</Button>
+      <Button v-if="canEdit" @click="open()">{{ tr('Add venue') }}</Button>
     </div>
     <p v-if="notice" class="mb-3 text-sm text-emerald-800" role="status">{{ notice }}</p>
-    <p v-if="loading" class="text-sm text-slate-600" role="status">Loading venues…</p>
+    <p v-if="loading" class="text-sm text-slate-600" role="status">{{ tr('Loading venues…') }}</p>
     <p v-else-if="loadError" class="text-sm text-rose-700" role="alert">
-      Could not load venues. <button type="button" class="underline" @click="load">Try again</button>
+      {{ tr('Could not load venues.') }} <button type="button" class="underline" @click="load">{{ tr('Try again') }}</button>
     </p>
     <div v-else class="app-panel">
       <div class="event-tools">
-        <input v-model="search" type="text" class="app-field max-w-md" aria-label="Search venues" placeholder="Search by venue, address or source" />
+        <input v-model="search" type="text" class="app-field max-w-md" :aria-label="tr('Search venues')" :placeholder="tr('Search by venue, address or source')" />
         <p class="text-sm text-slate-500">{{ visible.length }} {{ visible.length === 1 ? 'venue' : 'venues' }}</p>
       </div>
-      <p v-if="!visible.length" class="app-empty-state">{{ search ? 'No matching venues.' : 'No venues yet.' }}</p>
+      <p v-if="!visible.length" class="app-empty-state">{{ search ? tr('No matching venues.') : tr('No venues yet.') }}</p>
       <ul>
       <li
         v-for="venue in visible"
@@ -82,22 +83,22 @@ function savedVenue(venue: Venue) {
           <h2 class="mt-1 break-words font-semibold text-slate-900">{{ venue.name }}</h2>
           <p v-if="venue.address" class="mt-1 break-words text-sm text-slate-600">{{ venue.address }}</p>
           <p v-else-if="venue.addressSource === 'person'" class="mt-1 text-sm text-slate-600">
-            Address restricted
+            {{ tr('Address restricted') }}
           </p>
           <p v-if="venue.id === CHURCH_VENUE_ID" class="mt-2 text-xs text-slate-600">
-            Available to every group.
+            {{ tr('Available to every group.') }}
           </p>
-          <p v-if="venue.hasImage" class="mt-2 text-xs text-slate-600">Picture attached</p>
+          <p v-if="venue.hasImage" class="mt-2 text-xs text-slate-600">{{ tr('Picture attached') }}</p>
           <p v-if="venue.id === ONLINE_VENUE_ID" class="mt-2 text-xs text-slate-600">
-            Set the meeting link on each event.
+            {{ tr('Set the meeting link on each event.') }}
           </p>
         </div>
         <Button
           v-if="venue.id > 0 && canEdit && (venue.addressSource !== 'person' || canChooseHome)"
           stealth
-          :aria-label="'Edit ' + venue.name"
+          :aria-label="tr('Edit ') + venue.name"
           @click="open(venue)"
-          >Edit</Button
+          >{{ tr('Edit') }}</Button
         >
       </li>
     </ul>

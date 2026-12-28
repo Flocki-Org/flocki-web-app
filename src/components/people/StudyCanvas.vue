@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
@@ -134,7 +135,7 @@ defineExpose({fit})
 </script>
 
 <template>
-  <div ref="host" class="geography" aria-label="Study venues and households"></div>
+  <div ref="host" class="geography" :aria-label="tr('Study venues and households')"></div>
 </template>
 
 <style scoped>

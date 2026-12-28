@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import { accessIdentity, canOpenRoute, hasAnyScope, hasPermission } from '@/accessSession'
 import { sectionIcons } from '@/components/SectionIconData'
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
@@ -80,7 +81,7 @@ const anniversaries = ref<Record<string, any>[]>([])
 const recentPeople = ref<Record<string, any>[]>([])
 const topSongs = ref<SongUsage[]>([])
 
-const labelFor = (id: string) => catalogue.value.find((entry) => entry.id === id)?.label ?? id
+const labelFor = (id: string) => tr(catalogue.value.find((entry) => entry.id === id)?.label ?? id)
 const pendingAttendance = ref<{key:string, title:string, date:string}[]>([])
 const canPlan = computed(() => hasAnyScope('services.view') &&
   ['services.edit', 'services.finalise', 'services.music_edit'].some(hasAnyScope))
@@ -255,7 +256,7 @@ function readPrefs() {
 }
 function remember() {
   try { localStorage.setItem(keyForUser(), JSON.stringify(prefs.value)) }
-  catch { error.value = 'Device preferences could not be saved.' }
+  catch { error.value = tr('Device preferences could not be saved.') }
 }
 function toggle(list: string[], id: string) {
   if (list.includes(id)) list.splice(list.indexOf(id), 1)
@@ -322,16 +323,16 @@ function work() {
     })
 }
 const metrics = computed(() => [
-  { label:'My tasks', count:tasks.value, to:'/my-tasks', hint:'Outstanding', icon:'services_to_plan' },
-  { label:'Upcoming events', count:states.value.this_week === 'ready' ? weekEvents.value.length : undefined, to:'#card-this_week', hint:'Next 7 days', icon:'this_week' },
-  { label:'My roster replies', count:replies.value, to:'/my-assignments?pending=1', hint:'Awaiting my reply', icon:'groups_overview' },
-  { label:'Services to plan', count:states.value.services_to_plan === 'ready' ? services.value.length : undefined, to:'#card-services_to_plan', hint:'Next 30 days', icon:'services_to_plan' },
+  { get label() { return tr('My tasks') }, count:tasks.value, to:'/my-tasks', get hint() { return tr('Outstanding') }, icon:'services_to_plan' },
+  { get label() { return tr('Upcoming events') }, count:states.value.this_week === 'ready' ? weekEvents.value.length : undefined, to:'#card-this_week', get hint() { return tr('Next 7 days') }, icon:'this_week' },
+  { get label() { return tr('My roster replies') }, count:replies.value, to:'/my-assignments?pending=1', get hint() { return tr('Awaiting my reply') }, icon:'groups_overview' },
+  { get label() { return tr('Services to plan') }, count:states.value.services_to_plan === 'ready' ? services.value.length : undefined, to:'#card-services_to_plan', get hint() { return tr('Next 30 days') }, icon:'services_to_plan' },
 ].filter(m => m.count !== undefined))
 const attention = computed(() => [
-  { label:'Overdue ministry tasks', count:overdue.value, to:'/my-tasks' },
-  { label:'Overdue follow-ups', count:followUps.value, to:'/my-tasks' },
-  { label:'Duties with declines · next 30 days', count:declined.value, to:'/ministry-rosters' },
-  { label:'Unfinished plans', count:states.value.services_to_plan === 'ready' ? services.value.length : 0, to:'#card-services_to_plan' },
+  { get label() { return tr('Overdue ministry tasks') }, count:overdue.value, to:'/my-tasks' },
+  { get label() { return tr('Overdue follow-ups') }, count:followUps.value, to:'/my-tasks' },
+  { get label() { return tr('Duties with declines · next 30 days') }, count:declined.value, to:'/ministry-rosters' },
+  { get label() { return tr('Unfinished plans') }, count:states.value.services_to_plan === 'ready' ? services.value.length : 0, to:'#card-services_to_plan' },
   ...pinned.value.filter(r => prefs.value.alerts.includes(r.id)).map(r => {
     const result = reportRows.value[r.id]
     return { label:r.title, count:result && result !== 'failed' ? result.rows.length : 0, to:reportLink(r.id), more:!!(result && result !== 'failed' && result.next_offset != null) }
@@ -398,7 +399,7 @@ const saveLayout = async () => {
     loadVisibleCards()
   } catch {
     if (request !== revision) return
-    error.value = "Couldn't save the layout."
+    error.value = tr('Couldn\'t save the layout.')
   } finally {
     if (request === revision) saving.value = false
   }
@@ -423,7 +424,7 @@ const resetLayout = async () => {
     loadVisibleCards()
   } catch {
     if (request !== revision) return
-    error.value = "Couldn't reset the layout."
+    error.value = tr('Couldn\'t reset the layout.')
   } finally {
     if (request === revision) saving.value = false
   }
@@ -465,19 +466,19 @@ watchPostEffect((onCleanup) => {
   <div class="app-page dashboard">
     <div class="app-page-header" :class="{'dashboard-heading': !editing}">
       <div class="grow min-w-0">
-        <h1>Dashboard</h1>
-        <p class="mt-1 text-sm text-gray-500">{{ dayjs().format('dddd, D MMMM YYYY') }} <span v-if="eligible.length">· {{ customised ? 'Your layout' : 'Default layout' }}</span></p>
+        <h1>{{ tr('Dashboard') }}</h1>
+        <p class="mt-1 text-sm text-gray-500">{{ dayjs().locale(language).format('dddd, D MMMM YYYY') }} <span v-if="eligible.length">· {{ customised ? tr('Your layout') : tr('Default layout') }}</span></p>
       </div>
-      <Button v-if="!loading && !loadFailed && (eligible.length || hasPermission('reports.view')) && !editing" stealth @click="arrange">Arrange</Button>
+      <Button v-if="!loading && !loadFailed && (eligible.length || hasPermission('reports.view')) && !editing" stealth @click="arrange">{{ tr('Arrange') }}</Button>
       <template v-else-if="editing">
-        <Button stealth :disabled="saving" @click="resetLayout">Reset</Button>
-        <Button stealth :disabled="saving" @click="cancelLayout">Cancel</Button>
-        <Button :show-loader="saving" :disabled="saving" @click="saveLayout">Save layout</Button>
+        <Button stealth :disabled="saving" @click="resetLayout">{{ tr('Reset') }}</Button>
+        <Button stealth :disabled="saving" @click="cancelLayout">{{ tr('Cancel') }}</Button>
+        <Button :show-loader="saving" :disabled="saving" @click="saveLayout">{{ tr('Save layout') }}</Button>
       </template>
     </div>
 
     <div v-if="!editing && !loading && !loadFailed" class="app-page-section mb-4">
-      <nav v-if="metrics.length" aria-label="At a glance" class="metrics">
+      <nav v-if="metrics.length" :aria-label="tr('At a glance')" class="metrics">
         <component v-for="metric in metrics" :key="metric.label" :is="metric.to.startsWith('#') ? 'button' : RouterLink"
           :to="metric.to" @click="reveal(metric.to)">
           <span class="metric-icon" :class="iconFor(metric.icon).color">
@@ -487,57 +488,57 @@ watchPostEffect((onCleanup) => {
         </component>
       </nav>
       <div v-if="attention.length" class="app-panel attention mt-4">
-        <strong>Needs attention</strong>
+        <strong>{{ tr('Needs attention') }}</strong>
         <component v-for="item in attention" :key="item.label + JSON.stringify(item.to)" :is="typeof item.to === 'string' && item.to.startsWith('#') ? 'button' : RouterLink"
           :to="item.to" @click="typeof item.to === 'string' && reveal(item.to)">
           <b>{{ item.count }}{{ 'more' in item && item.more ? '+' : '' }}</b><span>{{ item.label }}</span>
         </component>
       </div>
-      <p v-if="unavailable.length" class="text-sm text-slate-500 mt-2">Unavailable for now · {{ unavailable.join(', ') }} <button class="app-link-btn" @click="load">Retry</button></p>
+      <p v-if="unavailable.length" class="text-sm text-slate-500 mt-2">{{ tr('Unavailable for now ·') }} {{ unavailable.join(', ') }} <button class="app-link-btn" @click="load">{{ tr('Retry') }}</button></p>
     </div>
     <div v-if="editing && hasPermission('reports.view')" class="app-page-section app-panel mb-4 p-4 text-sm">
-      <strong>Pin saved reports</strong>
-      <p class="text-slate-500">Preview the first five results. Choose “Flag matches” to include non-empty reports in Needs attention.</p>
-      <RouterLink v-if="!reports.length" to="/reports">Open reports →</RouterLink>
+      <strong>{{ tr('Pin saved reports') }}</strong>
+      <p class="text-slate-500">{{ tr('Preview the first five results. Choose “Flag matches” to include non-empty reports in Needs attention.') }}</p>
+      <RouterLink v-if="!reports.length" to="/reports">{{ tr('Open reports →') }}</RouterLink>
       <div v-for="report in reports" :key="report.id" class="flex flex-wrap items-center gap-3 py-2">
         <label class="grow"><input type="checkbox" v-model="prefs.pins" :value="report.id" :disabled="saving"> {{ report.title }}</label>
-        <label v-if="prefs.pins.includes(report.id)"><input type="checkbox" v-model="prefs.wide" :value="'report-'+report.id" :disabled="saving"> Full width</label>
-        <label v-if="prefs.pins.includes(report.id)"><input type="checkbox" v-model="prefs.alerts" :value="report.id" :disabled="saving"> Flag matches</label>
+        <label v-if="prefs.pins.includes(report.id)"><input type="checkbox" v-model="prefs.wide" :value="'report-'+report.id" :disabled="saving"> {{ tr('Full width') }}</label>
+        <label v-if="prefs.pins.includes(report.id)"><input type="checkbox" v-model="prefs.alerts" :value="report.id" :disabled="saving"> {{ tr('Flag matches') }}</label>
       </div>
     </div>
-    <nav v-if="shortcuts.length && !editing" aria-label="Quick actions" class="app-page-section mb-5 flex flex-wrap gap-2">
+    <nav v-if="shortcuts.length && !editing" :aria-label="tr('Quick actions')" class="app-page-section mb-5 flex flex-wrap gap-2">
       <RouterLink v-for="link in shortcuts" :key="link.route" class="app-link-btn min-h-11 gap-2" :to="{ name: link.route }">
         <span class="grid size-6 place-items-center rounded-md" :class="link.icon.color">
           <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path :d="link.icon.path" />
           </svg>
         </span>
-        {{ link.title }}
+        {{ tr(link.title) }}
       </RouterLink>
     </nav>
-    <p v-if="editing" class="app-page-section mb-4 text-sm text-slate-600">Drag cards or use the arrows. Width, collapsed cards and report pins are saved on this device. Reset restores the default layout immediately.</p>
+    <p v-if="editing" class="app-page-section mb-4 text-sm text-slate-600">{{ tr('Drag cards or use the arrows. Width, collapsed cards and report pins are saved on this device. Reset restores the default layout immediately.') }}</p>
     <p v-if="states.attendance === 'failed'" class="app-page-section mb-4 text-sm" role="alert">
-      Outstanding attendance unavailable. <button class="app-link-btn" @click="fetchCard('attendance')">Retry</button>
+      {{ tr('Outstanding attendance unavailable.') }} <button class="app-link-btn" @click="fetchCard('attendance')">{{ tr('Retry') }}</button>
     </p>
     <section v-if="pendingAttendance.length && permitted('attendance') && !editing" class="app-panel mx-main-lr mb-4 border-l-4 border-l-sky-600 p-4">
       <header class="flex items-center justify-between">
-        <h2>Attendance to complete · {{pendingAttendance.length}}</h2>
-        <router-link to="/attendance">View all</router-link>
+        <h2>{{ tr('Attendance to complete ·') }} {{pendingAttendance.length}}</h2>
+        <router-link to="/attendance">{{ tr('View all') }}</router-link>
       </header>
       <router-link v-for="meeting in pendingAttendance.slice(0,3)" :key="meeting.key"
         :to="{path:'/attendance',query:{meeting:meeting.key}}"
         class="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-gray-100 py-3 text-sm">
-        <span>{{meeting.title}} · {{dayjs(meeting.date).format('D MMM')}}</span>
-        <span>Take attendance →</span>
+        <span>{{meeting.title}} · {{dayjs(meeting.date).locale(language).format('D MMM')}}</span>
+        <span>{{ tr('Take attendance →') }}</span>
       </router-link>
     </section>
-    <LoadingIndicator v-if="loading" label="Loading dashboard…" />
+    <LoadingIndicator v-if="loading" :label="tr('Loading dashboard…')" />
     <div v-else-if="loadFailed" class="app-page-section app-empty-state" role="alert">
-      Couldn't load the dashboard. <button type="button" class="app-link-btn" @click="load">Try again</button>
+      {{ tr('Couldn\'t load the dashboard.') }} <button type="button" class="app-link-btn" @click="load">{{ tr('Try again') }}</button>
     </div>
     <div v-else-if="!visibleWidgets.length && !pinned.length" class="app-panel mx-main-lr p-6 text-sm text-slate-600">
-      <p v-if="eligible.length">All cards are hidden. Select Arrange to show them again.</p>
-      <p v-else>Use the links above to open your work.</p>
+      <p v-if="eligible.length">{{ tr('All cards are hidden. Select Arrange to show them again.') }}</p>
+      <p v-else>{{ tr('Use the links above to open your work.') }}</p>
     </div>
     <div v-else ref="dashboardGrid" class="app-page-section grid items-start gap-4 pb-10" :class="{ 'dashboard-columns': !editing && shown.length + pinned.length > 1 }">
       <section v-for="(widget, index) in shown" :key="widget.id" class="app-panel min-w-0"
@@ -549,28 +550,28 @@ watchPostEffect((onCleanup) => {
               <path :d="iconFor(widget.id).path" />
             </svg>
           </span>
-          <h2 class="min-w-0 grow text-base">{{ !editing && isParty(widget.id) ? 'Celebrations' : !editing && widget.id === 'this_week' ? 'Upcoming events' : labelFor(widget.id) }}</h2>
+          <h2 class="min-w-0 grow text-base">{{ !editing && isParty(widget.id) ? tr('Celebrations') : !editing && widget.id === 'this_week' ? tr('Upcoming events') : labelFor(widget.id) }}</h2>
           <template v-if="!editing">
-            <RouterLink v-if="destinations[widget.id] && canOpenRoute(destinations[widget.id])" :to="{name:destinations[widget.id]}">{{ widget.id === 'this_week' ? 'Calendar' : 'View all' }} →</RouterLink>
-            <button :aria-label="'Toggle '+labelFor(widget.id)" :aria-expanded="!prefs.folded.includes(widget.id)" @click="toggle(prefs.folded, widget.id)">{{ prefs.folded.includes(widget.id) ? '＋' : '−' }}</button>
+            <RouterLink v-if="destinations[widget.id] && canOpenRoute(destinations[widget.id])" :to="{name:destinations[widget.id]}">{{ widget.id === 'this_week' ? tr('Calendar') : tr('View all') }} →</RouterLink>
+            <button :aria-label="tr('Toggle ')+labelFor(widget.id)" :aria-expanded="!prefs.folded.includes(widget.id)" @click="toggle(prefs.folded, widget.id)">{{ prefs.folded.includes(widget.id) ? '＋' : '−' }}</button>
           </template>
           <template v-if="editing">
             <span aria-hidden="true" class="cursor-grab">⠿</span>
-            <button class="app-toolbar-btn" :disabled="saving" :aria-label="'Full width for '+labelFor(widget.id)" :aria-pressed="prefs.wide.includes(widget.id)" @click="toggle(prefs.wide,widget.id)">{{ prefs.wide.includes(widget.id) ? 'Full width' : 'One column' }}</button>
-            <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="saving || index === 0" :aria-label="'Move ' + labelFor(widget.id) + ' up'" @click="move(index, -1)">↑</button>
-            <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="saving || index === eligible.length - 1" :aria-label="'Move ' + labelFor(widget.id) + ' down'" @click="move(index, 1)">↓</button>
-            <button type="button" class="app-link-btn" :disabled="saving" :aria-label="(widget.visible ? 'Hide ' : 'Show ') + labelFor(widget.id)" @click="widget.visible = !widget.visible">{{ widget.visible ? 'Hide' : 'Show' }}</button>
+            <button class="app-toolbar-btn" :disabled="saving" :aria-label="tr('Full width for ')+labelFor(widget.id)" :aria-pressed="prefs.wide.includes(widget.id)" @click="toggle(prefs.wide,widget.id)">{{ prefs.wide.includes(widget.id) ? tr('Full width') : tr('One column') }}</button>
+            <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="saving || index === 0" :aria-label="tr('Move ') + labelFor(widget.id) + tr(' up')" @click="move(index, -1)">↑</button>
+            <button type="button" class="app-toolbar-btn disabled:opacity-30" :disabled="saving || index === eligible.length - 1" :aria-label="tr('Move ') + labelFor(widget.id) + tr(' down')" @click="move(index, 1)">↓</button>
+            <button type="button" class="app-link-btn" :disabled="saving" :aria-label="(widget.visible ? tr('Hide ') : tr('Show ')) + labelFor(widget.id)" @click="widget.visible = !widget.visible">{{ widget.visible ? tr('Hide') : tr('Show') }}</button>
           </template>
         </header>
         <div v-if="!editing && !prefs.folded.includes(widget.id)" class="card-body">
           <template v-if="isParty(widget.id)">
             <div v-for="section in celebrationSections" :key="section.id" class="celebration-section">
-              <h3>{{ section.title }}</h3>
-              <p v-if="states[section.id] === 'loading'" role="status">Loading…</p>
+              <h3>{{ tr(section.title) }}</h3>
+              <p v-if="states[section.id] === 'loading'" role="status">{{ tr('Loading…') }}</p>
               <p v-else-if="states[section.id] === 'failed'" role="alert">
-                Couldn't load {{ section.id }}. <button class="app-link-btn" @click="fetchCard(section.id)">Retry</button>
+                {{ tr('Couldn\'t load') }} {{ section.id }}. <button class="app-link-btn" @click="fetchCard(section.id)">{{ tr('Retry') }}</button>
               </p>
-              <p v-else-if="!section.rows.length" class="text-slate-500">No {{ section.id }} in the next 30 days.</p>
+              <p v-else-if="!section.rows.length" class="text-slate-500">{{ tr('No') }} {{ section.id }} {{ tr('in the next 30 days.') }}</p>
               <template v-else>
                 <UserProfilePopup v-for="row in section.rows.slice(0, expanded.includes(section.id) ? undefined : 3)" :key="row.person.id" :person="row.person">
                   <span class="line w-full" :class="{today:row.days===0}">
@@ -578,37 +579,37 @@ watchPostEffect((onCleanup) => {
                   </span>
                 </UserProfilePopup>
                 <button v-if="section.rows.length > 3" class="app-link-btn mt-1" :aria-expanded="expanded.includes(section.id)" @click="toggleList(section.id)">
-                  {{ expanded.includes(section.id) ? 'Show less' : 'Show ' + (section.rows.length - 3) + ' more' }}
+                  {{ expanded.includes(section.id) ? tr('Show less') : tr('Show ') + (section.rows.length - 3) + tr(' more') }}
                   <span class="sr-only">{{ section.id }}</span>
                 </button>
               </template>
             </div>
           </template>
-          <p v-else-if="states[sourceFor(widget.id)] === 'loading'" role="status">Loading…</p>
+          <p v-else-if="states[sourceFor(widget.id)] === 'loading'" role="status">{{ tr('Loading…') }}</p>
           <p v-else-if="states[sourceFor(widget.id)] === 'failed'" role="alert">
-            Couldn't load {{ labelFor(widget.id) }}. <button class="app-link-btn" @click="fetchCard(widget.id)">Retry</button>
+            {{ tr('Couldn\'t load') }} {{ labelFor(widget.id) }}. <button class="app-link-btn" @click="fetchCard(widget.id)">{{ tr('Retry') }}</button>
           </p>
           <template v-else-if="widget.id === 'this_week'">
-            <p v-if="weekEvents.length === 0" class="text-gray-500">Nothing scheduled in the next 7 days.</p>
+            <p v-if="weekEvents.length === 0" class="text-gray-500">{{ tr('Nothing scheduled in the next 7 days.') }}</p>
             <template v-for="(event,i) in weekEvents.slice(0,limit(widget.id))" :key="event.key">
-              <h3 v-if="!i || event.date !== weekEvents[i-1].date" class="day">{{ dayjs(event.date).isSame(dayjs(),'day') ? 'Today · ' : '' }}{{ dayjs(event.date).format('ddd D MMM') }}</h3>
+              <h3 v-if="!i || event.date !== weekEvents[i-1].date" class="day">{{ dayjs(event.date).isSame(dayjs(),'day') ? tr('Today · ') : '' }}{{ dayjs(event.date).locale(language).format('ddd D MMM') }}</h3>
               <router-link class="line agenda" :to="occurrenceRoute(event)" :title="timeRange(event)">
-                <time>{{ event.allDay ? 'All day' : event.startTime?.slice(0,5) || 'TBC' }}</time>{{ event.title }}
+                <time>{{ event.allDay ? tr('All day') : event.startTime?.slice(0,5) || tr('TBC') }}</time>{{ event.title }}
               </router-link>
             </template>
           </template>
 
           <template v-else-if="widget.id === 'services_to_plan'">
-            <p v-if="services.length === 0" class="text-gray-500">No unfinished plans in the next 30 days.</p>
+            <p v-if="services.length === 0" class="text-gray-500">{{ tr('No unfinished plans in the next 30 days.') }}</p>
             <router-link v-for="service in services.slice(0,limit(widget.id))" :key="service.key" class="flex min-h-11 flex-wrap items-center justify-between gap-2 border-b border-slate-100 py-2 break-words no-underline last:border-b-0 hover:text-sky-800" :to="planRoute(service)">
               <span>{{ service.title }}</span>
-              <span class="shrink-0 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">{{ dayjs(service.date).format('D MMM') }} · {{ service.planState === 'draft' ? 'Draft' : 'Not started' }}</span>
+              <span class="shrink-0 rounded-md bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900">{{ dayjs(service.date).locale(language).format('D MMM') }} · {{ service.planState === 'draft' ? tr('Draft') : tr('Not started') }}</span>
             </router-link>
           </template>
 
           <template v-else-if="widget.id === 'people_overview' && summary">
-            <p class="text-2xl font-semibold text-gray-900">{{ summary.peopleTotal }} <span class="text-sm font-normal text-gray-500">people</span></p>
-            <p class="mt-1 text-gray-500">{{ summary.peopleNewLast30Days }} added in the last 30 days</p>
+            <p class="text-2xl font-semibold text-gray-900">{{ summary.peopleTotal }} <span class="text-sm font-normal text-gray-500">{{ tr('people') }}</span></p>
+            <p class="mt-1 text-gray-500">{{ summary.peopleNewLast30Days }} {{ tr('added in the last 30 days') }}</p>
             <div class="segments" aria-hidden="true">
               <span v-for="(row,i) in summary.peopleByStatus" :key="row.status" :style="{flex:row.count, background:colour(row.status,i)}"></span>
             </div>
@@ -619,7 +620,7 @@ watchPostEffect((onCleanup) => {
 
 
           <template v-else-if="widget.id === 'recent_people'">
-            <p v-if="!recentPeople.length" class="text-gray-500">No recent additions.</p>
+            <p v-if="!recentPeople.length" class="text-gray-500">{{ tr('No recent additions.') }}</p>
             <UserProfilePopup v-for="person in recentPeople" :key="person.id" class="py-1" :person="person">
               <span class="inline-flex min-w-0 items-center gap-2">
                 <PersonAvatar :person="person" />
@@ -629,45 +630,45 @@ watchPostEffect((onCleanup) => {
           </template>
 
           <template v-else-if="widget.id === 'contact_gaps' && summary">
-            <p>{{ summary.peopleWithoutEmail }} without an email</p>
-            <p class="mt-1">{{ summary.peopleWithoutMobile }} without a phone number</p>
+            <p>{{ summary.peopleWithoutEmail }} {{ tr('without an email') }}</p>
+            <p class="mt-1">{{ summary.peopleWithoutMobile }} {{ tr('without a phone number') }}</p>
           </template>
 
           <template v-else-if="widget.id === 'not_in_group' && summary">
             <p class="text-2xl font-semibold text-gray-900">{{ summary.peopleWithoutGroup }}</p>
-            <p class="text-gray-500">people are not in an active group</p>
+            <p class="text-gray-500">{{ tr('people are not in an active group') }}</p>
           </template>
 
           <template v-else-if="widget.id === 'groups_overview' && summary">
-            <p class="text-2xl font-semibold text-gray-900">{{ summary.groupsActive }} <span class="text-sm font-normal text-gray-500">active {{ summary.groupsActive === 1 ? 'group' : 'groups' }}</span></p>
+            <p class="text-2xl font-semibold text-gray-900">{{ summary.groupsActive }} <span class="text-sm font-normal text-gray-500">{{ tr('active') }} {{ summary.groupsActive === 1 ? 'group' : 'groups' }}</span></p>
             <p class="mt-1 text-gray-500">{{ summary.groupMembershipsActive }} {{ summary.groupMembershipsActive === 1 ? 'membership' : 'memberships' }}</p>
           </template>
 
           <template v-else-if="widget.id === 'top_songs'">
-            <p v-if="topSongs.length === 0" class="text-gray-500">No songs used in the last 90 days.</p>
+            <p v-if="topSongs.length === 0" class="text-gray-500">{{ tr('No songs used in the last 90 days.') }}</p>
             <router-link v-for="song in topSongs" :key="song.songId" class="flex justify-between py-1 no-underline" :to="{ name: 'song', params: { id: song.songId } }">
               <span>{{ song.name }}</span><span class="text-xs text-gray-500">{{ song.timesUsed }}</span>
             </router-link>
           </template>
-          <button v-if="moreCount(widget.id)>0" class="app-link-btn mt-2" @click="toggleList(widget.id)">{{ expanded.includes(widget.id) ? 'Show less' : 'Show '+moreCount(widget.id)+' more' }}</button>
+          <button v-if="moreCount(widget.id)>0" class="app-link-btn mt-2" @click="toggleList(widget.id)">{{ expanded.includes(widget.id) ? tr('Show less') : tr('Show ')+moreCount(widget.id)+tr(' more') }}</button>
         </div>
       </section>
       <template v-if="!editing">
         <section v-for="report in pinned" :key="'report-'+report.id" class="app-panel min-w-0" :class="{wide:prefs.wide.includes('report-'+report.id)}">
-          <header><h2>{{ report.title }}</h2><RouterLink :to="reportLink(report.id)">View report →</RouterLink>
-            <button :aria-label="'Toggle '+report.title" :aria-expanded="!prefs.folded.includes('report-'+report.id)" @click="toggle(prefs.folded,'report-'+report.id)">{{ prefs.folded.includes('report-'+report.id) ? '＋' : '−' }}</button>
+          <header><h2>{{ report.title }}</h2><RouterLink :to="reportLink(report.id)">{{ tr('View report →') }}</RouterLink>
+            <button :aria-label="tr('Toggle ')+report.title" :aria-expanded="!prefs.folded.includes('report-'+report.id)" @click="toggle(prefs.folded,'report-'+report.id)">{{ prefs.folded.includes('report-'+report.id) ? '＋' : '−' }}</button>
           </header>
           <div v-if="!prefs.folded.includes('report-'+report.id)" class="card-body">
             <template v-for="result in [reportRows[report.id]]" :key="report.id">
-              <p v-if="!result">Loading…</p>
-              <p v-else-if="result === 'failed'">Report unavailable. <button class="app-link-btn" @click="runPins">Retry</button></p>
+              <p v-if="!result">{{ tr('Loading…') }}</p>
+              <p v-else-if="result === 'failed'">{{ tr('Report unavailable.') }} <button class="app-link-btn" @click="runPins">{{ tr('Retry') }}</button></p>
               <template v-else>
                 <p v-for="warning in result.warnings" :key="warning" class="text-amber-800">{{ warning }}</p>
-                <p v-if="!result.rows.length">No matches.</p>
+                <p v-if="!result.rows.length">{{ tr('No matches.') }}</p>
                 <div v-for="row in result.rows" :key="row.key" class="line">
                   <span v-for="col in result.columns.slice(0,2)" :key="col.key"><small>{{ col.label }}</small> {{ format(row.cells[col.key],col) }}</span>
                 </div>
-                <small v-if="result.next_offset != null">Showing the first 5 matches</small>
+                <small v-if="result.next_offset != null">{{ tr('Showing the first 5 matches') }}</small>
               </template>
             </template>
           </div>

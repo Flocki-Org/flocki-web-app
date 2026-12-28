@@ -16,6 +16,7 @@ export default class Person extends Model {
   @Attr(null) id!: number | null
   @Str('') firstName!: string
   @Str('') lastName!: string
+  @Str('') preferredLanguage!: string | null
   @Str('') preferredName!: string | null
   @Str('') middleName!: string | null
   @Str('') title!: string | null

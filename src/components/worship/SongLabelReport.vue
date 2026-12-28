@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed } from 'vue'
 import { classificationFields, labelIdentity, type SongClassification } from '@/views/Worship/songClassification'
 
@@ -16,7 +17,7 @@ const groups = computed(() => {
 </script>
 
 <template>
-  <p v-if="!groups.length" class="text-sm text-slate-500">No labels yet.</p>
+  <p v-if="!groups.length" class="text-sm text-slate-500">{{ tr('No labels yet.') }}</p>
   <div v-else class="space-y-4">
     <section v-for="group in groups" :key="group.key" class="min-w-0">
       <h3 class="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{{ group.label }}</h3>
@@ -25,11 +26,11 @@ const groups = computed(() => {
           <dt class="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-slate-900">
             {{ label }}
             <span v-if="entry?.connection" class="rounded-full bg-indigo-50 px-2 py-0.5 text-xs text-indigo-800">
-              {{ entry.connection === 'direct_quote' ? 'Direct quote' : 'Clear allusion' }}
+              {{ entry.connection === 'direct_quote' ? tr('Direct quote') : tr('Clear allusion') }}
             </span>
-            <span v-if="entry?.needsReview" class="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-900">Needs review</span>
+            <span v-if="entry?.needsReview" class="rounded-full bg-amber-50 px-2 py-0.5 text-xs text-amber-900">{{ tr('Needs review') }}</span>
           </dt>
-          <dd class="text-sm text-slate-700 whitespace-pre-line">{{ entry?.reason || 'No reason added yet.' }}</dd>
+          <dd class="text-sm text-slate-700 whitespace-pre-line">{{ entry?.reason || tr('No reason added yet.') }}</dd>
         </div>
       </dl>
     </section>

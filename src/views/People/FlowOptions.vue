@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import type { Options } from "@/api/peopleFlows";
 const props = defineProps<{ options: Options; locked?: boolean }>();
 const emit = defineEmits<{ "update:options": [Options] }>();
@@ -26,7 +27,7 @@ function toggle(key: keyof Options) {
       ><strong>{{ name }}</strong
       >{{
         locked && key === "flexible"
-          ? "Locked because enrolment has started."
+          ? tr('Locked because enrolment has started.')
           : hint
       }}</span
     >

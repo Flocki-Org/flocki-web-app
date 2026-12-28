@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { ref, watch } from 'vue'
 import { axios } from '@/axios'
 
@@ -38,8 +39,8 @@ async function toggle() {
       <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" d="M10 20a2 2 0 0 0 4 0M5 17h14l-2-3v-4a5 5 0 0 0-10 0v4z"/>
       </svg>
-      {{ watching ? 'Watching' : service ? 'Watch service' : 'Watch event' }}
+      {{ watching ? tr('Watching') : service ? tr('Watch service') : tr('Watch event') }}
     </button>
-    <span v-if="error" role="alert" class="text-xs text-rose-700">Couldn’t update. Try again.</span>
+    <span v-if="error" role="alert" class="text-xs text-rose-700">{{ tr('Couldn’t update. Try again.') }}</span>
   </span>
 </template>

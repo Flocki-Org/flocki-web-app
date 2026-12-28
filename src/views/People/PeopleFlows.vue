@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import {
   computed,
   inject,
@@ -60,7 +61,7 @@ async function assign(c: Card) {
     targets.value = data;
     assignment.value = {card:c, revision, assignee:c.assignee || "", deadline:c.deadline || ""};
   } catch {
-    error.value = "Could not load assignees.";
+    error.value = tr('Could not load assignees.');
   } finally {
     busy.value = false;
   }
@@ -276,7 +277,7 @@ async function refresh() {
       history.value = [];
       columns.value = [];
       ministryTasks.value = [];
-      error.value = myTasks.value ? "Could not load your tasks." : "Could not load People Flows.";
+      error.value = myTasks.value ? tr('Could not load your tasks.') : tr('Could not load People Flows.');
     }
   } finally {
     if (stamp === generation) loading.value = false;
@@ -301,7 +302,7 @@ async function more(step?: number) {
       }
     }
   } catch {
-    error.value = "Could not load more results.";
+    error.value = tr('Could not load more results.');
   }
 }
 function focus() {
@@ -319,7 +320,7 @@ function discardSettings() {
   return (
     !settings.value ||
     !changed.value ||
-    confirm("Discard your changes to the flow defaults?")
+    confirm(tr('Discard your changes to the flow defaults?'))
   );
 }
 onBeforeRouteLeave(discardSettings);
@@ -393,7 +394,7 @@ watch(query, (q) => {
       });
       if (q === query.value) candidates.value = data;
     } catch {
-      if (q === query.value) error.value = "Could not search for people.";
+      if (q === query.value) error.value = tr('Could not search for people.');
     } finally {
       if (q === query.value) finding.value = false;
     }
@@ -425,7 +426,7 @@ async function submit(save: () => Promise<any>, success: string, taskAction = fa
     const detail = e.response?.data?.detail;
     if (e.response?.status === 409 && draft.value) {
       error.value =
-        "The flow has changed. Your edits are still here. Reopen the flow before making further changes.";
+        tr('The flow has changed. Your edits are still here. Reopen the flow before making further changes.');
     } else if (e.response?.status === 409) {
       await refresh();
       if (path !== route.fullPath) return;
@@ -434,13 +435,13 @@ async function submit(save: () => Promise<any>, success: string, taskAction = fa
         return;
       }
       error.value =
-        (typeof detail === "string" ? detail : "Progress changed.") +
+        (typeof detail === "string" ? detail : tr('Progress changed.')) +
         " Latest data reloaded.";
     } else
       error.value =
         typeof detail === "string"
           ? detail
-          : "Could not save. Check your entries and try again.";
+          : tr('Could not save. Check your entries and try again.');
     if (taskAction) {
       toast.value = { message: error.value, error: true };
       error.value = "";
@@ -556,7 +557,7 @@ async function edit(f?: Flow) {
         };
     message.value = "";
   } catch {
-    error.value = "Unable to load the editor.";
+    error.value = tr('Unable to load the editor.');
   } finally {
     busy.value = false;
   }
@@ -632,7 +633,7 @@ function dueLabel(c: Card) {
   return c.due ? (c.overdue ? "Overdue · " : "Due ") + date(c.due + "T12:00:00") : "No deadline";
 }
 function date(value: string) {
-  return new Date(value).toLocaleDateString(undefined, { dateStyle: "medium" });
+  return new Date(value).toLocaleDateString(formatLocale.value, { dateStyle: "medium" });
 }
 const days = (c: Card) =>
   Math.floor((Date.now() - Date.parse(c.entered)) / 86400000);
@@ -646,25 +647,25 @@ const days = (c: Card) =>
     <FlowToast v-if="toast" v-bind="toast" @dismiss="toast = undefined" />
     <p role="status" v-if="message" :class="{ warn: warning }">{{ message }}</p>
     <p role="alert" v-if="error">
-      {{ error }} <button v-if="!draft" @click="refresh">Reload</button>
+      {{ error }} <button v-if="!draft" @click="refresh">{{ tr('Reload') }}</button>
     </p>
-    <p v-if="loading" role="status">{{ myTasks ? "Loading tasks…" : "Loading flows…" }}</p>
+    <p v-if="loading" role="status">{{ myTasks ? tr('Loading tasks…') : tr('Loading flows…') }}</p>
     <fieldset v-else :disabled="busy">
       <template v-if="personId">
         <header class="row split">
           <h3 class="row">
-            <Icon name="flow" />Active flows
+            <Icon name="flow" />{{ tr('Active flows') }}
             <span class="count">{{ active.length }}</span>
           </h3>
           <button class="link" v-if="progress" @click="adding = !adding">
             <Icon :name="adding ? 'close' : 'plus'" />{{
-              adding ? "Cancel" : "Add to flow"
+              adding ? tr('Cancel') : tr('Add to flow')
             }}
           </button>
         </header>
         <div v-if="adding" class="chooser">
           <p v-if="!available.length">
-            No other published flows are available.
+            {{ tr('No other published flows are available.') }}
           </p>
           <button
             v-for="f in available"
@@ -675,7 +676,7 @@ const days = (c: Card) =>
           </button>
         </div>
         <p v-if="!active.length && !error && !adding">
-          This person has no active flows.
+          {{ tr('This person has no active flows.') }}
         </p>
         <article v-for="c in active" :key="c.id" class="progressRow row split">
           <div>
@@ -686,8 +687,7 @@ const days = (c: Card) =>
             /></RouterLink>
             <p>
               {{ byId(c.flow).steps.find((s) => s.id === c.step)?.name }} ·
-              {{ c.credits.length + 1 }} of {{ byId(c.flow).steps.length }} ·
-              Since {{ date(c.entered) }}
+              {{ c.credits.length + 1 }} {{ tr('of') }} {{ byId(c.flow).steps.length }} {{ tr('· Since') }} {{ date(c.entered) }}
             </p>
             <div class="meter" aria-hidden="true">
               <span
@@ -701,25 +701,24 @@ const days = (c: Card) =>
             </div>
           </div>
           <button v-if="progress" class="primary" @click="command(byId(c.flow), personId, c)">
-            <Icon name="check" /> Complete task
+            <Icon name="check" /> {{ tr('Complete task') }}
           </button>
         </article>
         <details v-if="history.length">
-          <summary>Completed and withdrawn</summary>
+          <summary>{{ tr('Completed and withdrawn') }}</summary>
           <p v-for="c in history" :key="c.id">
             {{ byId(c.flow)?.name }} · {{ c.status }} · {{ date(c.ended!) }}
           </p>
-          <button v-if="hasMore" @click="more()">Load more</button>
+          <button v-if="hasMore" @click="more()">{{ tr('Load more') }}</button>
         </details>
       </template>
       <form v-else-if="settings && defaults" @submit.prevent="saveDefaults">
         <RouterLink class="row crumb" to="/people/flows"
-          ><Icon name="back" />People Flows</RouterLink
+          ><Icon name="back" />{{ tr('People Flows') }}</RouterLink
         >
-        <h2>Flow settings</h2>
+        <h2>{{ tr('Flow settings') }}</h2>
         <p class="intro">
-          These defaults apply to new flows. You can change them in each flow’s
-          editor.
+          {{ tr('These defaults apply to new flows. You can change them in each flow’s editor.') }}
         </p>
         <div class="surface">
           <FlowOptions v-model:options="defaults" />
@@ -729,9 +728,9 @@ const days = (c: Card) =>
               :disabled="!changed"
               @click="defaults = JSON.parse(savedOptions)"
             >
-              Reset changes</button
+              {{ tr('Reset changes') }}</button
             ><button class="primary" :disabled="!changed">
-              {{ busy ? "Saving…" : "Save defaults" }}
+              {{ busy ? tr('Saving…') : tr('Save defaults') }}
             </button>
           </div>
         </div>
@@ -754,7 +753,7 @@ const days = (c: Card) =>
       </template>
       <template v-else-if="flow">
         <RouterLink to="/people/flows" class="row crumb"
-          ><Icon name="back" />All flows</RouterLink
+          ><Icon name="back" />{{ tr('All flows') }}</RouterLink
         >
         <header class="row split">
           <div>
@@ -766,7 +765,7 @@ const days = (c: Card) =>
               v-if="flow.state !== 'archived' && manage"
               @click="edit(flow)"
             >
-              <Icon name="edit" />Edit flow
+              <Icon name="edit" />{{ tr('Edit flow') }}
             </button>
             <button
               class="primary"
@@ -777,25 +776,25 @@ const days = (c: Card) =>
               "
             >
               <Icon :name="adding ? 'close' : 'user'" />{{
-                adding ? "Cancel" : "Add person"
+                adding ? tr('Cancel') : tr('Add person')
               }}
             </button>
           </div>
         </header>
         <p v-if="flow.state === 'archived'" class="warn">
-          Archived · Existing participants can still finish.
+          {{ tr('Archived · Existing participants can still finish.') }}
         </p>
         <div v-if="adding" class="surface chooser">
           <label
-            >Enrol in {{ flow.steps[0].name
+            >{{ tr('Enrol in') }} {{ flow.steps[0].name
             }}<input
               type="search"
-              placeholder="Find a person by name"
+              :placeholder="tr('Find a person by name')"
               v-model="query"
           /></label>
-          <p v-if="finding">Searching…</p>
+          <p v-if="finding">{{ tr('Searching…') }}</p>
           <p v-else-if="query.trim() && !candidates.length">
-            No matching people.
+            {{ tr('No matching people.') }}
           </p>
           <button
             v-for="p in candidates"
@@ -809,35 +808,34 @@ const days = (c: Card) =>
           <label class="search"
             ><Icon name="search" /><input
               type="search"
-              aria-label="Search board"
-              placeholder="Search this board"
+              :aria-label="tr('Search board')"
+              :placeholder="tr('Search this board')"
               v-model="search"
           /></label>
           <p>
             {{ total }} {{ search ? "matching" : "active" }} ·
-            {{ flow.steps.length }} steps
+            {{ flow.steps.length }} {{ tr('steps') }}
           </p>
-          <div class="modes" role="group" aria-label="Card display">
+          <div class="modes" role="group" :aria-label="tr('Card display')">
             <button :aria-pressed="compact" @click="setMode(true)">
-              Compact
+              {{ tr('Compact') }}
             </button>
             <button :aria-pressed="!compact" @click="setMode(false)">
-              Detailed
+              {{ tr('Detailed') }}
             </button>
           </div>
         </div>
         <select
           class="narrow selector"
           v-model="selected"
-          aria-label="Current step"
+          :aria-label="tr('Current step')"
         >
           <option v-for="(s, i) in flow.steps" :key="s.id" :value="s.id">
             {{ s.name }} ({{ columns[i]?.count }})
           </option>
         </select>
         <p v-if="compact && progress" class="hint">
-          Drag a card to advance or finish. On touchscreens, hold then drag.
-          Press Enter or Space to open a task and its comments.
+          {{ tr('Drag a card to advance or finish. On touchscreens, hold then drag. Press Enter or Space to open a task and its comments.') }}
         </p>
         <div
           v-if="dragging && compact"
@@ -848,16 +846,15 @@ const days = (c: Card) =>
           @dragover.prevent
           @drop.prevent="dropCard"
         >
-          Drop here to
+          {{ tr('Drop here to') }}
           {{
             nextStep(flow, dragging)
-              ? "move to " + nextStep(flow, dragging)?.name
-              : "complete flow"
+              ? tr('move to ') + nextStep(flow, dragging)?.name
+              : tr('complete flow')
           }}
         </div>
         <div v-else-if="dragging" class="dragTip" role="status">
-          Move to {{ nextStep(flow, dragging)?.name }} only. Complete earlier
-          steps first.
+          {{ tr('Move to') }} {{ nextStep(flow, dragging)?.name }} {{ tr('only. Complete earlier steps first.') }}
         </div>
         <div class="board" :class="{ dense: compact }">
           <section
@@ -890,7 +887,7 @@ const days = (c: Card) =>
               <p>{{ flow.steps[i]?.instructions }}</p>
             </header>
             <p v-if="!col.count" class="empty">
-              {{ search ? "No matches" : "No one in this step" }}
+              {{ search ? tr('No matches') : tr('No one in this step') }}
             </p>
             <article
               v-for="c in col.cards"
@@ -918,7 +915,7 @@ const days = (c: Card) =>
               <button
                 class="identity"
                 type="button"
-                :aria-label="'Open task and comments for ' + c.name"
+                :aria-label="tr('Open task and comments for ') + c.name"
                 @click="opened = c"
                 draggable="false"
               >
@@ -931,30 +928,30 @@ const days = (c: Card) =>
                   }}<small v-if="!compact" class="row" :title="date(c.entered)"
                     ><Icon name="clock" />{{
                       days(c) < 1
-                        ? "Entered today"
+                        ? tr('Entered today')
                         : days(c) === 1
-                          ? "1 day in step"
-                          : days(c) + " days in step"
+                          ? tr('1 day in step')
+                          : days(c) + tr(' days in step')
                     }}</small
                   ></span
                 ></button>
               <span v-if="!compact || c.ownerKey || c.ownerName || c.assignee" class="owner" :class="{shared: owner(c).shared}">{{ owner(c).label }}</span>
               <div v-if="!compact" class="taskDetails">
                 <small :class="{late:c.overdue}">{{ dueLabel(c) }}</small>
-                <button class="link" @click="opened = c">Details &amp; comments</button>
+                <button class="link" @click="opened = c">{{ tr('Details \x26 comments') }}</button>
                 <form v-if="assignment?.card.id === c.id" @submit.prevent="saveAssignment">
-                  <label>Assignee
+                  <label>{{ tr('Assignee') }}
                     <select v-model="assignment.assignee">
-                      <option value="">Use step default</option>
+                      <option value="">{{ tr('Use step default') }}</option>
                       <option v-for="t in targets" :key="t.key"
-                        :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ t.key.startsWith('group:') ? 'Group' : 'Account' }} · {{ t.name }}</option>
+                        :value="t.key" :disabled="!(t.assignable ?? t.available)">{{ t.key.startsWith('group:') ? tr('Group') : tr('Account') }} · {{ t.name }}</option>
                     </select>
                   </label>
-                  <label>Due date <input type="date" v-model="assignment.deadline" /></label>
-                  <small>Leave blank to use the step deadline.</small>
+                  <label>{{ tr('Due date') }} <input type="date" v-model="assignment.deadline" /></label>
+                  <small>{{ tr('Leave blank to use the step deadline.') }}</small>
                   <div class="row">
-                    <button type="button" @click="assignment = undefined">Cancel</button>
-                    <button class="primary" type="submit">Save</button>
+                    <button type="button" @click="assignment = undefined">{{ tr('Cancel') }}</button>
+                    <button class="primary" type="submit">{{ tr('Save') }}</button>
                   </div>
                 </form>
               </div>
@@ -962,13 +959,13 @@ const days = (c: Card) =>
                 <button
                   class="advance primary"
                   @click="command(flow, c.person, c)"
-                  :aria-label="'Complete task for ' + c.name"
+                  :aria-label="tr('Complete task for ') + c.name"
                 >
-                  <Icon name="check" /> Complete task
+                  <Icon name="check" /> {{ tr('Complete task') }}
                 </button>
                 <details>
-                  <summary>More actions</summary>
-                  <button v-if="manage" @click="assign(c)">Edit assignee and due date</button>
+                  <summary>{{ tr('More actions') }}</summary>
+                  <button v-if="manage" @click="assign(c)">{{ tr('Edit assignee and due date') }}</button>
                   <template v-if="flow.options.flexible"
                     ><button
                       v-for="s in flow.steps.filter(
@@ -977,7 +974,7 @@ const days = (c: Card) =>
                       :key="s.id"
                       @click="command(flow, c.person, c, 'credit', s)"
                     >
-                      Mark {{ s.name }} as complete
+                      {{ tr('Mark') }} {{ s.name }} {{ tr('as complete') }}
                     </button></template
                   >
                   <button
@@ -986,36 +983,36 @@ const days = (c: Card) =>
                     "
                     @click="command(flow, c.person, c, 'correct_previous')"
                   >
-                    Reopen last completed step
+                    {{ tr('Reopen last completed step') }}
                   </button>
                   <button
                     class="danger"
                     @click="command(flow, c.person, c, 'withdraw')"
                   >
-                    Withdraw
+                    {{ tr('Withdraw') }}
                   </button>
                 </details></template
               >
             </article>
             <button v-if="col.count > col.cards.length" @click="more(col.step)">
-              Load more
+              {{ tr('Load more') }}
             </button>
           </section>
         </div>
       </template>
       <template v-else-if="!route.params.flowId && !settings">
         <header class="row split">
-          <h2>People Flows</h2>
-          <RouterLink v-if="view" class="button" to="/my-tasks">My Tasks</RouterLink>
+          <h2>{{ tr('People Flows') }}</h2>
+          <RouterLink v-if="view" class="button" to="/my-tasks">{{ tr('My Tasks') }}</RouterLink>
           <div v-if="manage" class="row">
             <RouterLink class="button" to="/settings/people-flows"
-              ><Icon name="sliders" />Settings</RouterLink
+              ><Icon name="sliders" />{{ tr('Settings') }}</RouterLink
             ><button class="primary" @click="edit()">
-              <Icon name="plus" />Create flow
+              <Icon name="plus" />{{ tr('Create flow') }}
             </button>
           </div>
         </header>
-        <nav class="filters" aria-label="Flow status">
+        <nav class="filters" :aria-label="tr('Flow status')">
           <button
             v-for="state in states"
             :key="state"
@@ -1031,17 +1028,17 @@ const days = (c: Card) =>
         <p v-if="!error && !listed.length" class="empty">
           {{
             filter === "draft"
-              ? "No drafts yet."
+              ? tr('No drafts yet.')
               : filter === "archived"
-                ? "No archived flows."
-                : "No published flows yet."
+                ? tr('No archived flows.')
+                : tr('No published flows yet.')
           }}
         </p>
         <article class="surface listing" v-for="f in listed" :key="f.id">
           <div class="row split">
             <h3>{{ f.name }}</h3>
             <span class="pill live" v-if="view && f.state !== 'draft'"
-              >{{ f.count }} active</span
+              >{{ f.count }} {{ tr('active') }}</span
             >
           </div>
           <p>{{ f.description }}</p>
@@ -1057,15 +1054,15 @@ const days = (c: Card) =>
                 v-if="f.state !== 'archived'"
                 @click="edit(f)"
               >
-                <Icon name="edit" />Edit</button
+                <Icon name="edit" />{{ tr('Edit') }}</button
               ><button class="link" @click="lifecycle(f, 'duplicate')">
-                Duplicate</button
+                {{ tr('Duplicate') }}</button
               ><button
                 v-if="f.state !== 'archived'"
                 class="link danger"
                 @click="lifecycle(f, 'archive')"
               >
-                Archive
+                {{ tr('Archive') }}
               </button>
             </div>
             <button
@@ -1073,13 +1070,13 @@ const days = (c: Card) =>
               class="primary"
               @click="lifecycle(f, 'publish')"
             >
-              Publish
+              {{ tr('Publish') }}
             </button>
             <RouterLink
               class="button primary"
               v-if="view && f.state !== 'draft'"
               :to="'/people/flows/' + f.id"
-              >Open board <Icon name="arrow"
+              >{{ tr('Open board') }} <Icon name="arrow"
             /></RouterLink>
           </div>
         </article>
@@ -1107,14 +1104,14 @@ const days = (c: Card) =>
         <h3>{{ pending.title }}</h3>
         <p>{{ pending.detail }}</p>
         <label v-if="pending.reason"
-          >Correction reason<textarea
+          >{{ tr('Correction reason') }}<textarea
             maxlength="500"
             required
             v-model="reason"
           />
         </label>
         <div class="row end">
-          <button type="button" @click="pending = undefined">Cancel</button
+          <button type="button" @click="pending = undefined">{{ tr('Cancel') }}</button
           ><button class="primary" :disabled="pending.reason && !reason.trim()">
             {{ pending.button }}
           </button>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import slackMark from '@/assets/slack-mark.svg'
 import telegramMark from '@/assets/telegram-mark.svg'
 import trelloMark from '@/assets/trello-mark.svg'
@@ -35,13 +36,13 @@ const integrations = [
 <template>
   <main class="app-page">
     <header class="app-page-section mb-6">
-      <p class="mb-1 text-sm font-medium text-slate-500">Settings</p>
-      <h1 class="text-2xl font-bold text-slate-800">Integrations</h1>
+      <p class="mb-1 text-sm font-medium text-slate-500">{{ tr('Settings') }}</p>
+      <h1 class="text-2xl font-bold text-slate-800">{{ tr('Integrations') }}</h1>
       <p class="mt-2 max-w-lg text-sm text-slate-600">
-        Connect Flocki to the tools your church already uses.
+        {{ tr('Connect Flocki to the tools your church already uses.') }}
       </p>
     </header>
-    <ul class="app-page-section grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" aria-label="Available integrations">
+    <ul class="app-page-section grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3" :aria-label="tr('Available integrations')">
       <li v-for="integration in integrations" :key="integration.route" class="min-w-0">
         <RouterLink
           :to="{ name: integration.route }"
@@ -54,14 +55,14 @@ const integrations = [
             <p class="mt-1 text-sm leading-relaxed text-slate-600">{{ integration.description }}</p>
           </div>
           <span class="mt-auto inline-flex items-center gap-1 text-sm font-semibold text-sky-700 group-hover:underline">
-            Open settings <span aria-hidden="true">→</span>
+            {{ tr('Open settings') }} <span aria-hidden="true">→</span>
           </span>
         </RouterLink>
       </li>
     </ul>
     <p v-if="canManageRules" class="app-page-section mt-5 text-sm text-slate-700">
-      Set recipients, email templates and delivery channels in
-      <RouterLink class="font-semibold text-sky-800 underline" :to="{ name: 'notification-rules' }">Notification rules</RouterLink>.
+      {{ tr('Set recipients, email templates and delivery channels in') }}
+      <RouterLink class="font-semibold text-sky-800 underline" :to="{ name: 'notification-rules' }">{{ tr('Notification rules') }}</RouterLink>.
     </p>
   </main>
 </template>

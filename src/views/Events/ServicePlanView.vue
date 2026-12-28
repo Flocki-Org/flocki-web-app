@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { language, tr } from '@/i18n'
 import { Menu, MenuButton, MenuItem, MenuItems } from '@headlessui/vue'
 import WatchOccurrence from '@/components/notifications/WatchOccurrence.vue'
 import { hasAnyScope, hasPermission } from '@/accessSession'
@@ -130,7 +131,7 @@ function applyTemplate() {
   status.value = 'draft'
   openId.value = null
   closeTemplatePanel()
-  notice.value = 'Template loaded.'
+  notice.value = tr('Template loaded.')
 }
 
 async function saveCopyAsTemplate() {
@@ -143,7 +144,7 @@ async function saveCopyAsTemplate() {
     const saved = await namedTemplatesApi.save(null, name, items.value)
     if (request === templateRequest) {
       closeTemplatePanel()
-      notice.value = 'Template saved: ' + saved.name
+      notice.value = tr('Template saved: ') + saved.name
     }
   } catch (err) {
     if (request === templateRequest) templateError.value = detail(err, "Couldn't save the template.")
@@ -334,7 +335,7 @@ watch(songQuery, (value, _, onCleanup) => {
       })
       if (!controller.signal.aborted) songResults.value = data.items ?? []
     } catch {
-      if (!controller.signal.aborted) lookupError.value = 'Could not search the song library. Please try again.'
+      if (!controller.signal.aborted) lookupError.value = tr('Could not search the song library. Please try again.')
     } finally {
       if (!controller.signal.aborted) searchLoading.value = false
     }
@@ -379,8 +380,8 @@ function songUsageLabel(songId: number) {
   if (isTemplate.value || !canEditPlan.value) return ''
   const key = usageKey(usageBefore.value, songId)
   const usage = usageBySong.value[key]
-  if (!usage) return unavailableUsage.value[key] ? 'Song history unavailable' : 'Loading song history…'
-  const last = usage.lastUsed ? `Last planned: ${dayjs(usage.lastUsed).format('D MMM YYYY')}` : 'No past service plans'
+  if (!usage) return unavailableUsage.value[key] ? 'Song history unavailable' : tr('Loading song history…')
+  const last = usage.lastUsed ? `Last planned: ${dayjs(usage.lastUsed).locale(language.value).format('D MMM YYYY')}` : 'No past service plans'
   return `${last} · In ${usage.timesUsedLast3Months} ${usage.timesUsedLast3Months === 1 ? 'service' : 'services'} in the last 3 months`
 }
 
@@ -473,7 +474,7 @@ const load = async () => {
   } catch {
     if (request !== loadSequence) return
     loadFailed.value = true
-    error.value = "Couldn't load the order of service."
+    error.value = tr('Couldn\'t load the order of service.')
   } finally {
     if (request === loadSequence) loading.value = false
   }
@@ -573,7 +574,7 @@ async function protectNavigation() {
   if (isTemplate.value) return true
   if (saving.value) return false
   if (status.value === 'final' && hasUnsavedPlan.value) {
-    return window.confirm('This final plan has unsaved edits. Leave without saving them?')
+    return window.confirm(tr('This final plan has unsaved edits. Leave without saving them?'))
   }
   return flushDraft()
 }
@@ -849,7 +850,7 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
   try {
     if (props.namedTemplate) {
       if (!templateName.value.trim()) {
-        error.value = 'Enter a template name.'
+        error.value = tr('Enter a template name.')
         return
       }
       const wasNew = !namedTemplateId.value
@@ -857,17 +858,17 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
       if (request !== loadSequence) return
       if (wasNew) {
         await router.replace({ name: 'named-service-template', params: { templateId: saved.id } })
-        notice.value = 'Template created.'
+        notice.value = tr('Template created.')
         return
       }
       templateName.value = saved.name
       items.value = saved.items.map(blankItem)
-      notice.value = 'Template saved.'
+      notice.value = tr('Template saved.')
     } else if (props.template) {
       const saved = await eventsApi.saveTemplate(seriesId.value, items.value)
       if (request !== loadSequence) return
       items.value = saved.map(blankItem)
-      notice.value = 'Template saved. New plans start from this.'
+      notice.value = tr('Template saved. New plans start from this.')
     } else {
       const reviewed = nextStatus === 'final' ? rosteredPreacher.value : null
       if (draftWrite) await draftWrite
@@ -881,7 +882,7 @@ const save = async (nextStatus: 'draft' | 'final' = status.value) => {
       status.value = saved.status
       items.value = saved.items.map(blankItem)
       savedDraftSnapshot.value = draftSnapshot.value
-      notice.value = saved.status === 'final' ? 'Plan marked final.' : 'Draft saved.'
+      notice.value = saved.status === 'final' ? tr('Plan marked final.') : tr('Draft saved.')
     }
     openId.value = null
     showSongValidation.value = false
@@ -977,7 +978,7 @@ const searchPeople = async (index: number) => {
     const response = await axios.get(pickerPath.value + '/people', { params: { ...templatePickerParams.value, full_name: term } })
     if (personQuery.value[index] === term && items.value.some(item => item.editorId === index)) personResults.value[index] = response.data.items ?? []
   } catch {
-    if (personQuery.value[index] === term) lookupError.value = 'Could not search the people directory. Please try again.'
+    if (personQuery.value[index] === term) lookupError.value = tr('Could not search the people directory. Please try again.')
   }
 }
 
@@ -1014,7 +1015,7 @@ async function useRosteredReader(item: PlanItem, dutyId: number) {
   const alreadyEditing = hasUnsavedPlan.value
   if (!assignRosterReader(item, dutyId) || status.value !== 'final') return
   if (alreadyEditing) {
-    notice.value = 'Reader updated. Save the final plan to keep this change.'
+    notice.value = tr('Reader updated. Save the final plan to keep this change.')
   } else {
     await save('final')
   }
@@ -1066,11 +1067,11 @@ async function replaceRosterReader(item: EditorItem) {
   if (!personId || !revision || !item.rosterAssignmentId || !fullEditor.value || saving.value) return
   readerError.value = ''
   if (status.value === 'final' && hasUnsavedPlan.value) {
-    readerError.value = 'Save your pending changes before changing the rostered reader.'
+    readerError.value = tr('Save your pending changes before changing the rostered reader.')
     return
   }
   if (status.value === 'draft' && !(await flushDraft())) {
-    readerError.value = 'Save the draft before changing the rostered reader.'
+    readerError.value = tr('Save the draft before changing the rostered reader.')
     return
   }
   if (!item.id || changingReader.value !== item.editorId || !items.value.includes(item)) return
@@ -1088,7 +1089,7 @@ async function replaceRosterReader(item: EditorItem) {
     rosteredWorshipTeam.value = await resolveServiceWorshipTeam(saved)
     savedDraftSnapshot.value = planSnapshot(saved.serviceTheme ?? '', saved.items, null,
       serviceWorshipTeam(saved, rosteredWorshipTeam.value)?.id ?? null)
-    notice.value = 'Reader updated on the plan and ministry roster.'
+    notice.value = tr('Reader updated on the plan and ministry roster.')
     closeReaderPicker()
   } catch (err) {
     if (context === loadSequence) readerError.value = detail(err, "Couldn't update the rostered reader. Try reopening this picker.")
@@ -1156,7 +1157,7 @@ const heading = computed(() => {
 })
 
 async function loadBookletRequest() {
-  if (status.value === 'draft' && !(await flushDraft())) throw new Error('Save the draft before downloading its booklets.')
+  if (status.value === 'draft' && !(await flushDraft())) throw new Error(tr('Save the draft before downloading its booklets.'))
   return { seriesId: seriesId.value, date: date.value }
 }
 
@@ -1183,13 +1184,13 @@ const printPlan = () => window.print()
   <dialog ref="sectionDialog" aria-labelledby="plan-section-title"
     class="m-auto w-[calc(100%-1.5rem)] max-w-sm rounded-2xl border border-slate-200 bg-white p-5 shadow-xl backdrop:bg-slate-900/55">
     <form class="space-y-4" @submit.prevent="saveSection">
-      <h2 id="plan-section-title" class="text-lg font-semibold">{{ sectionTarget ? 'Rename section' : 'Name this section' }}</h2>
-      <label class="block text-sm">Section heading
-        <input v-model="sectionTitle" class="app-field mt-1" placeholder="e.g. Opening" maxlength="80" required autofocus />
+      <h2 id="plan-section-title" class="text-lg font-semibold">{{ sectionTarget ? tr('Rename section') : tr('Name this section') }}</h2>
+      <label class="block text-sm">{{ tr('Section heading') }}
+        <input v-model="sectionTitle" class="app-field mt-1" :placeholder="tr('e.g. Opening')" maxlength="80" required autofocus />
       </label>
       <div class="flex justify-end gap-3">
-        <button type="button" class="app-link-btn" @click="sectionDialog?.close()">Cancel</button>
-        <Button type="submit" :disabled="!sectionTitle.trim()">Save section</Button>
+        <button type="button" class="app-link-btn" @click="sectionDialog?.close()">{{ tr('Cancel') }}</button>
+        <Button type="submit" :disabled="!sectionTitle.trim()">{{ tr('Save section') }}</Button>
       </div>
     </form>
   </dialog>
@@ -1197,9 +1198,9 @@ const printPlan = () => window.print()
   <dialog ref="insertDialog" aria-labelledby="insert-plan-heading"
     class="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-md overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl backdrop:bg-slate-900/55">
     <div class="flex items-start justify-between gap-3">
-      <div><h2 id="insert-plan-heading" class="text-xl font-bold text-slate-900">Add item here</h2>
+      <div><h2 id="insert-plan-heading" class="text-xl font-bold text-slate-900">{{ tr('Add item here') }}</h2>
         <p class="mt-1 break-words text-sm text-slate-600">{{ insertLabel }}</p></div>
-      <button type="button" class="app-link-btn shrink-0" @click="insertDialog?.close()">Cancel</button>
+      <button type="button" class="app-link-btn shrink-0" @click="insertDialog?.close()">{{ tr('Cancel') }}</button>
     </div>
     <div class="mt-4 grid grid-cols-2 gap-2">
       <button v-for="type in PLAN_ITEM_TYPES" :key="type.value" type="button"
@@ -1212,29 +1213,29 @@ const printPlan = () => window.print()
   <dialog ref="picker" aria-labelledby="service-song-picker-title" @close="closeSongPicker" @keydown.esc.prevent="picker?.close()"
     class="m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-2xl backdrop:bg-slate-900/55 sm:p-6">
     <div class="flex items-start justify-between gap-4">
-      <div><h2 id="service-song-picker-title" class="text-xl font-bold">Choose a song</h2>
-        <p class="text-sm text-slate-600">{{ isTemplate ? 'For this template' : 'For this service plan' }}</p></div>
-      <button type="button" class="app-toolbar-btn" aria-label="Close song picker" @click="picker?.close()">✕</button>
+      <div><h2 id="service-song-picker-title" class="text-xl font-bold">{{ tr('Choose a song') }}</h2>
+        <p class="text-sm text-slate-600">{{ isTemplate ? tr('For this template') : tr('For this service plan') }}</p></div>
+      <button type="button" class="app-toolbar-btn" :aria-label="tr('Close song picker')" @click="picker?.close()">✕</button>
     </div>
-    <label class="sr-only" for="service-song-search">Search song library</label>
+    <label class="sr-only" for="service-song-search">{{ tr('Search song library') }}</label>
     <input id="service-song-search" ref="pickerSearch" v-model="songQuery" type="search" autocomplete="off"
-      class="app-field mt-3" placeholder="Search by title, code, lyrics, tags or Scripture" @input="pickerTab = 'library'" />
+      class="app-field mt-3" :placeholder="tr('Search by title, code, lyrics, tags or Scripture')" @input="pickerTab = 'library'" />
     <div v-if="!isTemplate && hasFocus" class="mt-2 flex gap-4 border-b border-slate-200 text-sm">
       <button type="button" class="border-b-2 py-2" :class="pickerTab === 'suggested' ? 'border-indigo-600 font-semibold text-indigo-800' : 'border-transparent text-slate-600'"
-        :aria-pressed="pickerTab === 'suggested'" @click="pickerTab = 'suggested'; songQuery = ''">Consider these songs</button>
+        :aria-pressed="pickerTab === 'suggested'" @click="pickerTab = 'suggested'; songQuery = ''">{{ tr('Consider these songs') }}</button>
       <button type="button" class="border-b-2 py-2" :class="pickerTab === 'library' ? 'border-indigo-600 font-semibold text-indigo-800' : 'border-transparent text-slate-600'"
-        :aria-pressed="pickerTab === 'library'" @click="pickerTab = 'library'; pickerSearch?.focus()">Song library</button>
+        :aria-pressed="pickerTab === 'library'" @click="pickerTab = 'library'; pickerSearch?.focus()">{{ tr('Song library') }}</button>
     </div>
-    <p v-if="pickerTab === 'suggested' && suggestionsLoading || pickerTab === 'library' && searchLoading" class="py-4 text-sm text-slate-600" role="status">Finding songs…</p>
-    <p v-else-if="pickerTab === 'suggested' && suggestionsError || pickerTab === 'library' && lookupError" class="py-4 text-sm text-rose-700" role="status">{{ pickerTab === 'suggested' ? 'Song matches are unavailable. Try the song library.' : lookupError }}</p>
-    <p v-else-if="!pickerMatches.length" class="py-4 text-sm text-slate-600" role="status">{{ pickerTab === 'suggested' ? 'No other songs match this service focus yet.' : songQuery.trim().length < 2 ? 'Type at least two characters to search.' : 'No songs found.' }}</p>
+    <p v-if="pickerTab === 'suggested' && suggestionsLoading || pickerTab === 'library' && searchLoading" class="py-4 text-sm text-slate-600" role="status">{{ tr('Finding songs…') }}</p>
+    <p v-else-if="pickerTab === 'suggested' && suggestionsError || pickerTab === 'library' && lookupError" class="py-4 text-sm text-rose-700" role="status">{{ pickerTab === 'suggested' ? tr('Song matches are unavailable. Try the song library.') : lookupError }}</p>
+    <p v-else-if="!pickerMatches.length" class="py-4 text-sm text-slate-600" role="status">{{ pickerTab === 'suggested' ? tr('No other songs match this service focus yet.') : songQuery.trim().length < 2 ? tr('Type at least two characters to search.') : tr('No songs found.') }}</p>
     <ul v-else class="mt-3 space-y-2">
       <li v-for="song in pickerMatches" :key="song.id" class="rounded-xl border border-slate-200 p-3">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0"><h3 class="break-words text-sm font-bold"><span v-if="song.code" class="mr-1 text-xs text-slate-600">{{ song.code }} ·</span>{{ songTitle(song) }}</h3>
-            <p class="mt-0.5 text-xs text-slate-600">{{ song.songKey ? 'Key ' + song.songKey + ' · ' : '' }}{{ songUsageLabel(song.id) }}</p></div>
+            <p class="mt-0.5 text-xs text-slate-600">{{ song.songKey ? tr('Key ') + song.songKey + ' · ' : '' }}{{ songUsageLabel(song.id) }}</p></div>
           <button :id="'pick-song-' + song.id" type="button" class="shrink-0 rounded-md bg-indigo-700 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-800"
-            :aria-label="'Use song: ' + song.name" @click="selectPickerSong(song)">Use song</button>
+            :aria-label="tr('Use song: ') + song.name" @click="selectPickerSong(song)">{{ tr('Use song') }}</button>
         </div>
         <p v-if="suggestionReasons(song)" class="mt-1 text-xs text-indigo-800">{{ suggestionReasons(song) }}</p>
         <ServiceSuggestionReasons v-if="pickerTab === 'suggested'" :matches="song.serviceMatches" />
@@ -1245,49 +1246,49 @@ const printPlan = () => window.print()
         </template>
       </li>
     </ul>
-    <button v-if="pickerEditorId === null" type="button" class="mt-4 text-sm font-semibold text-indigo-700" @click="addBlankSong">Add a blank song slot instead</button>
+    <button v-if="pickerEditorId === null" type="button" class="mt-4 text-sm font-semibold text-indigo-700" @click="addBlankSong">{{ tr('Add a blank song slot instead') }}</button>
   </dialog>
 
   <div class="app-page print-hidden">
     <div class="app-page-header mx-auto max-w-6xl">
-      <router-link class="inline-flex text-gray-600 no-underline" :to="namedTemplate ? { name: 'named-service-templates' } : template ? { name: 'events' } : { name: 'services' }" aria-label="Back">
+      <router-link class="inline-flex text-gray-600 no-underline" :to="namedTemplate ? { name: 'named-service-templates' } : template ? { name: 'events' } : { name: 'services' }" :aria-label="tr('Back')">
         <svg class="h-6 w-6" viewBox="0 0 24 24"><path fill="currentColor" d="M21,11H6.83L10.41,7.41L9,6L3,12L9,18L10.41,16.58L6.83,13H21V11Z" /></svg>
       </router-link>
       <div class="grow min-w-0">
         <h1>{{ heading }}</h1>
         <p v-if="plan" class="mt-1 text-sm text-gray-500">
-          {{ dayjs(plan.occurrence.date).format('dddd D MMMM YYYY') }} · {{ timeRange(plan.occurrence) }}
-          <template v-if="appliedNamedTemplate"> · loaded from {{ appliedNamedTemplate }}</template>
+          {{ dayjs(plan.occurrence.date).locale(language).format('dddd D MMMM YYYY') }} · {{ timeRange(plan.occurrence) }}
+          <template v-if="appliedNamedTemplate"> {{ tr('· loaded from') }} {{ appliedNamedTemplate }}</template>
         </p>
       </div>
       <div class="flex max-w-full flex-wrap gap-2">
         <WatchOccurrence v-if="plan && !isTemplate" :series-id="seriesId" :date="date" service />
         <button v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled' && items.length" type="button" class="app-link-btn"
-          :disabled="loading || loadFailed" @click="sundayView?.show()">Sunday view</button>
-        <button type="button" class="app-link-btn" :disabled="loading || loadFailed" @click="printPlan">Print</button>
+          :disabled="loading || loadFailed" @click="sundayView?.show()">{{ tr('Sunday view') }}</button>
+        <button type="button" class="app-link-btn" :disabled="loading || loadFailed" @click="printPlan">{{ tr('Print') }}</button>
       </div>
     </div>
 
     <div class="app-page-section mx-auto max-w-6xl space-y-4 pb-10">
       <label v-if="namedTemplate && !loading && !loadFailed" class="block rounded-xl border border-slate-200 bg-white p-4 text-sm font-medium text-slate-700">
-        Template name
-        <input v-model="templateName" :disabled="saving" maxlength="120" class="app-field mt-2 max-w-lg" placeholder="e.g. Communion service" />
+        {{ tr('Template name') }}
+        <input v-model="templateName" :disabled="saving" maxlength="120" class="app-field mt-2 max-w-lg" :placeholder="tr('e.g. Communion service')" />
       </label>
-      <LoadingIndicator v-if="loading" label="Loading the order of service…" />
-      <p v-else-if="loadFailed" class="app-empty-state"><button type="button" class="app-link-btn" @click="load">Try loading again</button></p>
+      <LoadingIndicator v-if="loading" :label="tr('Loading the order of service…')" />
+      <p v-else-if="loadFailed" class="app-empty-state"><button type="button" class="app-link-btn" @click="load">{{ tr('Try loading again') }}</button></p>
       <fieldset v-if="!loading && !loadFailed" :disabled="saving" class="min-w-0 space-y-4">
-      <legend class="sr-only">Order of service editor</legend>
-      <section v-if="!isTemplate && plan" class="rounded-xl border border-slate-200 bg-white p-4" aria-label="Service leader">
-        <h2 class="font-semibold text-slate-900">Service leader</h2>
+      <legend class="sr-only">{{ tr('Order of service editor') }}</legend>
+      <section v-if="!isTemplate && plan" class="rounded-xl border border-slate-200 bg-white p-4" :aria-label="tr('Service leader')">
+        <h2 class="font-semibold text-slate-900">{{ tr('Service leader') }}</h2>
         <p v-if="['declined', 'unavailable'].includes(plan.leaderReply ?? '')" class="mt-1 text-sm text-amber-800">
-          {{ plan.leaderReply === 'declined' ? 'Declined' : 'No longer eligible' }} · Needs replacement
+          {{ plan.leaderReply === 'declined' ? tr('Declined') : tr('No longer eligible') }} {{ tr('· Needs replacement') }}
         </p>
         <p v-else class="mt-1 text-sm text-slate-700">
-          {{ serviceLeader?.name || 'Unassigned' }}
+          {{ serviceLeader?.name || tr('Unassigned') }}
           <ReplyBadge v-if="plan.leaderSlotId" class="ml-2" :response="plan.leaderReply" :expected="plan.leaderResponseExpected" />
         </p>
         <p v-if="plan.leaderReview" class="mt-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-950">
-          The final plan still shows {{ plan.finalLeaderName || 'no leader' }}. Confirm the change on the Service Leading roster.
+          {{ tr('The final plan still shows') }} {{ plan.finalLeaderName || tr('no leader') }}{{ tr('. Confirm the change on the Service Leading roster.') }}
         </p>
       </section>
       <ServiceMinistryRosters v-if="!isTemplate && plan && plan.occurrence.status !== 'cancelled' && (plan.rosterCoverage?.length || plan.rosterDuties?.length || readerConflicts.length)"
@@ -1295,38 +1296,38 @@ const printPlan = () => window.print()
         :can-edit="fullEditor" :saving="saving" @updated="updateLeader"
         @use-rostered-reader="({ item, dutyId }) => useRosteredReader(item, dutyId)"
         @open-item="revealPlanItem" />
-      <section v-if="!isTemplate && plan" class="app-panel px-4" :class="mainSermon ? 'py-4' : 'py-2.5'" aria-label="Sermon and service theme">
+      <section v-if="!isTemplate && plan" class="app-panel px-4" :class="mainSermon ? 'py-4' : 'py-2.5'" :aria-label="tr('Sermon and service theme')">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
-            <p v-if="mainSermon" class="mb-1 text-xs font-semibold uppercase tracking-widest text-sky-800">Sermon</p>
-            <h2 class="break-words" :class="mainSermon ? 'text-xl font-semibold text-ink' : 'text-sm font-medium text-muted'">{{ mainSermon?.title?.trim() || (mainSermon?.scriptureReference?.trim() ? 'Sermon passage' : 'No sermon details yet') }}</h2>
+            <p v-if="mainSermon" class="mb-1 text-xs font-semibold uppercase tracking-widest text-sky-800">{{ tr('Sermon') }}</p>
+            <h2 class="break-words" :class="mainSermon ? 'text-xl font-semibold text-ink' : 'text-sm font-medium text-muted'">{{ mainSermon?.title?.trim() || (mainSermon?.scriptureReference?.trim() ? tr('Sermon passage') : tr('No sermon details yet')) }}</h2>
             <p v-if="mainSermon?.scriptureReference?.trim()" class="mt-1 break-words font-semibold text-indigo-800">{{ mainSermon.scriptureReference }}</p>
-            <button v-if="fullEditor" type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="editSermon">{{ mainSermon ? 'Edit in sermon row ↓' : '+ Add sermon details' }}</button>
+            <button v-if="fullEditor" type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="editSermon">{{ mainSermon ? tr('Edit in sermon row ↓') : tr('+ Add sermon details') }}</button>
             <div v-if="mainSermon?.sermonId" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-              <RouterLink v-if="hasAnyScope('sermons.view')" class="font-semibold text-indigo-700" :to="{ name: 'sermon-detail', params: { id: mainSermon.sermonId } }">Open in Sermons</RouterLink>
+              <RouterLink v-if="hasAnyScope('sermons.view')" class="font-semibold text-indigo-700" :to="{ name: 'sermon-detail', params: { id: mainSermon.sermonId } }">{{ tr('Open in Sermons') }}</RouterLink>
               <span v-if="mainSermon.personDisplayName" class="text-slate-600">{{ mainSermon.personDisplayName }}</span>
               <span v-if="mainSermon.sermonSeriesName" class="text-slate-600">{{ mainSermon.sermonSeriesName }}</span>
-              <a v-if="mainSermon.sermonYoutubeUrl" :href="mainSermon.sermonYoutubeUrl" class="font-medium text-indigo-700" target="_blank" rel="noopener noreferrer">Watch recording</a>
+              <a v-if="mainSermon.sermonYoutubeUrl" :href="mainSermon.sermonYoutubeUrl" class="font-medium text-indigo-700" target="_blank" rel="noopener noreferrer">{{ tr('Watch recording') }}</a>
             </div>
           </div>
           <div class="max-w-full text-sm">
-            <label for="service-theme" class="mb-1 block text-xs text-slate-600">Service theme</label>
-            <input v-if="editingTheme" id="service-theme" v-model="serviceTheme" class="app-field w-auto max-w-full" maxlength="120" placeholder="e.g. Assurance"
+            <label for="service-theme" class="mb-1 block text-xs text-slate-600">{{ tr('Service theme') }}</label>
+            <input v-if="editingTheme" id="service-theme" v-model="serviceTheme" class="app-field w-auto max-w-full" maxlength="120" :placeholder="tr('e.g. Assurance')"
               @keydown.enter.prevent="editingTheme = false" @blur="editingTheme = false" />
-            <p v-else-if="!fullEditor" class="font-semibold text-slate-800">{{ serviceTheme || 'Not set' }}</p>
+            <p v-else-if="!fullEditor" class="font-semibold text-slate-800">{{ serviceTheme || tr('Not set') }}</p>
             <button v-else type="button" class="max-w-full break-words rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 font-semibold text-indigo-800"
-              @click="editTheme">{{ serviceTheme || '+ Add service theme' }}{{ serviceTheme ? ' · Edit' : '' }}</button>
+              @click="editTheme">{{ serviceTheme || tr('+ Add service theme') }}{{ serviceTheme ? tr(' · Edit') : '' }}</button>
           </div>
         </div>
         <div v-if="rosteredPreacher && mainSermon" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm"
           :class="preacherMismatch ? 'border-orange-200 bg-orange-50 text-orange-950' : 'border-sky-200 bg-sky-50 text-sky-900'">
           <div class="min-w-0">
-            <p class="font-semibold">Rostered preacher: {{ rosteredPreacher.name }}</p>
-            <p v-if="preacherMismatch" class="mt-0.5">The plan lists {{ mainSermon.personDisplayName || mainSermon.personName || assignmentName(mainSermon) || 'a different preacher' }}.
-              <template v-if="fullEditor">The ministry roster determines the preacher for this service.</template>
+            <p class="font-semibold">{{ tr('Rostered preacher:') }} {{ rosteredPreacher.name }}</p>
+            <p v-if="preacherMismatch" class="mt-0.5">{{ tr('The plan lists') }} {{ mainSermon.personDisplayName || mainSermon.personName || assignmentName(mainSermon) || tr('a different preacher') }}.
+              <template v-if="fullEditor">{{ tr('The ministry roster determines the preacher for this service.') }}</template>
             </p>
           </div>
-          <button v-if="fullEditor && !rosterManaged('preaching') && mainSermon.personId !== rosteredPreacher.personId" type="button" class="app-link-btn" @click="useRosteredPreacher">Use rostered preacher</button>
+          <button v-if="fullEditor && !rosterManaged('preaching') && mainSermon.personId !== rosteredPreacher.personId" type="button" class="app-link-btn" @click="useRosteredPreacher">{{ tr('Use rostered preacher') }}</button>
         </div>
       </section>
       <ServicePlanReadiness v-if="canEditPlan && plan && !isTemplate && plan.occurrence.status !== 'cancelled'"
@@ -1334,51 +1335,51 @@ const printPlan = () => window.print()
       <section class="rounded-2xl border border-slate-200 bg-white px-4 py-4 shadow-sm sm:px-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p class="text-xs font-semibold uppercase tracking-widest text-indigo-700">{{ namedTemplate ? 'Reusable template' : template ? 'Recurring template' : 'This service only' }}</p>
-            <h2 class="mt-1 text-xl font-semibold text-slate-900">Running order</h2>
-            <p class="mt-1 text-sm text-slate-500">{{ items.length }} {{ items.length === 1 ? 'item' : 'items' }} · {{ total }} minutes planned</p>
+            <p class="text-xs font-semibold uppercase tracking-widest text-indigo-700">{{ namedTemplate ? tr('Reusable template') : template ? tr('Recurring template') : tr('This service only') }}</p>
+            <h2 class="mt-1 text-xl font-semibold text-slate-900">{{ tr('Running order') }}</h2>
+            <p class="mt-1 text-sm text-slate-500">{{ items.length }} {{ items.length === 1 ? 'item' : 'items' }} · {{ total }} {{ tr('minutes planned') }}</p>
           </div>
-          <div class="flex flex-wrap items-center gap-2" v-if="canAddSongs || fullEditor" role="group" aria-label="Add plan items">
-            <button type="button" class="app-link-btn" @click="openSongPicker()">+ Song</button>
-            <button v-if="fullEditor" type="button" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800" @click="openAppendDialog">+ Add item</button>
+          <div class="flex flex-wrap items-center gap-2" v-if="canAddSongs || fullEditor" role="group" :aria-label="tr('Add plan items')">
+            <button type="button" class="app-link-btn" @click="openSongPicker()">{{ tr('+ Song') }}</button>
+            <button v-if="fullEditor" type="button" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white hover:bg-indigo-800" @click="openAppendDialog">{{ tr('+ Add item') }}</button>
           </div>
         </div>
         <details v-if="!isTemplate && hasFocus && canAddSongs" class="mt-3 border-t border-slate-200 pt-2">
-          <summary class="cursor-pointer text-sm font-semibold text-indigo-800">Consider these songs
-            <span v-if="suggestionsLoading" class="font-normal text-slate-600"> · finding matches…</span>
+          <summary class="cursor-pointer text-sm font-semibold text-indigo-800">{{ tr('Consider these songs') }}
+            <span v-if="suggestionsLoading" class="font-normal text-slate-600"> {{ tr('· finding matches…') }}</span>
             <span v-else-if="!suggestionsError" class="font-normal text-slate-600"> · {{ suggestedSongs.length }} {{ suggestedSongs.length === 1 ? 'match' : 'matches' }}</span>
           </summary>
-          <p v-if="suggestionsError" class="mt-2 text-sm text-slate-600">Song matches are unavailable. You can still search the song library.</p>
-          <p v-else-if="!suggestionsLoading && !suggestedSongs.length" class="mt-2 text-sm text-slate-600">No other songs match this service focus yet.</p>
+          <p v-if="suggestionsError" class="mt-2 text-sm text-slate-600">{{ tr('Song matches are unavailable. You can still search the song library.') }}</p>
+          <p v-else-if="!suggestionsLoading && !suggestedSongs.length" class="mt-2 text-sm text-slate-600">{{ tr('No other songs match this service focus yet.') }}</p>
           <ul v-else class="mt-2 divide-y divide-slate-100">
             <li v-for="song in suggestedSongs.slice(0, 3)" :key="song.id" class="flex items-center justify-between gap-3 py-2">
               <div class="min-w-0"><p class="break-words font-semibold text-slate-900">{{ songTitle(song) }}</p>
                 <p class="break-words text-xs text-indigo-700">{{ suggestionReasons(song) }}</p>
                 <ServiceSuggestionReasons :matches="song.serviceMatches" />
               </div>
-              <button type="button" class="app-link-btn shrink-0" :aria-label="'View ' + song.name" @click="openSongPicker(null, song.id)">View</button>
+              <button type="button" class="app-link-btn shrink-0" :aria-label="tr('View ') + song.name" @click="openSongPicker(null, song.id)">{{ tr('View') }}</button>
             </li>
           </ul>
-          <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">View all matches</button>
+          <button v-if="suggestedSongs.length > 3" type="button" class="app-link-btn mt-1" @click="openSongPicker()">{{ tr('View all matches') }}</button>
         </details>
       </section>
       <div v-if="items.length === 0" class="app-empty-state">
         <div class="max-w-md text-center">
-          <p class="text-base font-semibold text-slate-800">{{ isTemplate ? 'Build your template' : 'This plan is empty' }}</p>
-          <p class="mt-1 text-sm">Add songs, readings, a sermon and the other parts of the service.</p>
-          <button v-if="canCreateFromTemplate && templatePanel !== 'pick'" type="button" class="mt-4 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800" @click="showTemplates">Create from template</button>
+          <p class="text-base font-semibold text-slate-800">{{ isTemplate ? tr('Build your template') : tr('This plan is empty') }}</p>
+          <p class="mt-1 text-sm">{{ tr('Add songs, readings, a sermon and the other parts of the service.') }}</p>
+          <button v-if="canCreateFromTemplate && templatePanel !== 'pick'" type="button" class="mt-4 rounded-lg bg-indigo-700 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-800" @click="showTemplates">{{ tr('Create from template') }}</button>
         </div>
       </div>
       <div v-else-if="!isTemplate && fullEditor && hasPermission('service_templates.create')" class="flex flex-wrap justify-end gap-2">
-        <button type="button" class="app-link-btn" @click="closeTemplatePanel(); nameForCopy = ''; templatePanel = 'save'">Save as template</button>
+        <button type="button" class="app-link-btn" @click="closeTemplatePanel(); nameForCopy = ''; templatePanel = 'save'">{{ tr('Save as template') }}</button>
       </div>
       <section v-if="templatePanel" class="rounded-xl border border-indigo-200 bg-white p-4 shadow-sm sm:p-5" aria-labelledby="template-panel-title">
         <div class="flex items-center justify-between gap-2">
-          <h3 id="template-panel-title" class="text-lg font-semibold text-slate-900">{{ templatePanel === 'pick' ? 'Create from template' : 'Save as template' }}</h3>
-          <button type="button" class="app-link-btn" @click="closeTemplatePanel">Close</button>
+          <h3 id="template-panel-title" class="text-lg font-semibold text-slate-900">{{ templatePanel === 'pick' ? tr('Create from template') : tr('Save as template') }}</h3>
+          <button type="button" class="app-link-btn" @click="closeTemplatePanel">{{ tr('Close') }}</button>
         </div>
         <p v-if="templateError" class="mt-3 text-sm text-red-700" role="alert">{{ templateError }}</p>
-        <LoadingIndicator v-if="templateBusy && templatePanel === 'pick'" variant="section" label="Loading templates…" />
+        <LoadingIndicator v-if="templateBusy && templatePanel === 'pick'" variant="section" :label="tr('Loading templates…')" />
         <template v-if="templatePanel === 'pick'">
           <div v-if="templateChoices.length" class="mt-3 grid gap-4 md:grid-cols-[minmax(0,1fr)_2fr]">
             <div class="grid content-start gap-2">
@@ -1392,34 +1393,34 @@ const printPlan = () => window.print()
                 <p class="font-semibold">{{ selectedTemplate.name }}</p>
                 <ol v-if="selectedTemplate.items.length" class="mt-2 divide-y divide-slate-200">
                   <li v-for="(item, i) in selectedTemplate.items" :key="i" class="flex justify-between gap-3 py-1.5 text-sm">
-                    <span>{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}<small v-if="assignmentName(item, false)" class="block text-slate-500">{{ assignmentName(item, false) }}</small></span><span class="shrink-0 text-slate-500">{{ item.durationMinutes || 0 }} min</span>
+                    <span>{{ item.title || item.songName || (songNeedsTitle(item) ? tr('Song to be chosen') : planItemLabel(item.itemType)) }}<small v-if="assignmentName(item, false)" class="block text-slate-500">{{ assignmentName(item, false) }}</small></span><span class="shrink-0 text-slate-500">{{ item.durationMinutes || 0 }} {{ tr('min') }}</span>
                   </li>
                 </ol>
-                <p v-else class="mt-2 text-sm text-slate-500">This template is empty. Add items to it before using it.</p>
-                <Button class="mt-3" :disabled="!selectedTemplate.items.length" @click="applyTemplate">Use this template</Button>
+                <p v-else class="mt-2 text-sm text-slate-500">{{ tr('This template is empty. Add items to it before using it.') }}</p>
+                <Button class="mt-3" :disabled="!selectedTemplate.items.length" @click="applyTemplate">{{ tr('Use this template') }}</Button>
               </template>
-              <p v-else class="text-sm text-slate-500">Choose a template to preview its running order.</p>
+              <p v-else class="text-sm text-slate-500">{{ tr('Choose a template to preview its running order.') }}</p>
             </div>
           </div>
           <div v-else-if="!templateBusy && !templateError" class="mt-3 space-y-2">
-            <p class="text-sm text-slate-600">No templates available.</p>
-            <router-link class="app-link-btn" :to="{ name: 'new-service-template' }">Create template</router-link>
+            <p class="text-sm text-slate-600">{{ tr('No templates available.') }}</p>
+            <router-link class="app-link-btn" :to="{ name: 'new-service-template' }">{{ tr('Create template') }}</router-link>
           </div>
-          <button v-if="templateError && !templateChoices.length" type="button" class="app-link-btn mt-3" @click="loadTemplateChoice()">Try again</button>
+          <button v-if="templateError && !templateChoices.length" type="button" class="app-link-btn mt-3" @click="loadTemplateChoice()">{{ tr('Try again') }}</button>
         </template>
         <div v-else class="mt-3 flex flex-wrap items-end gap-2">
           <label class="min-w-48 grow text-sm text-slate-700">
-            Template name
-            <input v-model="nameForCopy" :disabled="templateBusy" maxlength="120" class="app-field mt-1" placeholder="e.g. Christmas service" @keydown.enter.prevent="saveCopyAsTemplate" />
+            {{ tr('Template name') }}
+            <input v-model="nameForCopy" :disabled="templateBusy" maxlength="120" class="app-field mt-1" :placeholder="tr('e.g. Christmas service')" @keydown.enter.prevent="saveCopyAsTemplate" />
           </label>
-          <Button :disabled="!nameForCopy.trim() || templateBusy" :show-loader="templateBusy" @click="saveCopyAsTemplate">Create template</Button>
+          <Button :disabled="!nameForCopy.trim() || templateBusy" :show-loader="templateBusy" @click="saveCopyAsTemplate">{{ tr('Create template') }}</Button>
         </div>
       </section>
       <p v-if="showSongValidation && incompleteSongs.length" role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{{ missingSongsMessage }}</p>
       <p v-if="lookupError" role="alert" class="text-sm text-red-700">{{ lookupError }}</p>
       <div v-if="sectionAnchor !== null" class="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-sky-50 p-3 text-sm text-sky-900" role="status">
-        <span>Choose this item only, or choose the last item in the section. The running order won’t change.</span>
-        <button type="button" class="app-link-btn" @click="sectionAnchor = null">Cancel grouping</button>
+        <span>{{ tr('Choose this item only, or choose the last item in the section. The running order won’t change.') }}</span>
+        <button type="button" class="app-link-btn" @click="sectionAnchor = null">{{ tr('Cancel grouping') }}</button>
       </div>
       <div v-if="items.length" class="rounded-xl border border-slate-200 bg-white shadow-sm">
         <template v-for="(item, index) in items" :key="item.editorId">
@@ -1437,7 +1438,7 @@ const printPlan = () => window.print()
               index === items.length - 1 && openId !== item.editorId ? 'rounded-b-xl' : '',
             ]">
             <span v-if="fullEditor && !item.duringItemKey && sectionAnchor === null" class="hidden cursor-grab select-none items-center px-1 text-slate-400 active:cursor-grabbing sm:flex" draggable="true"
-              aria-hidden="true" title="Drag to reorder" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
+              aria-hidden="true" :title="tr('Drag to reorder')" @dragstart="startDrag($event, item.editorId)" @dragend="clearDrag">⠿</span>
             <span v-else-if="fullEditor && item.duringItemKey" class="hidden w-5 shrink-0 sm:block" aria-hidden="true"></span>
             <button type="button" :id="'plan-toggle-' + item.editorId" class="grid min-w-0 flex-1 grid-cols-[3.3rem_minmax(0,1fr)_2.8rem] items-center gap-1.5 text-left sm:grid-cols-[5rem_minmax(0,1fr)_minmax(7rem,0.7fr)_3.2rem] sm:gap-4" :aria-expanded="openId === item.editorId" :aria-controls="'plan-fields-' + item.editorId" @click="canEditRow(item) && (openId = openId === item.editorId ? null : item.editorId)">
               <span class="text-xs font-medium tabular-nums text-slate-600 sm:text-sm">
@@ -1447,26 +1448,26 @@ const printPlan = () => window.print()
               <span class="flex min-w-0 items-start gap-1.5 py-1 sm:gap-2">
                 <ServiceItemIcon :type="item.itemType" class="mt-0.5 size-4 shrink-0 text-slate-500" />
                 <span class="min-w-0">
-                  <span class="block break-words text-sm font-semibold text-slate-900 sm:block sm:truncate">{{ item.title || item.songName || (songNeedsTitle(item) ? 'Song to be chosen' : planItemLabel(item.itemType)) }}</span>
+                  <span class="block break-words text-sm font-semibold text-slate-900 sm:block sm:truncate">{{ item.title || item.songName || (songNeedsTitle(item) ? tr('Song to be chosen') : planItemLabel(item.itemType)) }}</span>
                   <span v-if="item.duringItemKey" class="block text-xs font-semibold text-sky-800">{{ timingLabel(items, item) }}</span>
                   <span v-if="item.itemType === 'song' && item.songId" class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
-                  <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">Needs a song or title</span>
+                  <span v-if="showSongValidation && songNeedsTitle(item)" class="block text-xs font-medium text-red-700">{{ tr('Needs a song or title') }}</span>
                   <span class="block truncate text-xs text-slate-500">{{ planItemLabel(item.itemType) }}<template v-if="item.songKey"> · {{ item.songKey }}</template><template v-if="item.scriptureReference"> · {{ item.scriptureReference }}</template></span>
-                  <span v-if="item.leaderCue?.trim()" class="block truncate text-xs font-medium text-indigo-700">Cue: {{ item.leaderCue }}</span>
+                  <span v-if="item.leaderCue?.trim()" class="block truncate text-xs font-medium text-indigo-700">{{ tr('Cue:') }} {{ item.leaderCue }}</span>
                   <span v-if="assignmentName(item)" class="block break-words text-xs text-slate-600 sm:hidden">{{ assignmentName(item) }}</span>
                 </span>
               </span>
               <span class="hidden truncate text-sm text-slate-600 sm:block">{{ assignmentName(item) || '—' }}</span>
-              <span class="text-right text-xs tabular-nums text-slate-500">{{ item.duringItemKey ? '—' : (item.durationMinutes || 0) + ' min' }}</span>
+              <span class="text-right text-xs tabular-nums text-slate-500">{{ item.duringItemKey ? '—' : (item.durationMinutes || 0) + tr(' min') }}</span>
             </button>
             <div v-if="fullEditor" class="flex shrink-0 items-center gap-0.5 pl-1">
               <button v-if="sectionAnchor !== null && canEndSection(index)" type="button" data-section-end
-                class="rounded-md bg-sky-100 px-2 py-1 text-xs font-semibold text-sky-900" @click="nameSection(index)">{{ sectionAnchor === item.editorId ? 'This item only' : 'End here' }}</button>
-              <button v-if="!compactActions && !item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="index === 0" :aria-label="'Move item ' + (index + 1) + ' up'" @click="move(index, -1)">↑</button>
-              <button v-if="!compactActions && !item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="blockEnd(items, index) === items.length - 1" :aria-label="'Move item ' + (index + 1) + ' down'" @click="move(index, 1)">↓</button>
+                class="rounded-md bg-sky-100 px-2 py-1 text-xs font-semibold text-sky-900" @click="nameSection(index)">{{ sectionAnchor === item.editorId ? tr('This item only') : tr('End here') }}</button>
+              <button v-if="!compactActions && !item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="index === 0" :aria-label="tr('Move item ') + (index + 1) + tr(' up')" @click="move(index, -1)">↑</button>
+              <button v-if="!compactActions && !item.duringItemKey && sectionAnchor === null" type="button" class="plan-row-action" :disabled="blockEnd(items, index) === items.length - 1" :aria-label="tr('Move item ') + (index + 1) + tr(' down')" @click="move(index, 1)">↓</button>
               <Menu v-if="sectionAnchor === null" as="div" class="relative flex shrink-0 items-center">
                 <MenuButton type="button" class="plan-row-action"
-                  :aria-label="'Actions for item ' + (index + 1)" title="Item actions"
+                  :aria-label="tr('Actions for item ') + (index + 1)" :title="tr('Item actions')"
                   :disabled="saving || draggedId !== null">
                   <svg viewBox="0 0 24 24" class="size-5" fill="currentColor" aria-hidden="true">
                     <circle cx="12" cy="5" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="12" cy="19" r="1.7" />
@@ -1476,41 +1477,41 @@ const printPlan = () => window.print()
                   <MenuItem v-if="compactActions && !item.duringItemKey" as="template" v-slot="{ active }" :disabled="index === 0">
                     <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium disabled:opacity-40"
                       :disabled="index === 0" :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
-                      @click="move(index, -1)">Move up</button>
+                      @click="move(index, -1)">{{ tr('Move up') }}</button>
                   </MenuItem>
                   <MenuItem v-if="compactActions && !item.duringItemKey" as="template" v-slot="{ active }" :disabled="blockEnd(items, index) === items.length - 1">
                     <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium disabled:opacity-40"
                       :disabled="blockEnd(items, index) === items.length - 1" :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
-                      @click="move(index, 1)">Move down</button>
+                      @click="move(index, 1)">{{ tr('Move down') }}</button>
                   </MenuItem>
                   <MenuItem v-if="!item.duringItemKey" as="template" v-slot="{ active, close }">
                     <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
                       :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
-                      @click="openRowInsert(index, 'above', close)">Add item above</button>
+                      @click="openRowInsert(index, 'above', close)">{{ tr('Add item above') }}</button>
                   </MenuItem>
                   <MenuItem v-if="!item.duringItemKey" as="template" v-slot="{ active, close }">
                     <button type="button" class="block w-full rounded-md px-3 py-2 text-left text-sm font-medium"
                       :class="active ? 'bg-indigo-50 text-indigo-800' : 'text-slate-800'"
-                      @click="openRowInsert(index, 'below', close)">Add item below</button>
+                      @click="openRowInsert(index, 'below', close)">{{ tr('Add item below') }}</button>
                   </MenuItem>
                   <MenuItem v-if="!item.sectionId && !item.duringItemKey" as="template" v-slot="{ close }">
-                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="startSection(item, close)">Group into a section</button>
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="startSection(item, close)">{{ tr('Group into a section') }}</button>
                   </MenuItem>
                   <MenuItem v-if="item.sectionId && !item.duringItemKey" as="template" v-slot="{ close }">
-                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="renameSection(item, close)">Rename section</button>
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="renameSection(item, close)">{{ tr('Rename section') }}</button>
                   </MenuItem>
                   <MenuItem v-if="item.sectionId && !item.duringItemKey" as="template" v-slot="{ close }">
-                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="removeSection(item.sectionId, close)">Remove section heading</button>
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="removeSection(item.sectionId, close)">{{ tr('Remove section heading') }}</button>
                   </MenuItem>
                   <MenuItem v-if="item.itemType !== 'song' && !item.duringItemKey" as="template" v-slot="{ close }">
-                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="close(); openSongPicker(null, undefined, { after: item.editorId, section: item, during: item })">Add song during this item</button>
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="close(); openSongPicker(null, undefined, { after: item.editorId, section: item, during: item })">{{ tr('Add song during this item') }}</button>
                   </MenuItem>
                   <MenuItem v-if="item.duringItemKey" as="template" v-slot="{ close }">
-                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="detachSong(index, close)">Make song a separate item</button>
+                    <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm focus:bg-sky-50" @click="detachSong(index, close)">{{ tr('Make song a separate item') }}</button>
                   </MenuItem>
                   <MenuItem v-if="canRemoveItem(item)" as="template" v-slot="{ active, close }">
                     <button type="button" class="w-full rounded-md px-3 py-2 text-left text-sm font-medium text-rose-700"
-                      :class="active ? 'bg-rose-50' : ''" :disabled="saving" @click="requestRemoveItem(item, close)">Remove item</button>
+                      :class="active ? 'bg-rose-50' : ''" :disabled="saving" @click="requestRemoveItem(item, close)">{{ tr('Remove item') }}</button>
                   </MenuItem>
                 </MenuItems>
               </Menu>
@@ -1521,97 +1522,97 @@ const printPlan = () => window.print()
           <p v-if="item.songId" class="text-sm text-gray-800">
             {{ item.songName || item.title }}
             <span class="block text-xs text-slate-600">{{ songUsageLabel(item.songId) }}</span>
-            <button type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="openSongPicker(item.editorId)">Change song</button>
-            <button type="button" class="ml-3 mt-1 text-sm text-slate-600" @click="clearLibrarySong(item)">Clear selection</button>
+            <button type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="openSongPicker(item.editorId)">{{ tr('Change song') }}</button>
+            <button type="button" class="ml-3 mt-1 text-sm text-slate-600" @click="clearLibrarySong(item)">{{ tr('Clear selection') }}</button>
           </p>
           <button v-else type="button" class="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-semibold text-indigo-800"
-            @click="openSongPicker(item.editorId)">Choose a song</button>
+            @click="openSongPicker(item.editorId)">{{ tr('Choose a song') }}</button>
           <PlannerSongReasons v-if="item.songId" :key="item.songId" :song-id="item.songId" />
           <div v-if="!item.songId">
-            <label :for="'song-title-' + item.editorId" class="block text-sm text-slate-700">Or enter a song title</label>
-            <input :id="'song-title-' + item.editorId" v-model="item.title" class="app-field mt-1" placeholder="e.g. Opening hymn"
+            <label :for="'song-title-' + item.editorId" class="block text-sm text-slate-700">{{ tr('Or enter a song title') }}</label>
+            <input :id="'song-title-' + item.editorId" v-model="item.title" class="app-field mt-1" :placeholder="tr('e.g. Opening hymn')"
               :aria-invalid="showSongValidation && songNeedsTitle(item)" :aria-describedby="'song-title-help-' + item.editorId" />
             <p :id="'song-title-help-' + item.editorId" class="mt-1 text-xs" :class="showSongValidation && songNeedsTitle(item) ? 'text-red-700' : 'text-slate-500'">
-              Leave this blank in a template or draft. Add a song or title before marking the service plan final.
+              {{ tr('Leave this blank in a template or draft. Add a song or title before marking the service plan final.') }}
             </p>
           </div>
-          <input v-model="item.songKey" class="app-field" placeholder="Key for this service" />
+          <input v-model="item.songKey" class="app-field" :placeholder="tr('Key for this service')" />
         </div>
 
-        <input v-else :id="'plan-title-' + item.editorId" v-model="item.title" :aria-label="item.itemType === 'sermon' ? 'Sermon title' : 'Item title'" class="app-field" :placeholder="item.itemType === 'sermon' ? 'Sermon title' : 'Title'" />
+        <input v-else :id="'plan-title-' + item.editorId" v-model="item.title" :aria-label="item.itemType === 'sermon' ? tr('Sermon title') : tr('Item title')" class="app-field" :placeholder="item.itemType === 'sermon' ? tr('Sermon title') : tr('Title')" />
         <label v-if="fullEditor && isReading(item)" class="block text-sm font-medium text-slate-700">
-          Reading type
+          {{ tr('Reading type') }}
           <select class="app-field mt-1" :value="item.itemType" @change="changeReadingType(item, $event)">
-            <option value="reading">Reading</option>
-            <option value="call_to_worship_reading">Call To Worship Scripture Reading</option>
-            <option value="corporate_reading">Corporate Bible Reading</option>
+            <option value="reading">{{ tr('Reading') }}</option>
+            <option value="call_to_worship_reading">{{ tr('Call To Worship Scripture Reading') }}</option>
+            <option value="corporate_reading">{{ tr('Corporate Bible Reading') }}</option>
           </select>
-          <span class="mt-1 block text-xs font-normal text-slate-600">{{ item.itemType === 'corporate_reading' ? 'Use this for the dedicated reading that can be assigned from the Bible Readers roster.' : item.itemType === 'call_to_worship_reading' ? 'Use this for the call to worship scripture reading. It defaults to the service leader and does not use the Bible Readers roster.' : 'Use this for a service-led reading. It does not use the Bible Readers roster.' }}</span>
+          <span class="mt-1 block text-xs font-normal text-slate-600">{{ item.itemType === 'corporate_reading' ? tr('Use this for the dedicated reading that can be assigned from the Bible Readers roster.') : item.itemType === 'call_to_worship_reading' ? tr('Use this for the call to worship scripture reading. It defaults to the service leader and does not use the Bible Readers roster.') : tr('Use this for a service-led reading. It does not use the Bible Readers roster.') }}</span>
         </label>
-        <input v-if="isReading(item) || item.itemType === 'sermon'" v-model="item.scriptureReference" :aria-label="item.itemType === 'sermon' ? 'Sermon passage' : 'Scripture reading passage'" class="app-field" placeholder="Passage, such as John 1:1-14" />
+        <input v-if="isReading(item) || item.itemType === 'sermon'" v-model="item.scriptureReference" :aria-label="item.itemType === 'sermon' ? tr('Sermon passage') : tr('Scripture reading passage')" class="app-field" :placeholder="tr('Passage, such as John 1:1-14')" />
         <RouterLink v-if="hasAnyScope('sermons.view') && !isTemplate && item.itemType === 'sermon' && item.sermonId" class="inline-block text-sm font-semibold text-indigo-700"
-          :to="{ name: 'sermon-detail', params: { id: item.sermonId } }">View full sermon</RouterLink>
+          :to="{ name: 'sermon-detail', params: { id: item.sermonId } }">{{ tr('View full sermon') }}</RouterLink>
 
         <div v-if="fullEditor && !rosterOwnedItem(item)" class="space-y-1">
-          <label :for="'plan-group-' + item.editorId" class="block text-sm font-medium text-slate-700">Assigned group <span class="font-normal text-slate-500">(optional)</span></label>
+          <label :for="'plan-group-' + item.editorId" class="block text-sm font-medium text-slate-700">{{ tr('Assigned group') }} <span class="font-normal text-slate-500">{{ tr('(optional)') }}</span></label>
           <select :id="'plan-group-' + item.editorId" class="app-field" :value="assignmentSelection(item)"
             :disabled="groupState === 'loading' || groupState === 'error'" @change="setAssignmentGroup(item, $event)">
-            <option value="">{{ groupState === 'loading' ? 'Loading groups…' : item.itemType === 'song' ? (!isTemplate && worshipTeamName ? 'Use service team: ' + worshipTeamName : 'Use service worship team') : 'No group assigned' }}</option>
-            <option v-if="item.itemType === 'song'" value="none">No group assigned</option>
+            <option value="">{{ groupState === 'loading' ? tr('Loading groups…') : item.itemType === 'song' ? (!isTemplate && worshipTeamName ? tr('Use service team: ') + worshipTeamName : tr('Use service worship team')) : tr('No group assigned') }}</option>
+            <option v-if="item.itemType === 'song'" value="none">{{ tr('No group assigned') }}</option>
             <option v-if="item.assignedGroupId && !groupOptions.some(group => group.id === item.assignedGroupId)" :value="item.assignedGroupId">
-              {{ item.assignedGroupName || 'Current group' }}
+              {{ item.assignedGroupName || tr('Current group') }}
             </option>
             <option v-for="group in groupOptions" :key="group.id" :value="group.id">{{ group.name }}</option>
           </select>
-          <p v-if="groupState === 'error'" class="text-sm text-red-700">Couldn't load groups. <button type="button" class="underline" @click="loadAssignmentGroups">Retry</button></p>
+          <p v-if="groupState === 'error'" class="text-sm text-red-700">{{ tr('Couldn\'t load groups.') }} <button type="button" class="underline" @click="loadAssignmentGroups">{{ tr('Retry') }}</button></p>
         </div>
         <div v-if="rosterOwnedItem(item)" class="rounded-md bg-slate-50 px-3 py-2 text-sm text-slate-700">
-          <span class="font-medium">{{ item.itemType === 'song' ? (worshipTeamName || 'Worship team not rostered') : (item.personDisplayName || 'Not rostered') }}</span>
-          <span class="ml-2 text-xs text-slate-500">Managed in the ministry roster</span>
+          <span class="font-medium">{{ item.itemType === 'song' ? (worshipTeamName || tr('Worship team not rostered')) : (item.personDisplayName || tr('Not rostered')) }}</span>
+          <span class="ml-2 text-xs text-slate-500">{{ tr('Managed in the ministry roster') }}</span>
           <label v-if="fullEditor && item.itemType === 'corporate_reading' && !item.rosterAssignmentId && rosterChoices(item).length > 0" class="mt-2 block">
-            Link this reading to an existing roster assignment
+            {{ tr('Link this reading to an existing roster assignment') }}
             <select class="app-field mt-1" value="" @change="pickRosterReader(item, $event)">
-              <option value="">Choose a rostered reader</option>
+              <option value="">{{ tr('Choose a rostered reader') }}</option>
               <option v-for="duty in rosterChoices(item)" :key="duty.id" :value="duty.id">{{ duty.personName }} · {{ duty.label }}</option>
             </select>
           </label>
         </div>
         <div v-else-if="fullEditor" class="space-y-2">
           <label v-if="!isTemplate && item.itemType === 'corporate_reading' && plan?.occurrence.status !== 'cancelled' && !item.personId && !item.personName && !item.assignedGroupId && rosterChoices(item).length" class="block text-sm text-slate-700">
-            Use a rostered reader
+            {{ tr('Use a rostered reader') }}
             <select class="app-field mt-1" value="" @change="pickRosterReader(item, $event)">
-              <option value="">Choose a reader</option>
+              <option value="">{{ tr('Choose a reader') }}</option>
               <option v-for="duty in rosterChoices(item)" :key="duty.id" :value="duty.id">{{ duty.personName }} · {{ duty.label }}</option>
             </select>
           </label>
           <p v-if="item.personId || (!isTemplate && isReading(item) && item.personName && item.personDisplayName)" class="text-sm text-gray-800">
-            {{ item.personDisplayName || item.personName }} <span v-if="item.rosterAssignmentId" class="text-xs text-sky-800">· From ministry roster</span>
+            {{ item.personDisplayName || item.personName }} <span v-if="item.rosterAssignmentId" class="text-xs text-sky-800">{{ tr('· From ministry roster') }}</span>
             <button v-if="!isTemplate && isReading(item)" type="button" class="ml-2 font-semibold text-sky-800" :disabled="saving"
               :aria-expanded="changingReader === item.editorId" @click="changingReader === item.editorId ? closeReaderPicker() : openReaderPicker(item)">
-              {{ changingReader === item.editorId ? 'Cancel reader change' : 'Change reader' }}
+              {{ changingReader === item.editorId ? tr('Cancel reader change') : tr('Change reader') }}
             </button>
-            <button v-else-if="item.personId" type="button" class="ml-2 text-sky-700" @click="clearPerson(index)">Change</button>
+            <button v-else-if="item.personId" type="button" class="ml-2 text-sky-700" @click="clearPerson(index)">{{ tr('Change') }}</button>
           </p>
           <div v-if="changingReader === item.editorId" class="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
-            <section v-if="canChangeRosterReader(item)" class="space-y-2" aria-label="Change ministry roster">
-              <label :for="'ministry-reader-' + item.editorId" class="block text-sm font-semibold text-slate-900">Change rostered reader</label>
-              <p class="text-xs text-slate-600">Choose a ministry member to update both the roster and this service plan.</p>
-              <p v-if="readersLoading" role="status" class="text-sm text-slate-600">Loading ministry readers…</p>
+            <section v-if="canChangeRosterReader(item)" class="space-y-2" :aria-label="tr('Change ministry roster')">
+              <label :for="'ministry-reader-' + item.editorId" class="block text-sm font-semibold text-slate-900">{{ tr('Change rostered reader') }}</label>
+              <p class="text-xs text-slate-600">{{ tr('Choose a ministry member to update both the roster and this service plan.') }}</p>
+              <p v-if="readersLoading" role="status" class="text-sm text-slate-600">{{ tr('Loading ministry readers…') }}</p>
               <div v-else-if="readerOptions.length" class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                 <select :id="'ministry-reader-' + item.editorId" v-model="proposedReader" class="app-field min-w-0" :disabled="saving">
-                  <option value="">Select reader</option>
-                  <option v-for="person in readerOptions" :key="person.id" :value="person.id" :disabled="person.id === item.personId">{{ person.name }}{{ person.id === item.personId ? ' (current)' : '' }}</option>
+                  <option value="">{{ tr('Select reader') }}</option>
+                  <option v-for="person in readerOptions" :key="person.id" :value="person.id" :disabled="person.id === item.personId">{{ person.name }}{{ person.id === item.personId ? tr(' (current)') : '' }}</option>
                 </select>
                 <button type="button" class="rounded-lg bg-indigo-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50" :disabled="!proposedReader || saving"
-                  @click="replaceRosterReader(item)">Update roster</button>
+                  @click="replaceRosterReader(item)">{{ tr('Update roster') }}</button>
               </div>
-              <p v-else-if="!readerError" class="text-sm text-slate-600">No active ministry readers are available.</p>
+              <p v-else-if="!readerError" class="text-sm text-slate-600">{{ tr('No active ministry readers are available.') }}</p>
             </section>
             <p v-if="readerError" role="alert" class="text-sm text-red-700">{{ readerError }}</p>
-            <section :class="canChangeRosterReader(item) ? 'border-t border-slate-200 pt-3' : ''" class="space-y-2" aria-label="Assign a substitute">
-              <p class="text-sm font-semibold text-slate-900">Assign someone else for this service</p>
-              <p class="text-xs text-slate-600">This changes the plan only. The ministry roster stays as it is.</p>
-              <input v-model="personQuery[item.editorId]" aria-label="Find a substitute reader" class="app-field" placeholder="Search people by name" :disabled="saving" @input="searchPeople(item.editorId)" />
+            <section :class="canChangeRosterReader(item) ? 'border-t border-slate-200 pt-3' : ''" class="space-y-2" :aria-label="tr('Assign a substitute')">
+              <p class="text-sm font-semibold text-slate-900">{{ tr('Assign someone else for this service') }}</p>
+              <p class="text-xs text-slate-600">{{ tr('This changes the plan only. The ministry roster stays as it is.') }}</p>
+              <input v-model="personQuery[item.editorId]" :aria-label="tr('Find a substitute reader')" class="app-field" :placeholder="tr('Search people by name')" :disabled="saving" @input="searchPeople(item.editorId)" />
               <ul v-if="personResults[item.editorId]?.length" class="rounded-md border border-slate-200 bg-white">
                 <li v-for="person in personResults[item.editorId]" :key="person.id">
                   <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-slate-50" :disabled="saving" @click="choosePerson(index, person)">
@@ -1621,15 +1622,15 @@ const printPlan = () => window.print()
                 </li>
               </ul>
               <div class="flex flex-wrap gap-2">
-                <input v-model="guestReader" type="text" aria-label="Guest reader name" class="app-field min-w-0 flex-1" placeholder="Or enter a guest name" :disabled="saving"
+                <input v-model="guestReader" type="text" :aria-label="tr('Guest reader name')" class="app-field min-w-0 flex-1" :placeholder="tr('Or enter a guest name')" :disabled="saving"
                   @keydown.enter.prevent="useGuestReader(item)" />
                 <button type="button" class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold disabled:opacity-50" :disabled="!guestReader.trim() || saving"
-                  @click="useGuestReader(item)">Use guest</button>
+                  @click="useGuestReader(item)">{{ tr('Use guest') }}</button>
               </div>
             </section>
           </div>
           <template v-else-if="!item.personId && !(!isTemplate && isReading(item) && item.personName && item.personDisplayName)">
-            <input v-model="personQuery[item.editorId]" class="app-field" placeholder="Search people, or type a guest name below" @input="searchPeople(item.editorId)" />
+            <input v-model="personQuery[item.editorId]" class="app-field" :placeholder="tr('Search people, or type a guest name below')" @input="searchPeople(item.editorId)" />
             <ul v-if="personResults[item.editorId]?.length" class="rounded-md border border-gray-200">
               <li v-for="person in personResults[item.editorId]" :key="person.id">
                 <button type="button" class="flex w-full items-center gap-2 px-3 py-2 text-left text-sm hover:bg-gray-50" @click="choosePerson(index, person)">
@@ -1638,28 +1639,28 @@ const printPlan = () => window.print()
                 </button>
               </li>
             </ul>
-            <input v-model="item.personName" class="app-field" placeholder="Guest name" @input="skipServiceLeaderDefault(item)" />
+            <input v-model="item.personName" class="app-field" :placeholder="tr('Guest name')" @input="skipServiceLeaderDefault(item)" />
           </template>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
           <label v-if="!item.duringItemKey" class="text-sm text-gray-700">
-            Minutes
+            {{ tr('Minutes') }}
             <input v-model.number="item.durationMinutes" class="app-field mt-1" type="number" min="0" max="600" />
           </label>
           <label class="text-sm text-gray-700">
-            Notes
+            {{ tr('Notes') }}
             <textarea v-model="item.notes" class="app-field mt-1" rows="2" />
           </label>
         </div>
         <label class="block text-sm font-medium text-slate-700">
-          Leader cue <span class="font-normal text-slate-500">(optional)</span>
-          <textarea v-model="item.leaderCue" maxlength="300" rows="2" class="app-field mt-1" placeholder="e.g. Leave a moment of silence before the reading" />
-          <span class="mt-1 block text-xs font-normal text-slate-600">A reminder to read just before this item. Shown in Sunday view and on the printed plan.</span>
+          {{ tr('Leader cue') }} <span class="font-normal text-slate-500">{{ tr('(optional)') }}</span>
+          <textarea v-model="item.leaderCue" maxlength="300" rows="2" class="app-field mt-1" :placeholder="tr('e.g. Leave a moment of silence before the reading')" />
+          <span class="mt-1 block text-xs font-normal text-slate-600">{{ tr('A reminder to read just before this item. Shown in Sunday view and on the printed plan.') }}</span>
         </label>
           <div class="flex items-center justify-between gap-3 pt-1">
-            <button v-if="canRemoveItem(item)" type="button" class="app-danger-btn" :disabled="saving" @click="requestRemoveItem(item)">Remove item</button>
-            <button type="button" class="app-link-btn" @click="openId = null">Done editing</button>
+            <button v-if="canRemoveItem(item)" type="button" class="app-danger-btn" :disabled="saving" @click="requestRemoveItem(item)">{{ tr('Remove item') }}</button>
+            <button type="button" class="app-link-btn" @click="openId = null">{{ tr('Done editing') }}</button>
           </div>
           </div>
         </article>
@@ -1673,15 +1674,15 @@ const printPlan = () => window.print()
         :key="seriesId + ':' + date" :title="plan.occurrence.title + ' ' + plan.occurrence.date"
         collapsible default-open :load-request="loadBookletRequest" :disabled="saving || (status === 'final' && hasUnsavedPlan)" />
       <div v-if="canEditPlan" class="sticky bottom-2 z-10 flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-md">
-        <p class="mr-auto text-sm font-medium text-slate-600">{{ namedTemplate ? 'Template library' : template ? 'Series template' : status === 'final' ? 'Final plan' : 'Draft plan' }}</p>
-        <Button v-if="isTemplate" :show-loader="saving" @click="save()">Save template</Button>
+        <p class="mr-auto text-sm font-medium text-slate-600">{{ namedTemplate ? tr('Template library') : template ? tr('Series template') : status === 'final' ? tr('Final plan') : tr('Draft plan') }}</p>
+        <Button v-if="isTemplate" :show-loader="saving" @click="save()">{{ tr('Save template') }}</Button>
         <template v-else>
           <span v-if="status === 'draft'" role="status" class="text-sm" :class="autosaveError ? 'text-red-700' : 'text-slate-600'">
-            {{ autosaveError || (autosaving ? 'Saving draft…' : hasUnsavedPlan ? 'Unsaved changes' : autosaveConfirmed ? 'Draft saved' : 'Changes autosave') }}
+            {{ autosaveError || (autosaving ? tr('Saving draft…') : hasUnsavedPlan ? tr('Unsaved changes') : autosaveConfirmed ? tr('Draft saved') : tr('Changes autosave')) }}
           </span>
-          <button v-if="status === 'draft' && autosaveError && hasUnsavedPlan" type="button" class="app-link-btn" @click="saveDraftInBackground">Retry save</button>
-          <button v-if="status === 'final' && plan?.canFinalise" type="button" class="app-link-btn" @click="save('draft')">Save as draft</button>
-          <Button v-if="plan?.canFinalise" :show-loader="saving" @click="save('final')">{{ status === 'final' ? 'Save final plan' : 'Mark final' }}</Button>
+          <button v-if="status === 'draft' && autosaveError && hasUnsavedPlan" type="button" class="app-link-btn" @click="saveDraftInBackground">{{ tr('Retry save') }}</button>
+          <button v-if="status === 'final' && plan?.canFinalise" type="button" class="app-link-btn" @click="save('draft')">{{ tr('Save as draft') }}</button>
+          <Button v-if="plan?.canFinalise" :show-loader="saving" @click="save('final')">{{ status === 'final' ? tr('Save final plan') : tr('Mark final') }}</Button>
         </template>
       </div>
       </fieldset>
@@ -1689,7 +1690,7 @@ const printPlan = () => window.print()
   </div>
 
   <ServiceSundayView v-if="plan && !isTemplate && plan.occurrence.status !== 'cancelled'" ref="sundayView" :key="seriesId + ':' + date"
-    :title="heading" :date-label="dayjs(plan.occurrence.date).format('dddd D MMMM YYYY')"
+    :title="heading" :date-label="dayjs(plan.occurrence.date).locale(language).format('dddd D MMMM YYYY')"
     :items="items.map(item => ({ ...item, assignedGroupName: effectiveGroupName(item) }))" :starts="items.map((_, index) => plannedStart(index))" />
   <ServicePlanPrint v-if="!loading && !loadFailed && (plan || isTemplate)"
     :title="namedTemplate ? templateName.trim() || heading : heading" :occurrence="plan?.occurrence" :is-template="isTemplate" :service-leader="serviceLeader?.name"

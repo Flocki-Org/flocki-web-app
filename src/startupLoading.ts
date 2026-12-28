@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import './assets/startupLoading.css'
 import flockiLogo from '@/assets/flocki_logo.jpg'
 
@@ -25,6 +26,8 @@ export function showStartupLoading(root: HTMLElement, path = window.location.pat
       ? `<div class="startup-website-content" aria-hidden="true"><div class="startup-hero">${bar(40)}${bar(65)}${bar(35)}</div><div class="startup-grid">${card()}${card()}${card()}</div></div>`
       : `<div class="startup-workspace" aria-hidden="true"><div class="startup-sidebar">${[86, 65, 76, 56, 70, 62, 80].map(w => `<div class="startup-nav-row"><span class="startup-square"></span>${bar(w)}</div>`).join('')}</div><div class="startup-content"><div class="startup-heading">${bar(33)}${bar(51)}</div><div class="startup-grid">${card()}${card()}${card()}</div><div class="startup-card startup-list">${[78, 91, 65, 85].map(w => `<div class="startup-list-row"><span class="startup-circle"></span>${bar(w)}</div>`).join('')}</div></div></div>`
   frame.innerHTML = `<div class="startup-header">${brand}<div aria-hidden="true" class="startup-header-placeholder">${bar(100)}<span class="startup-circle"></span></div></div>${content}${status}`
+  const loading = frame.querySelector('.startup-status')
+  if (loading?.lastChild) loading.lastChild.textContent = ' ' + tr('Getting things ready…')
   root.replaceChildren(frame)
 }
 
@@ -38,10 +41,10 @@ export function showStartupError(root: HTMLElement, message: string, retry: () =
   logo.alt = 'Flocki'
   const status = document.createElement('p')
   status.setAttribute('role', 'alert')
-  status.textContent = message
+  status.textContent = tr(message)
   const button = document.createElement('button')
   button.type = 'button'
-  button.textContent = 'Try again'
+  button.textContent = tr('Try again')
   button.addEventListener('click', retry, { once: true })
   panel.append(logo, status, button)
   frame.append(panel)

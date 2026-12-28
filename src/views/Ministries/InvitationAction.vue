@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, ref } from 'vue'
 import { axios } from '@/axios'
 import type { Delivery } from '@/api/rosters'
@@ -23,7 +24,7 @@ async function remind() {
     queued.value = true
   } catch (e) {
     const detail = (e as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
-    error.value = typeof detail === 'string' ? detail : 'Could not queue this invitation. Try again.'
+    error.value = typeof detail === 'string' ? detail : tr('Could not queue this invitation. Try again.')
   } finally {
     sending.value = false
   }
@@ -31,12 +32,12 @@ async function remind() {
 </script>
 <template>
   <span v-if="status.unavailable && status.response !== 'declined'" class="font-medium text-amber-900"
-    >Unavailable</span
+    >{{ tr('Unavailable') }}</span
   >
   <span v-else-if="status.responseExpected !== false && !status.response && status.delivery" class="flex flex-wrap items-center gap-2 text-xs">
-    <span v-if="queued || status.delivery === 'pending'" role="status">Invitation queued</span>
+    <span v-if="queued || status.delivery === 'pending'" role="status">{{ tr('Invitation queued') }}</span>
     <template v-else>
-      <span v-if="failed" class="text-rose-800">Not delivered · check contact details and preferences</span>
+      <span v-if="failed" class="text-rose-800">{{ tr('Not delivered · check contact details and preferences') }}</span>
       <button
         type="button"
         class="min-h-9 font-semibold text-sky-800 underline underline-offset-2"
@@ -45,12 +46,12 @@ async function remind() {
       >
         {{
           sending
-            ? 'Queuing…'
+            ? tr('Queuing…')
             : failed
-              ? 'Retry invitation'
+              ? tr('Retry invitation')
               : status.delivery === 'unsent'
-                ? 'Send invitation'
-                : 'Send reminder'
+                ? tr('Send invitation')
+                : tr('Send reminder')
         }}
       </button>
     </template>

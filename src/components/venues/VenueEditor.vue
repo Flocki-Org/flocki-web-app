@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { axios } from '@/axios'
 import { accessIdentity, hasPermission } from '@/accessSession'
@@ -81,7 +82,7 @@ function choosePicture(event: Event) {
   if (!file) return
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 4 * 1024 * 1024) {
     pictureInvalid.value = true
-    error.value = 'Choose a PNG, JPEG or WebP picture up to 4 MB.'
+    error.value = tr('Choose a PNG, JPEG or WebP picture up to 4 MB.')
     return
   }
   picture.value = file
@@ -95,15 +96,15 @@ async function save() {
   if (saving.value || pictureInvalid.value) return
   error.value = ''
   if (!name.value.trim()) {
-    error.value = 'Enter a venue name.'
+    error.value = tr('Enter a venue name.')
     return
   }
   if (source.value === 'manual' && !address.value.trim()) {
-    error.value = 'Enter an address.'
+    error.value = tr('Enter an address.')
     return
   }
   if (source.value === 'person' && (!canChooseHome.value || !personId.value)) {
-    error.value = 'Choose a person with a home address.'
+    error.value = tr('Choose a person with a home address.')
     return
   }
   const payload = {
@@ -132,10 +133,10 @@ async function save() {
   } catch (err) {
     const detail = (err as { response?: { data?: { detail?: unknown } } }).response?.data?.detail
     error.value = saved.value
-      ? 'Venue saved, but the picture did not upload. Retry or finish without it.'
+      ? tr('Venue saved, but the picture did not upload. Retry or finish without it.')
       : typeof detail === 'string'
         ? detail
-        : 'Could not save this venue. Please try again.'
+        : tr('Could not save this venue. Please try again.')
   } finally {
     saving.value = false
   }
@@ -145,51 +146,51 @@ async function save() {
 <template>
   <Dialog
     show
-    :title="venue ? 'Edit venue' : groupId ? 'Create a venue for this group' : 'Add venue'"
+    :title="venue ? tr('Edit venue') : groupId ? tr('Create a venue for this group') : tr('Add venue')"
     is-form
     @close="close"
     @submit="save"
   >
     <fieldset class="space-y-4" :disabled="saving || !!saved">
       <label class="block"
-        ><span class="app-label">Address source</span>
+        ><span class="app-label">{{ tr('Address source') }}</span>
         <select v-model="source" class="app-field" @change="changeSource">
-          <option value="church">Use church address</option>
-          <option v-if="canChooseHome" value="person">Use someone’s home address</option>
-          <option value="manual">Enter an address</option>
+          <option value="church">{{ tr('Use church address') }}</option>
+          <option v-if="canChooseHome" value="person">{{ tr('Use someone’s home address') }}</option>
+          <option value="manual">{{ tr('Enter an address') }}</option>
         </select>
       </label>
       <label class="block"
-        ><span class="app-label">Venue name</span
-        ><input v-model="name" class="app-field" maxlength="120" placeholder="e.g. The Nkosi home"
+        ><span class="app-label">{{ tr('Venue name') }}</span
+        ><input v-model="name" class="app-field" maxlength="120" :placeholder="tr('e.g. The Nkosi home')"
       /></label>
       <label v-if="source === 'manual'" class="block"
-        ><span class="app-label">Street address</span
+        ><span class="app-label">{{ tr('Street address') }}</span
         ><textarea
           v-model="address"
           rows="2"
           maxlength="500"
-          placeholder="Street, suburb, city"
+          :placeholder="tr('Street, suburb, city')"
           class="app-field"
         />
       </label>
       <p v-else-if="source === 'church'" class="rounded-lg bg-sky-50 p-3 text-sm text-sky-950">
-        Uses the current address in Church details.
+        {{ tr('Uses the current address in Church details.') }}
       </p>
       <div v-else class="space-y-2">
         <label class="block"
-          ><span class="app-label">Find the host</span>
+          ><span class="app-label">{{ tr('Find the host') }}</span>
           <input
             v-model="query"
             type="search"
             class="app-field"
             autocomplete="off"
-            placeholder="Search by name"
+            :placeholder="tr('Search by name')"
           />
         </label>
-        <p v-if="searching" role="status" class="text-sm text-slate-600">Searching…</p>
+        <p v-if="searching" role="status" class="text-sm text-slate-600">{{ tr('Searching…') }}</p>
         <p v-else-if="searchFailed" role="alert" class="text-sm text-rose-700">
-          Could not search for home addresses. Change the search to try again.
+          {{ tr('Could not search for home addresses. Change the search to try again.') }}
         </p>
         <ul
           v-else-if="results.length"
@@ -206,17 +207,17 @@ async function save() {
             </button>
           </li>
         </ul>
-        <p v-else-if="searched" class="text-sm text-slate-600">No matching people with a home address.</p>
+        <p v-else-if="searched" class="text-sm text-slate-600">{{ tr('No matching people with a home address.') }}</p>
         <div v-if="personId" class="rounded-lg border border-sky-200 bg-sky-50 p-3 text-sm text-sky-950">
           <p class="font-semibold">{{ personName }}</p>
           <p v-if="preview">{{ preview }}</p>
-          <p class="mt-1 text-xs">Linked to this person's address. Not shown on the public website.</p>
+          <p class="mt-1 text-xs">{{ tr('Linked to this person\'s address. Not shown on the public website.') }}</p>
         </div>
       </div>
     </fieldset>
     <div class="mt-4 space-y-2">
       <label class="block"
-        ><span class="app-label">Venue picture (optional)</span>
+        ><span class="app-label">{{ tr('Venue picture (optional)') }}</span>
         <input
           class="app-field"
           type="file"
@@ -226,18 +227,18 @@ async function save() {
         />
       </label>
       <p v-if="picture" class="text-xs text-slate-600">
-        {{ picture.name }} · saved for future use, not published.
+        {{ picture.name }} {{ tr('· saved for future use, not published.') }}
       </p>
       <p v-else-if="venue?.hasImage" class="text-xs text-slate-600">
-        This venue already has a picture. Choose a file to replace it.
+        {{ tr('This venue already has a picture. Choose a file to replace it.') }}
       </p>
     </div>
     <p v-if="error" class="mt-3 text-sm text-rose-700" role="alert">{{ error }}</p>
     <template #controls>
       <div class="flex justify-between gap-4">
-        <Button stealth @click="close">{{ saved ? 'Finish without picture' : 'Cancel' }}</Button
+        <Button stealth @click="close">{{ saved ? tr('Finish without picture') : tr('Cancel') }}</Button
         ><Button type="submit" :show-loader="saving" :disabled="saving">{{
-          saved ? 'Retry picture' : 'Save venue'
+          saved ? tr('Retry picture') : tr('Save venue')
         }}</Button>
       </div>
     </template>

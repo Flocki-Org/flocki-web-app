@@ -1,3 +1,4 @@
+import { tr } from '@/i18n'
 import { apiUrl } from '@/apiOrigin'
 
 export type SetupAdmin = {
@@ -9,6 +10,7 @@ export type SetupAdmin = {
 }
 
 export type SetupChurch = {
+  defaultLocale?: string
   name: string
   website: string | null
   email: string | null
@@ -60,7 +62,7 @@ function snake(value: unknown): unknown {
 
 function requireSetupSession() {
   if (!setupSession || !intendedEmail) {
-    throw new Error('The setup session has expired. Enter the provisioning token again.')
+    throw new Error(tr('The setup session has expired. Enter the provisioning token again.'))
   }
   return { session: setupSession, email: intendedEmail }
 }
@@ -106,7 +108,7 @@ export async function exchangeProvisioningToken(token: string, email: string): P
   const session = typeof data.setup_session === 'string' ? data.setup_session : typeof data.setupSession === 'string' ? data.setupSession : ''
   const intended = typeof data.email === 'string' ? data.email : email
   const expiresAt = typeof data.expires_at === 'string' ? data.expires_at : typeof data.expiresAt === 'string' ? data.expiresAt : null
-  if (!session) throw new Error('This setup token could not be used.')
+  if (!session) throw new Error(tr('This setup token could not be used.'))
   setupSession = session
   intendedEmail = intended
   return { email: intended, expiresAt }
@@ -126,7 +128,7 @@ export async function uploadSetupLogo(file: File, email = intendedEmail) {
   })
   if (!response.ok) throw new Error(await readError(response, 'The church logo could not be uploaded.'))
   const data = (await response.json()) as { id?: unknown }
-  if (typeof data.id !== 'number') throw new Error('The church logo could not be uploaded.')
+  if (typeof data.id !== 'number') throw new Error(tr('The church logo could not be uploaded.'))
   return data.id
 }
 

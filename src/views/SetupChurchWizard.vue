@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
+import LanguageChoice from '@/i18n/LanguageChoice.vue'
+import { language, setLanguage } from '@/i18n'
 import { computed, nextTick, onBeforeUnmount, reactive, ref } from 'vue'
 import { emptyAddress } from '@/addressForm'
 import type { AddressDraft } from '@/components/AddressEntry.vue'
@@ -137,24 +140,24 @@ onBeforeUnmount(() => {
 })
 
 function validateAdmin(): string {
-  if (!admin.firstName.trim() || !admin.lastName.trim() || !admin.mobileNumber.trim()) return 'Enter the administrator’s name and mobile number.'
+  if (!admin.firstName.trim() || !admin.lastName.trim() || !admin.mobileNumber.trim()) return tr('Enter the administrator’s name and mobile number.')
   const problem = passwordProblem(admin.password)
   if (problem) return problem
-  if (admin.password !== admin.confirm) return 'The passwords don’t match.'
+  if (admin.password !== admin.confirm) return tr('The passwords don’t match.')
   return ''
 }
 
 function validateChurch(): string {
-  if (!church.name.trim()) return 'Enter the church name.'
-  if (addressPayload() && !address.country?.trim()) return 'Enter a country for the church address.'
+  if (!church.name.trim()) return tr('Enter the church name.')
+  if (addressPayload() && !address.country?.trim()) return tr('Enter a country for the church address.')
   if (!addressPayload() && [address.streetNumber, address.province, address.postalCode].some(v => v?.trim())) {
-    return 'Enter a street, suburb or city for the church address, or leave the address blank.'
+    return tr('Enter a street, suburb or city for the church address, or leave the address blank.')
   }
   return ''
 }
 
 function validateMinistries(): string {
-  return selected.value.includes('custom') && !customLabel.value.trim() ? 'Enter a name for the custom ministry type.' : ''
+  return selected.value.includes('custom') && !customLabel.value.trim() ? tr('Enter a name for the custom ministry type.') : ''
 }
 
 async function advance() {
@@ -182,7 +185,7 @@ async function advance() {
 function passwordProblem(password: string) {
   const bytes = new TextEncoder().encode(password).length
   if (password.length < 12 || bytes > 72) {
-    return 'Use at least 12 characters. If you use accented letters or symbols, keep your password under 72 bytes.'
+    return tr('Use at least 12 characters. If you use accented letters or symbols, keep your password under 72 bytes.')
   }
   return ''
 }
@@ -190,7 +193,7 @@ function passwordProblem(password: string) {
 function selectLogo(file?: File) {
   if (!file || busy.value) return
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 6 * 1024 * 1024) {
-    showError('Choose a PNG, JPEG or WebP logo up to 6 MB.')
+    showError(tr('Choose a PNG, JPEG or WebP logo up to 6 MB.'))
     return
   }
   error.value = ''
@@ -222,7 +225,7 @@ async function exchange() {
   if (busy.value) return
   error.value = ''
   if (!token.value.trim() || !intendedEmail.value.trim()) {
-    showError('Enter the setup token and the administrator email it was issued for.')
+    showError(tr('Enter the setup token and the administrator email it was issued for.'))
     return
   }
   busy.value = true
@@ -235,7 +238,7 @@ async function exchange() {
     showToken.value = false
     goTo('admin')
   } catch (err) {
-    showError(err instanceof Error ? err.message : 'This setup token could not be used.')
+    showError(err instanceof Error ? err.message : tr('This setup token could not be used.'))
   } finally {
     busy.value = false
   }
@@ -282,6 +285,7 @@ async function finish() {
         password: admin.password,
       },
       church: {
+        ...(language.value === 'en' ? {} : { defaultLocale: language.value }),
         name: church.name.trim(),
         website: church.website.trim() || null,
         email: church.email.trim() || null,
@@ -296,7 +300,7 @@ async function finish() {
     admin.confirm = ''
     window.location.assign('/login')
   } catch (err) {
-    if (!sessionExpired()) showError(err instanceof Error ? err.message : 'Church setup could not be finished.')
+    if (!sessionExpired()) showError(err instanceof Error ? err.message : tr('Church setup could not be finished.'))
   } finally {
     busy.value = false
   }
@@ -311,25 +315,25 @@ async function finish() {
           <img :src="flockiLogo" width="40" height="40" alt="" class="setup-brand-logo">
           <div>
             <p class="setup-brand-name">Flocki</p>
-            <p class="setup-brand-subtitle">Church setup</p>
+            <p class="setup-brand-subtitle">{{ tr('Church setup') }}</p>
           </div>
         </div>
         <div class="setup-tenant">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></svg>
           <span>{{ churchAddress }}</span>
-          <span v-if="isDemo" class="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">Demo</span>
+          <span v-if="isDemo" class="rounded-full bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">{{ tr('Demo') }}</span>
         </div>
       </div>
     </header>
     <div class="setup-page">
       <div class="setup-intro">
         <div>
-          <p class="setup-eyebrow">First-time setup</p>
-          <p class="setup-intro-title">Welcome to your workspace</p>
+          <p class="setup-eyebrow">{{ tr('First-time setup') }}</p>
+          <p class="setup-intro-title">{{ tr('Welcome to your workspace') }}</p>
         </div>
-        <span class="setup-step-count">Step <strong>{{ stepNumber }}</strong> of {{ steps.length }}</span>
+        <span class="setup-step-count">{{ tr('Step') }} <strong>{{ stepNumber }}</strong> {{ tr('of') }} {{ steps.length }}</span>
       </div>
-      <nav aria-label="Setup progress" class="setup-stepper">
+      <nav :aria-label="tr('Setup progress')" class="setup-stepper">
         <ol class="setup-step-list">
           <li v-for="(item, index) in steps" :key="item.key" :aria-current="index === activeIndex ? 'step' : undefined"
               class="setup-step" :class="{ 'setup-step-current': index === activeIndex, 'setup-step-done': index < activeIndex }">
@@ -337,11 +341,11 @@ async function finish() {
               <svg v-if="index < activeIndex" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4L19 6"/></svg>
               <span v-else>{{ index + 1 }}</span>
             </span>
-            <span class="setup-step-label">{{ item.label }}</span>
-            <span v-if="index < activeIndex" class="sr-only">Completed</span>
+            <span class="setup-step-label">{{ tr(item.label) }}</span>
+            <span v-if="index < activeIndex" class="sr-only">{{ tr('Completed') }}</span>
           </li>
         </ol>
-        <p class="setup-current-label">{{ activeStep.label }}</p>
+        <p class="setup-current-label">{{ tr(activeStep.label) }}</p>
       </nav>
       <section class="setup-panel">
             <header class="setup-panel-header">
@@ -352,159 +356,160 @@ async function finish() {
                 <svg v-else-if="step === 'ministries'" width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65"><circle cx="12" cy="7" r="3"/><circle cx="4" cy="10" r="2"/><circle cx="20" cy="10" r="2"/><path d="M6 21v-3a6 6 0 0 1 12 0v3M1 20v-3a3 3 0 0 1 3-3M23 20v-3a3 3 0 0 0-3-3"/></svg>
                 <svg v-else width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>
               </div>
-              <h1 ref="heading" tabindex="-1" class="setup-heading">{{ activeStep.title }}</h1>
-              <p class="setup-description">{{ activeStep.description }}</p>
+              <h1 ref="heading" tabindex="-1" class="setup-heading">{{ tr(activeStep.title) }}</h1>
+              <p class="setup-description">{{ tr(activeStep.description) }}</p>
             </header>
 
             <form @submit.prevent="advance">
               <div class="setup-panel-content">
                 <div v-if="isDemo" class="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900">
-                  <strong>Demo workspace.</strong> Flocki will enable all ministries and populate comprehensive fictional sample data at activation. Do not enter real church records here; demo data and edits can be permanently wiped.
+                  <strong>{{ tr('Demo workspace.') }}</strong> {{ tr('Flocki will enable all ministries and populate comprehensive fictional sample data at activation. Do not enter real church records here; demo data and edits can be permanently wiped.') }}
                 </div>
                 <p v-if="error" ref="errorBox" tabindex="-1" class="mb-5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm leading-relaxed text-red-800 outline-none" role="alert">{{ error }}</p>
 
                 <fieldset v-if="step === 'token'" :disabled="busy" class="min-w-0 space-y-5">
-                  <label class="setup-label" for="setup-email">Administrator email <span class="text-sky-700">*</span>
+                  <label class="setup-label" for="setup-email">{{ tr('Administrator email') }} <span class="text-sky-700">*</span>
                     <input id="setup-email" v-model="intendedEmail" type="email" required autocomplete="username" placeholder="you@church.org" class="setup-field">
                   </label>
                   <div>
-                    <label class="setup-label" for="setup-token">Setup token <span class="text-sky-700">*</span></label>
+                    <label class="setup-label" for="setup-token">{{ tr('Setup token') }} <span class="text-sky-700">*</span></label>
                     <div class="setup-input-action">
-                      <input id="setup-token" v-model="token" :type="showToken ? 'text' : 'password'" required autocomplete="off" spellcheck="false" autocapitalize="none" placeholder="Paste your setup token" class="setup-field" aria-describedby="token-help">
-                      <button type="button" class="setup-reveal" :aria-label="showToken ? 'Hide setup token' : 'Show setup token'" @click="showToken = !showToken">{{ showToken ? 'Hide' : 'Show' }}</button>
+                      <input id="setup-token" v-model="token" :type="showToken ? 'text' : 'password'" required autocomplete="off" spellcheck="false" autocapitalize="none" :placeholder="tr('Paste your setup token')" class="setup-field" aria-describedby="token-help">
+                      <button type="button" class="setup-reveal" :aria-label="showToken ? tr('Hide setup token') : tr('Show setup token')" @click="showToken = !showToken">{{ showToken ? tr('Hide') : tr('Show') }}</button>
                     </div>
-                    <p id="token-help" class="mt-2 text-xs leading-relaxed text-slate-500">Your token is single-use and valid for 24 hours. Use the email address it was issued to.</p>
+                    <p id="token-help" class="mt-2 text-xs leading-relaxed text-slate-500">{{ tr('Your token is single-use and valid for 24 hours. Use the email address it was issued to.') }}</p>
                   </div>
                   <div class="rounded-xl border border-sky-100 bg-sky-50/70 p-4 text-sm leading-relaxed text-sky-900">
-                    <strong class="block font-semibold">Can't find your invitation?</strong>
-                    Ask your Flocki operator to resend your setup details. No church data is created until you finish the wizard.
+                    <strong class="block font-semibold">{{ tr('Can\'t find your invitation?') }}</strong>
+                    {{ tr('Ask your Flocki operator to resend your setup details. No church data is created until you finish the wizard.') }}
                   </div>
                 </fieldset>
 
                 <fieldset v-else-if="step === 'admin'" :disabled="busy" class="min-w-0 space-y-5">
                   <div class="flex items-center gap-3 rounded-xl border border-emerald-200 bg-emerald-50/70 px-4 py-3 text-sm text-emerald-900">
                     <span class="grid size-7 shrink-0 place-items-center rounded-full bg-emerald-100 font-bold text-emerald-700" aria-hidden="true">✓</span>
-                    <span>Invitation verified. Your administrator email is confirmed.</span>
+                    <span>{{ tr('Invitation verified. Your administrator email is confirmed.') }}</span>
                   </div>
                   <div class="grid gap-5 sm:grid-cols-2">
-                    <label class="setup-label" for="admin-first-name">First name <span class="text-sky-700">*</span>
+                    <label class="setup-label" for="admin-first-name">{{ tr('First name') }} <span class="text-sky-700">*</span>
                       <input id="admin-first-name" v-model="admin.firstName" required autocomplete="given-name" class="setup-field">
                     </label>
-                    <label class="setup-label" for="admin-last-name">Last name <span class="text-sky-700">*</span>
+                    <label class="setup-label" for="admin-last-name">{{ tr('Last name') }} <span class="text-sky-700">*</span>
                       <input id="admin-last-name" v-model="admin.lastName" required autocomplete="family-name" class="setup-field">
                     </label>
                   </div>
-                  <label class="setup-label" for="admin-email">Email address
+                  <label class="setup-label" for="admin-email">{{ tr('Email address') }}
                     <input id="admin-email" v-model="admin.email" type="email" required readonly autocomplete="username" class="setup-field !bg-slate-100 text-slate-600">
                   </label>
-                  <label class="setup-label" for="admin-mobile">Mobile number <span class="text-sky-700">*</span>
+                  <label class="setup-label" for="admin-mobile">{{ tr('Mobile number') }} <span class="text-sky-700">*</span>
                     <input id="admin-mobile" v-model="admin.mobileNumber" type="tel" required autocomplete="tel" placeholder="+27" class="setup-field">
                   </label>
                   <div class="grid gap-5 sm:grid-cols-2">
                     <div>
-                      <label for="admin-password" class="setup-label">Password <span class="text-sky-700">*</span></label>
+                      <label for="admin-password" class="setup-label">{{ tr('Password') }} <span class="text-sky-700">*</span></label>
                       <div class="setup-input-action">
                         <input id="admin-password" v-model="admin.password" :type="showPassword ? 'text' : 'password'" required minlength="12" autocomplete="new-password" class="setup-field" aria-describedby="password-help">
-                        <button type="button" class="setup-reveal" :aria-label="showPassword ? 'Hide password' : 'Show password'" @click="showPassword = !showPassword">{{ showPassword ? 'Hide' : 'Show' }}</button>
+                        <button type="button" class="setup-reveal" :aria-label="showPassword ? tr('Hide password') : tr('Show password')" @click="showPassword = !showPassword">{{ showPassword ? tr('Hide') : tr('Show') }}</button>
                       </div>
                     </div>
-                    <label class="setup-label" for="admin-password-confirm">Confirm password <span class="text-sky-700">*</span>
+                    <label class="setup-label" for="admin-password-confirm">{{ tr('Confirm password') }} <span class="text-sky-700">*</span>
                       <input id="admin-password-confirm" v-model="admin.confirm" :type="showPassword ? 'text' : 'password'" required minlength="12" autocomplete="new-password" class="setup-field">
                     </label>
                   </div>
-                  <p id="password-help" class="-mt-2 text-xs text-slate-500">{{ validationHint || 'Use at least 12 characters for a strong password.' }}</p>
+                  <p id="password-help" class="-mt-2 text-xs text-slate-500">{{ validationHint || tr('Use at least 12 characters for a strong password.') }}</p>
                 </fieldset>
 
                 <fieldset v-else-if="step === 'church'" :disabled="busy" class="min-w-0 space-y-6">
-                  <label class="setup-label" for="church-name">Church name <span class="text-sky-700">*</span>
-                    <input id="church-name" v-model="church.name" required autocomplete="organization" placeholder="e.g. Midrand Chapel" class="setup-field">
+                  <LanguageChoice :model-value="language" @update:model-value="setLanguage" />
+                  <label class="setup-label" for="church-name">{{ tr('Church name') }} <span class="text-sky-700">*</span>
+                    <input id="church-name" v-model="church.name" required autocomplete="organization" :placeholder="tr('e.g. Midrand Chapel')" class="setup-field">
                   </label>
                   <div class="rounded-xl border border-slate-200 p-4 sm:p-5">
-                    <h2 class="text-sm font-semibold text-slate-800">Church logo <span class="font-normal text-slate-400">· Optional</span></h2>
+                    <h2 class="text-sm font-semibold text-slate-800">{{ tr('Church logo') }} <span class="font-normal text-slate-400">{{ tr('· Optional') }}</span></h2>
                     <div class="mt-3 flex items-center gap-4">
                       <div class="grid size-16 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-slate-50 text-slate-400">
-                        <img v-if="logoPreview" :src="logoPreview" alt="Church logo preview" class="h-full w-full object-contain">
+                        <img v-if="logoPreview" :src="logoPreview" :alt="tr('Church logo preview')" class="h-full w-full object-contain">
                         <svg v-else width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="9" cy="8" r="2"/><path d="m4 18 6-5 4 3 6-7"/></svg>
                       </div>
                       <div class="min-w-0 flex-1">
                         <label for="church-logo" class="inline-flex cursor-pointer rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 focus-within:ring-2 focus-within:ring-sky-500">
-                          {{ logoPreview ? 'Change logo' : 'Upload logo' }}
+                          {{ logoPreview ? tr('Change logo') : tr('Upload logo') }}
                           <input id="church-logo" ref="logoInput" type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" @change="selectLogo(($event.target as HTMLInputElement).files?.[0])">
                         </label>
-                        <button v-if="logoPreview" type="button" class="ml-3 text-xs font-semibold text-slate-500 hover:text-red-700" @click="clearLogo">Remove</button>
-                        <p class="mt-2 text-xs text-slate-500">PNG, JPG or WebP, up to 6 MB</p>
+                        <button v-if="logoPreview" type="button" class="ml-3 text-xs font-semibold text-slate-500 hover:text-red-700" @click="clearLogo">{{ tr('Remove') }}</button>
+                        <p class="mt-2 text-xs text-slate-500">{{ tr('PNG, JPG or WebP, up to 6 MB') }}</p>
                       </div>
                     </div>
                   </div>
                   <div class="space-y-4">
                     <div>
-                      <h2 class="text-base font-semibold">Contact information <span class="font-normal text-slate-400">· Optional</span></h2>
-                      <p class="mt-1 text-xs text-slate-500">These are your church's contact details, not your personal login.</p>
+                      <h2 class="text-base font-semibold">{{ tr('Contact information') }} <span class="font-normal text-slate-400">{{ tr('· Optional') }}</span></h2>
+                      <p class="mt-1 text-xs text-slate-500">{{ tr('These are your church\'s contact details, not your personal login.') }}</p>
                     </div>
                     <div class="grid gap-4 sm:grid-cols-2">
-                      <label class="setup-label" for="church-email">Church email
+                      <label class="setup-label" for="church-email">{{ tr('Church email') }}
                         <input id="church-email" v-model="church.email" type="email" autocomplete="off" placeholder="info@church.org" class="setup-field">
                       </label>
-                      <label class="setup-label" for="church-phone">Church phone
+                      <label class="setup-label" for="church-phone">{{ tr('Church phone') }}
                         <input id="church-phone" v-model="church.phone" type="tel" autocomplete="off" class="setup-field">
                       </label>
                     </div>
-                    <label class="setup-label" for="church-website">Website
+                    <label class="setup-label" for="church-website">{{ tr('Website') }}
                       <input id="church-website" v-model="church.website" type="url" placeholder="https://yourchurch.org" class="setup-field">
                     </label>
-                    <label class="setup-label" for="church-description">About your church
-                      <textarea id="church-description" v-model="church.description" rows="3" placeholder="A short introduction to your church" class="setup-field resize-y"></textarea>
+                    <label class="setup-label" for="church-description">{{ tr('About your church') }}
+                      <textarea id="church-description" v-model="church.description" rows="3" :placeholder="tr('A short introduction to your church')" class="setup-field resize-y"></textarea>
                     </label>
                   </div>
                   <details class="rounded-xl border border-slate-200 p-4 sm:p-5" :open="Boolean(addressPayload()) || undefined">
-                    <summary class="cursor-pointer text-sm font-semibold text-slate-800">Church address <span class="font-normal text-slate-400">· Optional</span></summary>
+                    <summary class="cursor-pointer text-sm font-semibold text-slate-800">{{ tr('Church address') }} <span class="font-normal text-slate-400">{{ tr('· Optional') }}</span></summary>
                     <div class="mt-5 grid gap-4 sm:grid-cols-2">
-                      <label class="setup-label" for="address-number">Street number<input id="address-number" v-model="address.streetNumber" class="setup-field"></label>
-                      <label class="setup-label" for="address-street">Street<input id="address-street" v-model="address.street" class="setup-field"></label>
-                      <label class="setup-label" for="address-suburb">Suburb<input id="address-suburb" v-model="address.suburb" class="setup-field"></label>
-                      <label class="setup-label" for="address-city">City<input id="address-city" v-model="address.city" class="setup-field"></label>
-                      <label class="setup-label" for="address-province">Province<input id="address-province" v-model="address.province" class="setup-field"></label>
-                      <label class="setup-label" for="address-postcode">Postal code<input id="address-postcode" v-model="address.postalCode" class="setup-field"></label>
-                      <label class="setup-label sm:col-span-2" for="address-country">Country<input id="address-country" v-model="address.country" class="setup-field"></label>
+                      <label class="setup-label" for="address-number">{{ tr('Street number') }}<input id="address-number" v-model="address.streetNumber" class="setup-field"></label>
+                      <label class="setup-label" for="address-street">{{ tr('Street') }}<input id="address-street" v-model="address.street" class="setup-field"></label>
+                      <label class="setup-label" for="address-suburb">{{ tr('Suburb') }}<input id="address-suburb" v-model="address.suburb" class="setup-field"></label>
+                      <label class="setup-label" for="address-city">{{ tr('City') }}<input id="address-city" v-model="address.city" class="setup-field"></label>
+                      <label class="setup-label" for="address-province">{{ tr('Province') }}<input id="address-province" v-model="address.province" class="setup-field"></label>
+                      <label class="setup-label" for="address-postcode">{{ tr('Postal code') }}<input id="address-postcode" v-model="address.postalCode" class="setup-field"></label>
+                      <label class="setup-label sm:col-span-2" for="address-country">{{ tr('Country') }}<input id="address-country" v-model="address.country" class="setup-field"></label>
                     </div>
                   </details>
                 </fieldset>
 
                 <fieldset v-else-if="step === 'ministries'" :disabled="busy" class="min-w-0 space-y-4">
                   <div class="flex items-center justify-between gap-2 text-sm">
-                    <span class="font-semibold text-slate-700">Available ministries</span>
-                    <span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">{{ selected.length }} selected</span>
+                    <span class="font-semibold text-slate-700">{{ tr('Available ministries') }}</span>
+                    <span class="rounded-full bg-sky-50 px-3 py-1 text-xs font-semibold text-sky-800">{{ selected.length }} {{ tr('selected') }}</span>
                   </div>
                   <div class="grid gap-2.5 sm:grid-cols-2">
                     <label v-for="ministry in builtinMinistries" :key="ministry.key" class="setup-choice" :class="{ 'setup-choice-selected': selected.includes(ministry.key) }">
                       <input v-model="selected" :disabled="isDemo" type="checkbox" :value="ministry.key" class="size-4 shrink-0 accent-sky-700">
-                      <span>{{ ministry.label }}</span>
+                      <span>{{ tr(ministry.label) }}</span>
                     </label>
                   </div>
                   <label v-if="!isDemo" class="setup-choice" :class="{ 'setup-choice-selected': selected.includes('custom') }">
                     <input v-model="selected" type="checkbox" value="custom" class="size-4 shrink-0 accent-sky-700">
-                    <span>Other / custom ministry</span>
+                    <span>{{ tr('Other / custom ministry') }}</span>
                   </label>
                   <div v-if="selected.includes('custom')" class="grid gap-4 rounded-xl border border-sky-100 bg-sky-50/50 p-4 sm:grid-cols-2">
-                    <label class="setup-label" for="custom-type-label">Ministry type <span class="text-sky-700">*</span>
-                      <input id="custom-type-label" v-model="customLabel" required placeholder="e.g. Media" class="setup-field">
+                    <label class="setup-label" for="custom-type-label">{{ tr('Ministry type') }} <span class="text-sky-700">*</span>
+                      <input id="custom-type-label" v-model="customLabel" required :placeholder="tr('e.g. Media')" class="setup-field">
                     </label>
-                    <label class="setup-label" for="custom-ministry-name">Display name (optional)
-                      <input id="custom-ministry-name" v-model="customName" placeholder="e.g. Media team" class="setup-field">
+                    <label class="setup-label" for="custom-ministry-name">{{ tr('Display name (optional)') }}
+                      <input id="custom-ministry-name" v-model="customName" :placeholder="tr('e.g. Media team')" class="setup-field">
                     </label>
                   </div>
-                  <p class="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">Not sure yet? You can set up or change ministries anytime after signing in.</p>
+                  <p class="rounded-xl bg-slate-50 p-4 text-xs leading-relaxed text-slate-600">{{ tr('Not sure yet? You can set up or change ministries anytime after signing in.') }}</p>
                 </fieldset>
 
                 <fieldset v-else :disabled="busy" class="min-w-0 space-y-4">
                   <div class="setup-review-card">
-                    <div class="flex items-center justify-between"><h2 class="text-base font-semibold">Administrator</h2><button type="button" class="setup-edit" aria-label="Edit administrator" @click="goTo('admin')">Edit</button></div>
+                    <div class="flex items-center justify-between"><h2 class="text-base font-semibold">{{ tr('Administrator') }}</h2><button type="button" class="setup-edit" :aria-label="tr('Edit administrator')" @click="goTo('admin')">{{ tr('Edit') }}</button></div>
                     <p class="mt-3 font-semibold text-slate-800">{{ admin.firstName }} {{ admin.lastName }}</p>
                     <p class="mt-1 break-all text-sm text-slate-600">{{ admin.email }}</p>
                     <p class="mt-1 text-sm text-slate-600">{{ admin.mobileNumber }}</p>
                   </div>
                   <div class="setup-review-card">
-                    <div class="flex items-center justify-between"><h2 class="text-base font-semibold">Church profile</h2><button type="button" class="setup-edit" aria-label="Edit church profile" @click="goTo('church')">Edit</button></div>
+                    <div class="flex items-center justify-between"><h2 class="text-base font-semibold">{{ tr('Church profile') }}</h2><button type="button" class="setup-edit" :aria-label="tr('Edit church profile')" @click="goTo('church')">{{ tr('Edit') }}</button></div>
                     <div class="mt-3 flex items-start gap-3">
                       <img v-if="logoPreview" :src="logoPreview" alt="" class="size-12 shrink-0 rounded-lg border border-slate-200 object-contain">
                       <div class="min-w-0 flex-1">
@@ -519,31 +524,31 @@ async function finish() {
                     </div>
                   </div>
                   <div class="setup-review-card">
-                    <div class="flex items-center justify-between"><h2 class="text-base font-semibold">Ministries</h2><button type="button" class="setup-edit" aria-label="Edit ministries" @click="goTo('ministries')">Edit</button></div>
+                    <div class="flex items-center justify-between"><h2 class="text-base font-semibold">{{ tr('Ministries') }}</h2><button type="button" class="setup-edit" :aria-label="tr('Edit ministries')" @click="goTo('ministries')">{{ tr('Edit') }}</button></div>
                     <div v-if="selectedMinistries.length" class="mt-3 flex flex-wrap gap-2">
                       <span v-for="(ministry, index) in selectedMinistries" :key="index" class="rounded-full bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-800">{{ ministry }}</span>
                     </div>
-                    <p v-else class="mt-3 text-sm text-slate-500">None selected. You can add ministries later.</p>
+                    <p v-else class="mt-3 text-sm text-slate-500">{{ tr('None selected. You can add ministries later.') }}</p>
                   </div>
                   <div class="rounded-xl border border-emerald-200 bg-emerald-50/80 p-4 text-sm leading-relaxed text-emerald-900">
-                    <strong class="block font-semibold">You're almost there.</strong> When you activate your workspace, Flocki will create your first administrator and take you to the sign-in page.
+                    <strong class="block font-semibold">{{ tr('You\'re almost there.') }}</strong> {{ tr('When you activate your workspace, Flocki will create your first administrator and take you to the sign-in page.') }}
                   </div>
                 </fieldset>
               </div>
 
               <footer class="setup-panel-footer">
-                <button v-if="activeIndex > 1" type="button" :disabled="busy" class="setup-secondary" @click="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg> Back</button>
-                <button v-else-if="step === 'admin'" type="button" :disabled="busy" class="setup-secondary setup-secondary-quiet" @click="restartInvitation()">Use a different invitation</button>
-                <span v-else class="setup-footer-note">Your details are kept private.</span>
+                <button v-if="activeIndex > 1" type="button" :disabled="busy" class="setup-secondary" @click="back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg> {{ tr('Back') }}</button>
+                <button v-else-if="step === 'admin'" type="button" :disabled="busy" class="setup-secondary setup-secondary-quiet" @click="restartInvitation()">{{ tr('Use a different invitation') }}</button>
+                <span v-else class="setup-footer-note">{{ tr('Your details are kept private.') }}</span>
                 <button type="submit" :disabled="busy" class="setup-primary">
                   <span v-if="busy" class="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white motion-reduce:animate-none" aria-hidden="true" />
-                  {{ busy ? (step === 'token' ? 'Verifying…' : 'Activating…') : step === 'review' ? 'Activate church workspace' : step === 'token' ? 'Verify invitation' : 'Continue' }}
+                  {{ busy ? (step === 'token' ? tr('Verifying…') : tr('Activating…')) : step === 'review' ? tr('Activate church workspace') : step === 'token' ? tr('Verify invitation') : tr('Continue') }}
                   <svg v-if="!busy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
                 </button>
               </footer>
             </form>
       </section>
-      <p class="setup-bottom-note">Flocki · Built for your church</p>
+      <p class="setup-bottom-note">{{ tr('Flocki · Built for your church') }}</p>
     </div>
   </main>
 </template>

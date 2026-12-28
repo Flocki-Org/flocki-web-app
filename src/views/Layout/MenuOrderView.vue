@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tr } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import { accessIdentity } from '@/accessSession'
@@ -86,7 +87,7 @@ function discard() {
 function previewDefault() {
   discard()
   resetRequested.value = order.value.length > 0
-  message.value = resetRequested.value ? 'Showing the default order without personal pins. Save to apply it.' : 'Showing the default order.'
+  message.value = resetRequested.value ? tr('Showing the default order without personal pins. Save to apply it.') : tr('Showing the default order.')
 }
 async function save() {
   if (!editable.value || !dirty.value || saving.value) return
@@ -96,10 +97,10 @@ async function save() {
   try {
     if (await menu.saveOrder(mergeMenuOrder(order.value, sections.value), reset)) {
       discard()
-      message.value = reset ? 'Default menu order restored.' : 'Your menu order was saved.'
+      message.value = reset ? tr('Default menu order restored.') : tr('Your menu order was saved.')
     }
   } catch {
-    if (userId === accessIdentity.value?.user.id) error.value = 'Couldn’t save your menu order. Your changes are still here. Try again.'
+    if (userId === accessIdentity.value?.user.id) error.value = tr('Couldn’t save your menu order. Your changes are still here. Try again.')
   }
 }
 </script>
@@ -109,25 +110,25 @@ async function save() {
     <div class="app-page-section flex min-h-0 flex-1 flex-col">
       <div class="flex min-h-0 w-full max-w-3xl flex-1 flex-col">
         <header class="mb-5 shrink-0">
-          <p class="app-settings-label">Settings</p>
-          <h1>Menu order</h1>
-          <p class="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">The order of the side menu can be adjusted.</p>
+          <p class="app-settings-label">{{ tr('Settings') }}</p>
+          <h1>{{ tr('Menu order') }}</h1>
+          <p class="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">{{ tr('The order of the side menu can be adjusted.') }}</p>
         </header>
 
-        <p v-if="!menuReady" class="text-sm text-slate-600" role="status">Loading your menu…</p>
+        <p v-if="!menuReady" class="text-sm text-slate-600" role="status">{{ tr('Loading your menu…') }}</p>
         <div v-else-if="orderState === 'error'" class="rounded-xl border border-slate-200 bg-white p-4 text-sm text-slate-700" role="alert">
-          Your saved menu order couldn’t load.
-          <button type="button" class="app-link-btn ml-2" @click="menu.loadOrder()">Retry</button>
+          {{ tr('Your saved menu order couldn’t load.') }}
+          <button type="button" class="app-link-btn ml-2" @click="menu.loadOrder()">{{ tr('Retry') }}</button>
         </div>
         <template v-else>
           <div class="min-h-0 flex-1 overflow-y-auto pb-4">
           <p v-if="pinsError" class="mb-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            Some ministries couldn’t load. Their saved positions are kept.
-            <button type="button" class="ml-1 font-semibold underline" @click="menu.refreshPins()">Retry</button>
+            {{ tr('Some ministries couldn’t load. Their saved positions are kept.') }}
+            <button type="button" class="ml-1 font-semibold underline" @click="menu.refreshPins()">{{ tr('Retry') }}</button>
           </p>
           <section v-for="group in groupedSections" :key="group.id" class="mb-5 last:mb-0">
-            <h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">{{ group.label }}</h2>
-            <VueDraggable tag="ol" :aria-label="group.label + ' menu sections'" class="space-y-2"
+            <h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">{{ tr(group.label) }}</h2>
+            <VueDraggable tag="ol" :aria-label="tr(group.label) + tr(' menu sections')" class="space-y-2"
               v-bind="dragOptions" handle=".section-handle" :disabled="saving || group.items.length < 2"
               :model-value="group.items" @update:model-value="setGroup(group.label, $event, group.label + ' menu sections reordered.')">
             <li v-for="(section, index) in group.items" :key="sectionKey(section)"
@@ -145,7 +146,7 @@ async function save() {
                     <svg v-else class="size-4" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" :d="section.svgIcon" /></svg>
                   </span>
                   <span class="min-w-0 flex-1 break-words text-sm font-semibold text-slate-800">{{ section.name }}</span>
-                  <span v-if="section.shortcut" class="text-xs font-medium text-sky-700">Pinned</span>
+                  <span v-if="section.shortcut" class="text-xs font-medium text-sky-700">{{ tr('Pinned') }}</span>
                   <span v-else-if="section.subMenu" class="hidden shrink-0 text-xs text-slate-500 sm:inline">{{ section.subMenu.length }} {{ section.subMenu.length === 1 ? 'link' : 'links' }}</span>
                   <svg v-if="section.subMenu && !section.shortcut" :class="{ 'rotate-180': expanded.has(sectionKey(section)) }" class="size-4 shrink-0 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                 </component>
@@ -168,9 +169,9 @@ async function save() {
                     <span v-else class="min-w-0 flex-1 break-words text-sm text-slate-700">{{ link.name }}</span>
                     <button v-if="link.ministryId" type="button" class="grid size-9 shrink-0 place-items-center rounded-md hover:bg-sky-50 disabled:opacity-40"
                       :class="menu.isPinned(linkKey(link)) ? 'text-sky-700' : 'text-slate-400'"
-                      :aria-label="(menu.isPinned(linkKey(link)) ? 'Unpin ' : 'Pin ') + link.name"
+                      :aria-label="(menu.isPinned(linkKey(link)) ? tr('Unpin ') : tr('Pin ')) + link.name"
                       :aria-pressed="menu.isPinned(linkKey(link))" :disabled="saving || dirty"
-                      :title="dirty ? 'Save or discard your order changes first' : (menu.isPinned(linkKey(link)) ? 'Unpin ' : 'Pin ') + link.name"
+                      :title="dirty ? tr('Save or discard your order changes first') : (menu.isPinned(linkKey(link)) ? tr('Unpin ') : tr('Pin ')) + link.name"
                       @click="menu.togglePin(linkKey(link))">
                       <svg class="size-4" viewBox="0 0 24 24" :fill="menu.isPinned(linkKey(link)) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M16 3v2h-1v6l3 3v2h-5v5h-2v-5H6v-2l3-3V5H8V3z" /></svg>
                     </button>
@@ -200,11 +201,11 @@ async function save() {
             <p v-if="error" role="alert" class="mb-2 text-sm text-red-700">{{ error }}</p>
             <p :class="message.startsWith('Your menu order') || message.startsWith('Default menu order') || resetRequested ? 'mb-2 text-sm text-sky-800' : 'sr-only'" role="status">{{ message }}</p>
             <div class="flex flex-wrap items-center gap-2">
-              <button type="button" class="min-h-11 text-sm font-medium text-slate-600 hover:text-sky-800 disabled:opacity-45" :disabled="saving || (!dirty && !order.length)" @click="previewDefault">Restore default</button>
+              <button type="button" class="min-h-11 text-sm font-medium text-slate-600 hover:text-sky-800 disabled:opacity-45" :disabled="saving || (!dirty && !order.length)" @click="previewDefault">{{ tr('Restore default') }}</button>
               <div class="ml-auto flex items-center gap-2">
-                <button v-if="dirty" type="button" class="app-link-btn min-h-11" :disabled="saving" @click="discard">Discard</button>
+                <button v-if="dirty" type="button" class="app-link-btn min-h-11" :disabled="saving" @click="discard">{{ tr('Discard') }}</button>
                 <button type="button" class="min-h-11 rounded-lg bg-sky-800 px-4 text-sm font-semibold text-white hover:bg-sky-900 disabled:bg-slate-100 disabled:text-slate-500"
-                  :disabled="!dirty || saving" @click="save">{{ saving ? 'Saving…' : 'Save order' }}</button>
+                  :disabled="!dirty || saving" @click="save">{{ saving ? tr('Saving…') : tr('Save order') }}</button>
               </div>
             </div>
           </div>

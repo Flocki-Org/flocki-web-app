@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatLocale, tr } from '@/i18n'
 import '@fontsource-variable/dm-sans'
 import '@fontsource-variable/manrope'
 import '@fontsource-variable/newsreader'
@@ -30,7 +31,7 @@ function go(event: MouseEvent, slug: string) {
   }
 }
 const date = (day: string) =>
-  new Date(day + 'T12:00:00').toLocaleDateString('en-ZA', {
+  new Date(day + 'T12:00:00').toLocaleDateString(formatLocale.value, {
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -56,7 +57,7 @@ function regularTime(start: string | null, end: string | null) {
   return start && end ? `${start}–${end}` : start
 }
 const dayLabel = (day: string) =>
-  new Date(day + 'T12:00:00').toLocaleDateString('en-GB', {
+  new Date(day + 'T12:00:00').toLocaleDateString(formatLocale.value, {
     day: 'numeric',
     month: 'short',
   })
@@ -101,9 +102,9 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
         :aria-expanded="menu"
         @click="menu = !menu"
       >
-        {{ menu ? 'Close' : 'Menu' }}
+        {{ menu ? tr('Close') : tr('Menu') }}
       </button>
-      <nav :class="{ open: menu }" aria-label="Church pages">
+      <nav :class="{ open: menu }" :aria-label="tr('Church pages')">
         <a
           v-for="p in menuPages"
           :key="p.slug"
@@ -132,7 +133,7 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
           <div class="copy">
             <span v-if="p.slug === 'home' && site.address" class="eyebrow">{{ site.address }}</span>
             <h1 v-if="p.slug === 'home' || !single">
-              {{ p.heading || (p.slug === 'home' ? 'Welcome to ' + site.name : p.label) }}
+              {{ p.heading || (p.slug === 'home' ? tr('Welcome to ') + site.name : p.label) }}
             </h1>
             <h2 v-else>{{ p.heading || p.label }}</h2>
             <p v-if="p.body">{{ p.body }}</p>
@@ -149,7 +150,7 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
               class="cta"
               :href="url('visit')"
               @click="go($event, 'visit')"
-              >Plan your visit
+              >{{ tr('Plan your visit') }}
               <svg
                 width="18"
                 height="18"
@@ -213,18 +214,18 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
             </svg>
           </div>
           <div>
-            <small>Next regular service</small><strong>{{ nextService.title }}</strong>
+            <small>{{ tr('Next regular service') }}</small><strong>{{ nextService.title }}</strong>
           </div>
           <div class="when">
             {{ date(nextService.day) }} <b>{{ nextService.time }}</b>
           </div>
           <a v-if="earlierEvent && pages.some(page => page.slug === 'events')" :href="url('events')" @click="go($event, 'events')">
-            Coming up first · {{ earlierEvent.title }} · {{ date(earlierEvent.day) }}
+            {{ tr('Coming up first ·') }} {{ earlierEvent.title }} · {{ date(earlierEvent.day) }}
           </a>
-          <a v-if="visit" :href="url('visit')" @click="go($event, 'visit')">Visitor information</a>
+          <a v-if="visit" :href="url('visit')" @click="go($event, 'visit')">{{ tr('Visitor information') }}</a>
         </aside>
         <div v-if="p.slug === 'visit' && regularServices.length" class="service-hours">
-          <h3>Regular service times</h3>
+          <h3>{{ tr('Regular service times') }}</h3>
           <div class="cards">
             <article v-for="(service, i) in regularServices" :key="i">
               <small>{{
@@ -234,36 +235,36 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
               }}</small>
               <h4>{{ service.title }}</h4>
               <p v-if="service.details">{{ service.details }}</p>
-              <a v-if="href(service.link)" :href="href(service.link)">More information</a>
+              <a v-if="href(service.link)" :href="href(service.link)">{{ tr('More information') }}</a>
             </article>
           </div>
         </div>
         <template v-if="p.slug === 'events' || (!single && p.slug === 'home' && data.events.length)">
           <div v-if="p.slug === 'home'" class="section-title">
-            <h2>Coming up</h2>
-            <a :href="url('events')" @click="go($event, 'events')">All events →</a>
+            <h2>{{ tr('Coming up') }}</h2>
+            <a :href="url('events')" @click="go($event, 'events')">{{ tr('All events →') }}</a>
           </div>
           <div class="cards">
             <article v-for="(e, i) in p.slug === 'home' ? data.events.slice(0, 3) : data.events" :key="i">
               <img v-if="e.image && image(e.image)" :src="image(e.image)" alt="" loading="lazy" />
               <div class="event-date">
                 <b>{{ dayLabel(e.day) }}</b
-                ><small>{{ e.time || 'All day' }}</small>
+                ><small>{{ e.time || tr('All day') }}</small>
               </div>
               <h3>{{ e.title }}</h3>
               <p>{{ e.details }}</p>
-              <a v-if="href(e.link)" :href="href(e.link)">Event details</a>
+              <a v-if="href(e.link)" :href="href(e.link)">{{ tr('Event details') }}</a>
             </article>
           </div>
         </template>
         <template v-if="p.slug === 'sermons' || (!single && p.slug === 'home' && data.sermons.length)">
-          <h2 v-if="p.slug === 'home'">Latest sermon</h2>
+          <h2 v-if="p.slug === 'home'">{{ tr('Latest sermon') }}</h2>
           <input
             v-else-if="data.sermons.length"
             v-model="query"
             type="search"
-            placeholder="Search by title, speaker, series, passage or date"
-            aria-label="Search sermons"
+            :placeholder="tr('Search by title, speaker, series, passage or date')"
+            :aria-label="tr('Search sermons')"
           />
           <div class="cards">
             <article v-for="(m, i) in sermons.slice(0, p.slug === 'home' ? 1 : limit)" :key="i">
@@ -278,9 +279,9 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
                 :title="m.title"
               ></iframe>
               <button v-else-if="youtube(m.video)" type="button" class="cta" @click="playing = m.video">
-                ▶ Watch sermon
+                {{ tr('▶ Watch sermon') }}
               </button>
-              <a v-else-if="href(m.video)" :href="href(m.video)">Watch sermon</a>
+              <a v-else-if="href(m.video)" :href="href(m.video)">{{ tr('Watch sermon') }}</a>
             </article>
           </div>
           <button
@@ -289,16 +290,16 @@ const contact = computed(() => pages.value.some((p) => p.slug === 'contact'))
             class="cta"
             @click="limit += 9"
           >
-            More sermons
+            {{ tr('More sermons') }}
           </button>
-          <p v-if="query && !sermons.length">No matching sermons.</p>
+          <p v-if="query && !sermons.length">{{ tr('No matching sermons.') }}</p>
         </template>
       </section>
     </main>
     <footer>
       <strong>{{ site.name }}</strong
-      ><a v-if="contact" :href="url('contact')" @click="go($event, 'contact')">Contact us</a
-      ><small>Powered by Flocki</small>
+      ><a v-if="contact" :href="url('contact')" @click="go($event, 'contact')">{{ tr('Contact us') }}</a
+      ><small>{{ tr('Powered by Flocki') }}</small>
     </footer>
   </div>
 </template>
