@@ -1,0 +1,52 @@
+.event-directory h1 {font-size:clamp(22px,2vw,28px);letter-spacing:-.025em;color:#15253c}
+.event-tools,.event-period,.event-filters {display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.event-tools {padding:14px 16px;justify-content:space-between}
+.event-period h2 {font-size:17px;font-weight:600;text-align:center;min-width:145px;color:#192d44}
+.event-period button {border:1px solid #dde5ee;border-radius:7px;min-width:34px;height:34px;color:#40516a;font-size:22px;line-height:1}
+.event-period button:hover {background:#f0f9ff;color:#0369a1}
+.event-period .today-btn {font-size:14px;padding:0 12px}
+.event-filters {border-top:1px solid #edf1f5;padding:12px 16px}
+.event-filters input {flex:1 1 200px;max-width:440px}
+.event-filters select {max-width:240px}
+.event-cell {min-width:0;min-height:110px;padding:5px 6px 9px;border-right:1px solid #edf1f5}
+.event-cell.outside {background:#f8fafc;color:#94a3b8}
+.day-label {display:flex;align-items:center;justify-content:space-between;font-size:13px}
+.day-label span,.day-pick>span:first-child {display:grid;place-items:center;width:26px;height:26px;border-radius:50%}
+.today-number {background:#0369a1;color:white;font-weight:600}
+.day-label button {width:26px;height:26px;color:#0369a1;opacity:0}
+.event-cell:hover .day-label button,.day-label button:focus-visible {opacity:1}
+@media (hover:none){.day-label button{opacity:1}}
+.event-directory .calendar-entry {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:5px;border-left:3px solid var(--accent);background:color-mix(in srgb,var(--accent) 10%,white);padding:4px 5px;margin-top:3px;color:#203249;font-size:12px;text-decoration:none;font-weight:500}
+.calendar-entry span {font-size:11px;font-variant-numeric:tabular-nums;color:#475569}
+.calendar-entry:hover {text-decoration:underline}
+.more-events {color:#0369a1;font-size:12px;font-weight:600;padding:4px}
+.day-pick,.day-schedule {display:none}
+.event-list-row {display:grid;grid-template-columns:46px minmax(0,1fr) auto;align-items:center;gap:14px;padding:15px 18px}
+.event-list-row:hover,.type-entry summary:hover {background:#f8fafc}
+.event-stamp {display:flex;align-items:center;justify-content:center;flex-direction:column;flex-shrink:0;width:46px;height:50px;background:#eff8ff;color:#0369a1;border-radius:10px;font-weight:600;font-size:11px;text-transform:uppercase}
+.event-stamp strong {font-size:19px;line-height:1.2}
+.type-entry summary {display:flex;align-items:center;gap:14px;padding:16px 20px;cursor:pointer;font-size:14px;overflow-wrap:anywhere}
+.type-entry summary::-webkit-details-marker {display:none}
+.type-entry summary::after {content:'';width:8px;height:8px;flex-shrink:0;transform:rotate(45deg);border:solid #64748b;border-width:0 1.5px 1.5px 0}
+.type-entry[open] summary::after {transform:rotate(225deg)}
+@media(max-width:800px){
+  .event-directory .calendar-entry,.day-label,.more-events {display:none}
+  .event-cell {min-height:0;padding:0}
+  .event-cell.chosen {background:#e0f2fe}
+  .day-pick {display:flex;flex-direction:column;align-items:center;gap:2px;width:100%;height:48px;padding:4px 0;font-size:13px}
+  .day-schedule {display:block;border-top:1px solid #e2e8f0}
+  .event-directory .day-event {display:grid;gap:3px;padding:12px 16px;border-top:1px solid #edf1f5;font-size:14px;text-decoration:none;color:#203249;overflow-wrap:anywhere}
+  .day-event span {font-size:12px;color:#64748b}
+}
+@media(max-width:640px){
+  .event-directory .app-page-header h1 {flex-basis:100%}
+  .event-tools,.event-filters {padding:12px}
+  .event-period,.event-tools .app-segmented {width:100%;gap:5px}
+  .event-period h2 {min-width:0;flex:1;font-size:15px}
+  .event-tools .app-segmented button {flex:1}
+  .event-filters select {flex:1;min-width:125px}
+  .event-list-row {grid-template-columns:42px minmax(0,1fr);gap:10px;padding:12px}
+  .event-list-row>a {grid-column:2;justify-self:start}
+  .type-entry summary {padding:14px;gap:10px;flex-wrap:wrap}
+  .type-entry summary>span:nth-child(3):not(:empty) {order:4;width:100%;padding-left:22px}
+}

@@ -34,6 +34,34 @@ jobs:
         run: npm run test:unit -- --run
       - name: Type-check and build
         run: npm run build
+      - name: Check event-directory layouts
+        if: contains(github.head_ref, 'events-directory')
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/event-directory-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:5173/tests/event-directory.html
+          curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
+          failed=0
+          for variant in Calendar-1360,1120 Calendar-390,1170 List-1360,1030 List-390,1840 Types-1360,600 Types-390,850 Venues-1360,700 Venues-390,900; do
+            size=${variant#*-}
+            page="$url?${variant%-*}"
+            chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
+            $chrome --screenshot="${variant%,*}.png" "$page"
+            $chrome --dump-dom "$page" > /tmp/event-directory-dom
+            grep -q 'data-test="passed"' /tmp/event-directory-dom || { tail -c 600 /tmp/event-directory-dom; failed=1; }
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.head_ref, 'events-directory')
+        with:
+          name: events-directory
+          path: |
+            Calendar-*.png
+            List-*.png
+            Types-*.png
+            Venues-*.png
+          retention-days: 3
       - name: Check service-directory layouts
         if: contains(github.head_ref, 'services-hub')
         run: |
