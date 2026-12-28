@@ -470,6 +470,15 @@ async function exportCsv() {
 </template>
 
 <style scoped>
+.directory-tools { container-type: inline-size; }
+@container (max-width: 480px) {
+  .directory-tools form { display: grid; grid-template-columns: minmax(0,1fr) auto; }
+  .directory-tools form label:first-child { grid-column: 1 / -1; }
+  .directory-tools form > * { min-width: 0; }
+}
+@media (pointer: coarse) {
+  .directory-tools .directory-button { min-height: 44px; }
+}
 .directory-button {
   display: inline-flex;
   min-height: 2.375rem;
@@ -478,7 +487,7 @@ async function exportCsv() {
   justify-content: center;
   border-width: 1px;
   border-color: #e2e8f0;
-  border-radius: .375rem;
+  border-radius: .5rem;
   padding: .25rem .625rem;
   font-size: .8125rem;
   font-weight: 600;
