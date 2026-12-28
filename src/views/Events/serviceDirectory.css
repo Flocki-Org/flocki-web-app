@@ -31,6 +31,7 @@
 @media(max-width:700px){
   .directory-tools,.template-row,.service-row { padding:14px }
   .service-directory .app-page-header h1 { flex-basis:100% }
+  .service-directory .template-header h1 { flex-basis:calc(100% - 65px) }
   .period,.directory-tools input { flex-basis:100%; max-width:none }
   .directory-tools select { flex:1; min-width:0; padding-left:8px; font-size:13px }
   .service-row,.template-row { grid-template-columns:46px minmax(0,1fr) }

@@ -45,7 +45,7 @@ void load()
 
 <template>
   <main class="app-page service-directory">
-    <header class="app-page-header">
+    <header class="app-page-header template-header">
       <router-link v-if="canOpenRoute('services')" class="app-action-secondary" aria-label="Back to services" :to="{name:'services'}">←</router-link>
       <h1 class="grow">Service templates</h1>
       <router-link v-if="hasPermission('service_templates.create')" class="app-action-primary" :to="{name:'new-service-template'}">+ Create template</router-link>

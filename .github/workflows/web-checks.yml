@@ -40,7 +40,7 @@ jobs:
           npm run dev -- --host 127.0.0.1 > /tmp/service-directory-vite.log 2>&1 &
           server=$!
           trap 'kill "$server" || true' EXIT
-          url=http://127.0.0.1:5173/tests/services-hub.html
+          url=http://127.0.0.1:5173/tests/service-directory.html
           curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
           failed=0
           for variant in Services-1360,820 Services-390,1620 Templates-1360,800 Templates-390,1210; do
