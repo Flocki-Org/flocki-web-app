@@ -8,7 +8,7 @@ button.fixed.inset-0.z-40.transition-opacity(
 )
 
 aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.duration-200.ease-out(
-  class="w-[min(100%,260px)] border-r border-gray-200 bg-white shadow-none lg:translate-x-0 lg:shadow-none"
+  class="flocki-sidebar border-r border-gray-200 bg-white shadow-none lg:translate-x-0 lg:shadow-none"
   :class="isOpen ? 'translate-x-0' : 'invisible -translate-x-full lg:visible lg:translate-x-0'"
 )
   .h-full.overflow-y-auto.w-full
@@ -46,8 +46,8 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
       span Some navigation information could not load.
       button.ml-1.font-semibold.text-sky-700(type="button" @click="retryNavigation()") Retry
     .px-5.pt-2.text-xs.text-red-700(v-if="pinError" role="alert") {{ pinError }}
-    ul.flex.flex-col.mt-4.pb-8(v-if="accessIdentity" aria-label="Main navigation")
-      li(v-for="item in visibleMenu" :key="menuKey(item)")
+    ul.tree.flex.flex-col.mt-3.pb-8(v-if="accessIdentity" aria-label="Main navigation")
+      li(:class="{ current: matchesSubmenuRoute(item) }" v-for="item in visibleMenu" :key="menuKey(item)")
         .flex.items-center
           component(
             :is="item.subMenu || !item.to ? 'button' : 'router-link'"
@@ -58,10 +58,10 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
             :aria-expanded="item.subMenu ? isSubmenuOpen(item) : undefined"
             @click="onPrimaryItemClick(item)"
           )
-            MinistryIcon.h-6.w-6.shrink-0(v-if="item.ministryIcon" :icon="item.ministryIcon")
-            svg.h-6.w-6.shrink-0(v-else aria-hidden="true" viewBox="0 0 24 24")
+            MinistryIcon.h-5.w-5.shrink-0(v-if="item.ministryIcon" :icon="item.ministryIcon")
+            svg.h-5.w-5.shrink-0(v-else aria-hidden="true" viewBox="0 0 24 24")
               path(fill="currentColor" :d="item.svgIcon")
-            span.ml-2.flex-1.text-left {{ item.name }}
+            span.ml-2.min-w-0.break-words.flex-1.text-left {{ item.name }}
             span.rounded-full.bg-sky-100.px-2.py-1.text-xs.font-semibold.text-sky-800(v-if="badgeCount(item.to?.name)" :aria-label="badgeLabel(item.to?.name)") {{ badgeCount(item.to?.name) }}
             svg.h-5.w-5.shrink-0(v-if="item.subMenu" aria-hidden="true" :class="isSubmenuOpen(item) ? 'rotate-180' : ''" viewBox="0 0 24 24")
               path(fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z")
@@ -72,16 +72,16 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
           )
             svg.size-4(viewBox="0 0 24 24" fill="currentColor" aria-hidden="true")
               path(d="M16 3v2h-1v6l3 3v2h-5v5h-2v-5H6v-2l3-3V5H8V3z")
-        ul(v-if="item.subMenu && isSubmenuOpen(item)")
+        ul(:aria-label="item.name" :class="{ branch: item.shortcut }" v-if="item.subMenu && isSubmenuOpen(item)")
           li(v-for="subItem in item.subMenu" :key="subItem.key || subItem.name")
             template(v-if="subItem.subMenu")
               .flex.items-center
-                button.flex.min-w-0.flex-1.items-center.gap-2.py-2.pl-10.pr-1.text-left.text-sm.text-gray-700(
+                button.flex.min-w-0.flex-1.items-center.gap-2.py-2.pl-5.pr-1.text-left.text-sm.text-gray-700(
                   type="button" class="hover:bg-gray-50"
                   :aria-expanded="isNestedOpen(subItem)" @click="toggleNested(subItem)"
                 )
                   MinistryIcon.size-4.shrink-0(:icon="subItem.ministryIcon")
-                  span.flex-1.break-words {{ subItem.name }}
+                  span.min-w-0.flex-1.break-words {{ subItem.name }}
                   svg.size-4.shrink-0(viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" :class="isNestedOpen(subItem) ? 'rotate-90' : ''")
                     path(d="m9 6 6 6-6 6")
                 button.mr-2.grid.size-9.shrink-0.place-items-center.rounded-md(
@@ -93,7 +93,7 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
                 )
                   svg.size-4(viewBox="0 0 24 24" :fill="isPinned(subItem.key) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true")
                     path(d="M16 3v2h-1v6l3 3v2h-5v5h-2v-5H6v-2l3-3V5H8V3z")
-              ul.ml-12.border-l.border-slate-200(v-if="isNestedOpen(subItem)")
+              ul.branch(:aria-label="subItem.name" v-if="isNestedOpen(subItem)")
                 li(v-for="leaf in subItem.subMenu" :key="leaf.key || leaf.name")
                   router-link.block.py-2.pl-4.pr-2.text-sm.text-gray-600.no-underline(
                     class="hover:bg-gray-50 hover:text-gray-900"
@@ -101,12 +101,12 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
                   ) {{ leaf.name }}
             router-link.flex.items-center.text-gray-600.no-underline.py-2(
               v-else
-              class="px-5 sm:px-6 text-sm hover:bg-gray-50 hover:text-gray-900"
+              class="px-2 text-sm hover:bg-gray-50 hover:text-gray-900"
               :to="subItem.to"
               active-class="!text-sky-700 bg-sky-50"
               @click="close()"
             )
-              span.ml-8.font-normal {{ subItem.name }}
+              span(:class="item.shortcut ? 'ml-2' : 'ml-7'") {{ subItem.name }}
 </template>
 
 <script setup>
@@ -226,7 +226,7 @@ const useFallbackLogo = () => {
   logoSrc.value = flockiLogo
 }
 
-const menuItemClass = "flex items-center gap-0 px-5 sm:px-6 py-2.5 w-full text-sm font-medium text-gray-700 no-underline transition-colors hover:bg-gray-50 hover:text-gray-900"
+const menuItemClass = "flex items-center min-w-0 px-3 py-2 w-full text-sm font-medium text-gray-700 no-underline transition-colors hover:bg-gray-50 hover:text-gray-900"
 
 const { visibleMenu, menuReady, navigationError, retryFailedNavigation, isPinned, togglePin, saving, orderState, pinError } = useNavigationMenu()
 
@@ -274,3 +274,20 @@ const onPrimaryItemClick = (item) => {
   close()
 }
 </script>
+
+<style scoped>
+.flocki-sidebar { width: min(100%, var(--spacing-menu)); }
+.tree { padding-inline: 8px; gap: 2px; }
+.tree a, .tree button { border-radius: 8px; overflow-wrap: anywhere; }
+.tree > .current > div > button:first-child,
+.tree button[aria-expanded="true"] { font-weight: 600; color: var(--color-ink); background: #f1f5f9; }
+.branch { margin: 3px 0 6px 28px; padding-left: 8px; border-left: 2px solid #cbd5e1; }
+.tree a[aria-current="page"] { background: #e5f3ff; font-weight: 600; box-shadow: inset 3px 0 var(--color-brand); }
+.tree :focus-visible { outline: 2px solid var(--color-brand); outline-offset: 1px; }
+@media (max-width: 1023px) {
+  .tree a, .tree button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .flocki-sidebar { transition: none; }
+}
+</style>
