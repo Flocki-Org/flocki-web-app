@@ -15,7 +15,7 @@ const groupsPage=location.search.includes('Groups')
 const root=groupsPage?Groups:Roster
 const routes=['ministry','ministries','ministry-schedule','ministry-rosters','ministry-events','ministry-tasks','group','person'].map(name=>({name,path:'/'+name+'/:id?',component:root}))
 const router=createRouter({history:createMemoryHistory(),routes})
-setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:['departments.view','departments.edit','groups.view','people.view'].map(permission=>({permission,scope:'global'})),ledMinistryIds:[1],superadmin:false})
+setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:['departments.view','departments.edit','groups.view','people.view'].map(permission=>({permission,scope:'global'})),ledMinistryIds:[1],superadmin:!location.search.includes("Pinned")})
 const members=['Lindiwe Dube','James Adams','Grace Jacobs','Michael Smith','Ruth Adams','David Martin','Sarah Naidoo','Sipho Peters','Ben Wilson'].map((name,i)=>({personId:i+1,firstName:name.split(' ')[0],lastName:name.split(' ')[1]}))
 const groups=['Welcome team','Refreshments','Guest follow-up','All Hospitality Members'].map((name,i)=>({id:i+1,name,automatic:i===3,rosterable:i<2,members:i===3?members:members.slice(i*3,i*3+3)}))
 const ministry={id:1,name:'Hospitality',ministryType:'custom',ministryTypeLabel:'Welcome and guest care',active:true,groups,members,rosterEnabled:true,tasksEnabled:true}
@@ -36,6 +36,7 @@ function register(items){
   }
 }
 register(defaultMenu)
+if(!router.hasRoute('sermons'))router.addRoute({name:'sermons',path:'/sermons',component:root})
 const pinned=location.search.includes('Pinned')
 axios.get=async path=>({data:path==='/navigation/pinned-ministries'?[{id:1,name:'Hospitality',overview:true,ministryType:'custom',roster:true,tasks:true,groups:[]}]:path==='/navigation/menu-order'?{sections:pinned?[{key:'ministry-1',pinned:true,children:[]}]:[]}: {count:0,items:[]}})
 const app=createApp({setup(){
@@ -58,8 +59,11 @@ setTimeout(()=>{
       const windowBar=document.querySelector('.roster-window')
       if(windowBar.scrollWidth>windowBar.clientWidth+1)return
     }
+    const labels = Array.from(document.querySelectorAll('aside .group-heading'), el => el.textContent)
+    if(labels.join('/') !== 'Personal/Church/Administration')return
     const current=document.querySelector('aside .branch[aria-label="Hospitality"] a[aria-current="page"]')
     if(current?.textContent.trim()!==(groupsPage?'Groups':'Roster'))return
+    if(current.closest('.sidebar-group')?.querySelector('h2')?.textContent!=='Church')return
     if(pinned&&!document.querySelector('aside [aria-label="Unpin Hospitality"]'))return
     document.body.dataset.test='passed'
   },200)

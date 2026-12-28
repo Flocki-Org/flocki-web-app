@@ -231,3 +231,28 @@ export function mergeMenuOrder(saved: SectionOrder[], visible: MenuSection[]): S
     ...(old.get(key)?.pinned !== undefined ? { pinned: old.get(key)!.pinned } : {}),
   }))
 }
+
+function sidebarLabel(item: MenuSection) {
+  switch (sectionKey(item)) {
+    case 'dashboard':
+    case 'my-tasks':
+    case 'my-assignments':
+      return 'Personal'
+    case 'settings':
+    case 'website':
+      return 'Administration'
+    default:
+      return 'Church'
+  }
+}
+
+const sidebarGroupOrder = ['Personal', 'Church', 'Administration'] as const
+
+// Always show Personal, then Church, then Administration. Saved order and pins
+// still decide the order of links inside each of those sections.
+export function groupSidebarItems(items: MenuSection[]) {
+  return sidebarGroupOrder.flatMap(label => {
+    const grouped = items.filter(item => sidebarLabel(item) === label)
+    return grouped.length ? [{ id: 'sidebar-' + label.toLowerCase(), label, items: grouped }] : []
+  })
+}

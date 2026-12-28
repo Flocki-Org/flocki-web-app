@@ -20,9 +20,11 @@ it('keeps the ministry Groups and Roster links under Worship without the old Wor
   const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
   const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
   await flushPromises()
-  const worship = view.findAll('ul[aria-label="Main navigation"] > li').find(row => row.find('[aria-expanded="true"]').exists() && row.get('[aria-expanded="true"]').text() === 'Worship')
+  const worship = view.findAll('[aria-label="Main navigation"] ul.tree > li').find(row => row.find('[aria-expanded="true"]').exists() && row.get('[aria-expanded="true"]').text() === 'Worship')
   expect(worship).toBeDefined()
-  expect(view.get('ul[aria-label="Main navigation"] > li:first-child > div > button').text()).toBe('Worship')
+  expect(view.get('[aria-label="Main navigation"] ul.tree > li:first-child').text()).toBe('Dashboard')
+  expect(view.findAll('.group-heading').map(heading => heading.text())).toEqual(['Personal', 'Church', 'Administration'])
+  expect(worship!.element.closest('.sidebar-group')?.querySelector('h2')?.textContent).toBe('Church')
   const links = worship!.findAllComponents(RouterLinkStub).map(link => ({ text: link.text(), to: link.props('to') }))
   expect(links[0]?.text).toBe('Roster')
   expect(links.filter(link => link.text === 'Groups')).toEqual([{
@@ -45,7 +47,7 @@ it('toggles section buttons without closing the drawer, and keeps Venues only un
   const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
   const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
   await flushPromises()
-  const sections = view.findAll('ul[aria-label="Main navigation"] > li')
+  const sections = view.findAll('[aria-label="Main navigation"] ul.tree > li')
   const section = (title: string) => sections.find(row => row.find('button').exists() && row.get('button').text() === title)!
   for (const name of ['People', 'Ministries', 'Events', 'Services', 'Settings']) {
     const heading = section(name).get('button')
@@ -76,7 +78,7 @@ it('renders a pinned ministry by stable type, with custom icon overrides intact'
   const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
   const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
   await flushPromises()
-  const row = (name: string) => view.findAll('ul[aria-label="Main navigation"] > li').find(item => item.find('button').exists() && item.get('button').text() === name)!
+  const row = (name: string) => view.findAll('[aria-label="Main navigation"] ul.tree > li').find(item => item.find('button').exists() && item.get('button').text() === name)!
   expect(row('Sunday welcome').get('ministry-icon-stub').attributes('icon')).toBe('coffee')
   expect(row('Facilities').get('ministry-icon-stub').attributes('icon')).toBe('heart')
   view.unmount()
@@ -148,7 +150,9 @@ it('renders permitted basic links immediately and retries the startup 503s witho
     expect(view.text()).toContain('Loading additional navigation')
     await vi.advanceTimersByTimeAsync(1000)
     await flushPromises()
-    expect(view.get('[aria-label="Main navigation"] > li:first-child').text()).toBe('Youth ministry')
+    expect(view.get('[aria-label="Main navigation"] ul.tree > li:first-child').text()).toBe('Dashboard')
+    expect(view.findAll('.group-heading').map(heading => heading.text())).toEqual(['Personal', 'Church', 'Administration'])
+    expect(view.text()).toContain('Youth ministry')
     expect(view.get('[aria-label="2 assignments awaiting reply"]').text()).toBe('2')
     expect(view.get('[aria-label="2 attendance registers outstanding"]').text()).toBe('2')
     expect(view.get('[aria-label="2 tasks outstanding"]').text()).toBe('2')
@@ -207,7 +211,7 @@ it('keeps unpinned ministries nested; pins and unpins a shortcut without losing 
   const Shell = defineComponent({ setup() { provideNavigationMenu(); return () => h(MainSidebar) } })
   const view = mount(Shell, { global: { stubs: { RouterLink: RouterLinkStub, MinistryIcon: true } } })
   await flushPromises()
-  const top = () => view.findAll('ul[aria-label="Main navigation"] > li')
+  const top = () => view.findAll('[aria-label="Main navigation"] ul.tree > li')
   expect(top().some(row => row.find('button').exists() && row.get('button').text() === 'Bible Study')).toBe(false)
   const root = top().find(row => row.find('button').exists() && row.get('button').text() === 'Ministries')!
   await root.get('button').trigger('click')

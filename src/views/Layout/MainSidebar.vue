@@ -46,73 +46,76 @@ aside.fixed.top-0.bottom-0.left-0.z-50.flex.flex-col.transition-transform.durati
       span Some navigation information could not load.
       button.ml-1.font-semibold.text-sky-700(type="button" @click="retryNavigation()") Retry
     .px-5.pt-2.text-xs.text-red-700(v-if="pinError" role="alert") {{ pinError }}
-    ul.tree.flex.flex-col.mt-3.pb-8(v-if="accessIdentity" aria-label="Main navigation")
-      li(:class="{ current: matchesSubmenuRoute(item) }" v-for="item in visibleMenu" :key="menuKey(item)")
-        .flex.items-center
-          component(
-            :is="item.subMenu || !item.to ? 'button' : 'router-link'"
-            :type="item.subMenu || !item.to ? 'button' : undefined"
-            :class="menuItemClass"
-            :to="item.subMenu ? undefined : item.to"
-            :exact-active-class="item.subMenu ? '' : '!text-sky-700 bg-sky-50'"
-            :aria-expanded="item.subMenu ? isSubmenuOpen(item) : undefined"
-            @click="onPrimaryItemClick(item)"
-          )
-            MinistryIcon.h-5.w-5.shrink-0(v-if="item.ministryIcon" :icon="item.ministryIcon")
-            svg.h-5.w-5.shrink-0(v-else aria-hidden="true" viewBox="0 0 24 24")
-              path(fill="currentColor" :d="item.svgIcon")
-            span.ml-2.min-w-0.break-words.flex-1.text-left {{ item.name }}
-            span.rounded-full.bg-sky-100.px-2.py-1.text-xs.font-semibold.text-sky-800(v-if="badgeCount(item.to?.name)" :aria-label="badgeLabel(item.to?.name)") {{ badgeCount(item.to?.name) }}
-            svg.h-5.w-5.shrink-0(v-if="item.subMenu" aria-hidden="true" :class="isSubmenuOpen(item) ? 'rotate-180' : ''" viewBox="0 0 24 24")
-              path(fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z")
-          button.mr-2.grid.size-9.shrink-0.place-items-center.rounded-md.text-sky-700(
-            v-if="item.shortcut"
-            type="button" :aria-label="'Unpin ' + item.name" :title="'Unpin ' + item.name"
-            :disabled="saving || orderState !== 'ready'" class="hover:bg-sky-50 disabled:opacity-40" @click="togglePin(menuKey(item))"
-          )
-            svg.size-4(viewBox="0 0 24 24" fill="currentColor" aria-hidden="true")
-              path(d="M16 3v2h-1v6l3 3v2h-5v5h-2v-5H6v-2l3-3V5H8V3z")
-        ul(:aria-label="item.name" :class="{ branch: item.shortcut }" v-if="item.subMenu && isSubmenuOpen(item)")
-          li(v-for="subItem in item.subMenu" :key="subItem.key || subItem.name")
-            template(v-if="subItem.subMenu")
-              .flex.items-center
-                button.flex.min-w-0.flex-1.items-center.gap-2.py-2.pl-5.pr-1.text-left.text-sm.text-gray-700(
-                  type="button" class="hover:bg-gray-50"
-                  :aria-expanded="isNestedOpen(subItem)" @click="toggleNested(subItem)"
+    nav.sidebar-groups(v-if="accessIdentity" aria-label="Main navigation")
+      .sidebar-group(v-for="group in navigationGroups" :key="group.id")
+        h2.group-heading(:id="group.id") {{ group.label }}
+        ul.tree.flex.flex-col(:aria-labelledby="group.id")
+          li(:class="{ current: matchesSubmenuRoute(item) }" v-for="item in group.items" :key="menuKey(item)")
+            .flex.items-center
+              component(
+                :is="item.subMenu || !item.to ? 'button' : 'router-link'"
+                :type="item.subMenu || !item.to ? 'button' : undefined"
+                :class="menuItemClass"
+                :to="item.subMenu ? undefined : item.to"
+                :exact-active-class="item.subMenu ? '' : '!text-sky-700 bg-sky-50'"
+                :aria-expanded="item.subMenu ? isSubmenuOpen(item) : undefined"
+                @click="onPrimaryItemClick(item)"
+              )
+                MinistryIcon.h-5.w-5.shrink-0(v-if="item.ministryIcon" :icon="item.ministryIcon")
+                svg.h-5.w-5.shrink-0(v-else aria-hidden="true" viewBox="0 0 24 24")
+                  path(fill="currentColor" :d="item.svgIcon")
+                span.ml-2.min-w-0.break-words.flex-1.text-left {{ item.name }}
+                span.rounded-full.bg-sky-100.px-2.py-1.text-xs.font-semibold.text-sky-800(v-if="badgeCount(item.to?.name)" :aria-label="badgeLabel(item.to?.name)") {{ badgeCount(item.to?.name) }}
+                svg.h-5.w-5.shrink-0(v-if="item.subMenu" aria-hidden="true" :class="isSubmenuOpen(item) ? 'rotate-180' : ''" viewBox="0 0 24 24")
+                  path(fill="currentColor" d="M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z")
+              button.mr-2.grid.size-9.shrink-0.place-items-center.rounded-md.text-sky-700(
+                v-if="item.shortcut"
+                type="button" :aria-label="'Unpin ' + item.name" :title="'Unpin ' + item.name"
+                :disabled="saving || orderState !== 'ready'" class="hover:bg-sky-50 disabled:opacity-40" @click="togglePin(menuKey(item))"
+              )
+                svg.size-4(viewBox="0 0 24 24" fill="currentColor" aria-hidden="true")
+                  path(d="M16 3v2h-1v6l3 3v2h-5v5h-2v-5H6v-2l3-3V5H8V3z")
+            ul(:aria-label="item.name" :class="{ branch: item.shortcut }" v-if="item.subMenu && isSubmenuOpen(item)")
+              li(v-for="subItem in item.subMenu" :key="subItem.key || subItem.name")
+                template(v-if="subItem.subMenu")
+                  .flex.items-center
+                    button.flex.min-w-0.flex-1.items-center.gap-2.py-2.pl-5.pr-1.text-left.text-sm.text-gray-700(
+                      type="button" class="hover:bg-gray-50"
+                      :aria-expanded="isNestedOpen(subItem)" @click="toggleNested(subItem)"
+                    )
+                      MinistryIcon.size-4.shrink-0(:icon="subItem.ministryIcon")
+                      span.min-w-0.flex-1.break-words {{ subItem.name }}
+                      svg.size-4.shrink-0(viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" :class="isNestedOpen(subItem) ? 'rotate-90' : ''")
+                        path(d="m9 6 6 6-6 6")
+                    button.mr-2.grid.size-9.shrink-0.place-items-center.rounded-md(
+                      type="button" :aria-label="(isPinned(subItem.key) ? 'Unpin ' : 'Pin ') + subItem.name"
+                      :title="(isPinned(subItem.key) ? 'Unpin ' : 'Pin ') + subItem.name"
+                      :aria-pressed="isPinned(subItem.key)" :disabled="saving || orderState !== 'ready'"
+                      :class="isPinned(subItem.key) ? 'text-sky-700 bg-sky-50' : 'text-slate-400 hover:text-sky-700 hover:bg-slate-50'"
+                      @click="togglePin(subItem.key)"
+                    )
+                      svg.size-4(viewBox="0 0 24 24" :fill="isPinned(subItem.key) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true")
+                        path(d="M16 3v2h-1v6l3 3v2h-5v5h-2v-5H6v-2l3-3V5H8V3z")
+                  ul.branch(:aria-label="subItem.name" v-if="isNestedOpen(subItem)")
+                    li(v-for="leaf in subItem.subMenu" :key="leaf.key || leaf.name")
+                      router-link.block.py-2.pl-4.pr-2.text-sm.text-gray-600.no-underline(
+                        class="hover:bg-gray-50 hover:text-gray-900"
+                        :to="leaf.to" active-class="!text-sky-700 bg-sky-50" @click="close()"
+                      ) {{ leaf.name }}
+                router-link.flex.items-center.text-gray-600.no-underline.py-2(
+                  v-else
+                  class="px-2 text-sm hover:bg-gray-50 hover:text-gray-900"
+                  :to="subItem.to"
+                  active-class="!text-sky-700 bg-sky-50"
+                  @click="close()"
                 )
-                  MinistryIcon.size-4.shrink-0(:icon="subItem.ministryIcon")
-                  span.min-w-0.flex-1.break-words {{ subItem.name }}
-                  svg.size-4.shrink-0(viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" :class="isNestedOpen(subItem) ? 'rotate-90' : ''")
-                    path(d="m9 6 6 6-6 6")
-                button.mr-2.grid.size-9.shrink-0.place-items-center.rounded-md(
-                  type="button" :aria-label="(isPinned(subItem.key) ? 'Unpin ' : 'Pin ') + subItem.name"
-                  :title="(isPinned(subItem.key) ? 'Unpin ' : 'Pin ') + subItem.name"
-                  :aria-pressed="isPinned(subItem.key)" :disabled="saving || orderState !== 'ready'"
-                  :class="isPinned(subItem.key) ? 'text-sky-700 bg-sky-50' : 'text-slate-400 hover:text-sky-700 hover:bg-slate-50'"
-                  @click="togglePin(subItem.key)"
-                )
-                  svg.size-4(viewBox="0 0 24 24" :fill="isPinned(subItem.key) ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true")
-                    path(d="M16 3v2h-1v6l3 3v2h-5v5h-2v-5H6v-2l3-3V5H8V3z")
-              ul.branch(:aria-label="subItem.name" v-if="isNestedOpen(subItem)")
-                li(v-for="leaf in subItem.subMenu" :key="leaf.key || leaf.name")
-                  router-link.block.py-2.pl-4.pr-2.text-sm.text-gray-600.no-underline(
-                    class="hover:bg-gray-50 hover:text-gray-900"
-                    :to="leaf.to" active-class="!text-sky-700 bg-sky-50" @click="close()"
-                  ) {{ leaf.name }}
-            router-link.flex.items-center.text-gray-600.no-underline.py-2(
-              v-else
-              class="px-2 text-sm hover:bg-gray-50 hover:text-gray-900"
-              :to="subItem.to"
-              active-class="!text-sky-700 bg-sky-50"
-              @click="close()"
-            )
-              span(:class="item.shortcut ? 'ml-2' : 'ml-7'") {{ subItem.name }}
+                  span(:class="item.shortcut ? 'ml-2' : 'ml-7'") {{ subItem.name }}
 </template>
 
 <script setup>
 import { computed, ref, watch, watchEffect, onMounted, onUnmounted } from 'vue'
 import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
-import { sectionKey as menuKey } from '@/utils/sidebarMenu'
+import { sectionKey as menuKey, groupSidebarItems } from '@/utils/sidebarMenu'
 import { useNavigationMenu } from '@/composables/useNavigationMenu'
 import { accessIdentity, canOpenRoute } from '@/accessSession'
 import { useRoute } from 'vue-router'
@@ -230,6 +233,8 @@ const menuItemClass = "flex items-center min-w-0 px-3 py-2 w-full text-sm font-m
 
 const { visibleMenu, menuReady, navigationError, retryFailedNavigation, isPinned, togglePin, saving, orderState, pinError } = useNavigationMenu()
 
+const navigationGroups = computed(() => groupSidebarItems(visibleMenu.value))
+
 watch(() => accessIdentity.value?.user.id, () => openSubmenus.value.clear(), { flush: 'sync' })
 const isSubmenuOpen = (item) => openSubmenus.value.get(menuKey(item)) === true
 
@@ -277,6 +282,21 @@ const onPrimaryItemClick = (item) => {
 
 <style scoped>
 .flocki-sidebar { width: min(100%, var(--spacing-menu)); }
+.sidebar-groups { padding: 14px 0 32px; }
+.sidebar-group + .sidebar-group { margin-top: 12px; }
+.group-heading {
+  margin: 0 18px 5px;
+  color: #52677f;
+  font-size: 11px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.sidebar-group + .sidebar-group .group-heading {
+  border-top: 1px solid #e2e8f0;
+  padding-top: 12px;
+}
 .tree { padding-inline: 8px; gap: 2px; }
 .tree a, .tree button { border-radius: 8px; overflow-wrap: anywhere; }
 .tree > .current > div > button:first-child,
