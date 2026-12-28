@@ -98,11 +98,11 @@ async function save() {
 <template>
   <main class="app-page">
     <div class="app-page-section">
-      <div class="mx-auto max-w-3xl">
-        <header class="mb-5 sm:mb-7">
-          <p class="mb-1 text-xs font-semibold uppercase tracking-widest text-sky-800">Settings</p>
-          <h1 class="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Menu order</h1>
-          <p class="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">Drag the handles or use the arrows to reorder your sidebar. Open Ministries to organise individual ministries and their links. Pin a ministry in the sidebar or here to add a shortcut. Only your menu changes.</p>
+      <div class="max-w-3xl">
+        <header class="mb-5">
+          <p class="app-settings-label">Settings</p>
+          <h1>Menu order</h1>
+          <p class="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">Drag or use the arrows to reorder items. Expand Ministries to pin shortcuts or move links. Only your menu changes.</p>
         </header>
 
         <p v-if="!menuReady" class="text-sm text-slate-600" role="status">Loading your menu…</p>

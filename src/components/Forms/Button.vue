@@ -17,9 +17,10 @@ defineProps({
 </script>
 
 <template lang="pug">
-button.inline-flex.items-center.justify-center.rounded-md.text-sm.cursor-pointer.transition-colors(
+button.inline-flex.items-center.justify-center.rounded-lg.text-sm.cursor-pointer.transition-colors(
   :type="type"
-  :class="{ 'font-medium text-white px-3.5 py-2 shadow-sm': !stealth, 'bg-sky-400 cursor-default': showLoader && !stealth, 'bg-sky-600 hover:bg-sky-700': !showLoader && !stealth, 'font-medium text-gray-500 hover:bg-gray-100 hover:text-gray-700 px-3 py-2': stealth }"
+  :aria-busy="showLoader || undefined"
+  :class="{ 'app-action-primary': !stealth, 'cursor-wait': showLoader && !stealth, 'font-medium text-muted hover:bg-gray-100 hover:text-gray-700 px-3 py-2': stealth }"
 )
   svg.mr-2.w-4.h-4.animate-spin.fill-sky-500(
     :class="{ 'hidden': !showLoader, 'fill-sky-300 text-white': showLoader }"

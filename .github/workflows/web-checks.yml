@@ -34,6 +34,36 @@ jobs:
         run: npm run test:unit -- --run
       - name: Type-check and build
         run: npm run build
+      - name: Check shared page layouts
+        if: contains(github.head_ref, 'ui-review')
+        run: |
+          mkdir review
+          npm run dev -- --host 127.0.0.1 > /tmp/review.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:5173/tests
+          curl -fsS --retry 10 --retry-connrefused "$url/dashboard.html" >/dev/null
+          failed=0
+          for pair in Dashboard:dashboard People:all-people Person:profile-details Groups:shell Roster:shell Planner:planner Church:settings Order:settings Categories:all-people; do
+            name=${pair%:*}
+            page="$url/${pair#*:}.html?review&$name"
+            if [[ $name == Categories ]]; then page="$page&category"; fi
+            for width in 390 1440; do
+              height=1200
+              if [[ $width == 390 ]]; then height=1740; fi
+              echo "$name $width"
+              chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$width,$height --virtual-time-budget=8000"
+              $chrome --screenshot="review/$name-$width.png" --dump-dom "$page" > /tmp/review-dom
+              grep -q 'data-test="passed"' /tmp/review-dom || { echo "Layout failed $name $width"; tail -c 350 /tmp/review-dom; failed=1; }
+            done
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.head_ref, 'ui-review')
+        with:
+          name: review
+          path: review/*.png
+          retention-days: 3
       - name: Check shell layouts
         if: contains(github.head_ref, 'shell')
         run: |

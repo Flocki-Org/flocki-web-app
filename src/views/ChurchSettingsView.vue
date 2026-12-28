@@ -214,9 +214,10 @@ onUnmounted(() => {
   <main class="app-page">
     <header class="app-page-header">
       <div>
+        <p class="app-settings-label">Settings</p>
         <h1>Church details</h1>
         <p class="mt-1 text-sm text-slate-600">
-          Manage your church profile, contact information and location.
+          Manage contact details, location and the logo shown in Flocki.
         </p>
       </div>
     </header>
@@ -235,7 +236,7 @@ onUnmounted(() => {
         >
           <div class="space-y-5 min-w-0">
             <section class="app-panel app-panel-pad py-5 space-y-4">
-              <h2>Church profile</h2>
+              <h2 class="app-settings-section">Church profile</h2>
               <label class="block"
                 ><span class="app-label">Church name</span
                 ><input
@@ -281,13 +282,13 @@ onUnmounted(() => {
               /></label>
             </section>
             <section class="app-panel app-panel-pad py-5 space-y-3">
-              <h2>Church location</h2>
+              <h2 class="app-settings-section">Church location</h2>
               <AddressEntry v-if="addressAllowed" :key="editorKey" v-model="address" />
               <p v-else class="text-sm text-slate-600">{{ formattedAddress }}</p>
             </section>
           </div>
           <section class="app-panel app-panel-pad py-5 space-y-4">
-            <h2>Church logo</h2>
+            <h2 class="app-settings-section">Church logo</h2>
             <div class="grid h-40 place-items-center rounded-lg border border-slate-200 bg-white">
               <img
                 v-if="preview || (church.logoImage && !broken)"

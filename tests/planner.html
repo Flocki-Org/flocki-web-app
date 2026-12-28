@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Planner review</title></head><body style="background:#f5f6f8"><div id="app"></div>
+<script type="module">
+import {createApp} from 'vue'
+import {createRouter,createMemoryHistory} from 'vue-router'
+import {createPinia} from 'pinia'
+import {createORM} from 'pinia-orm'
+import {axios} from '/src/axios.ts'
+import {eventsApi} from '/src/api/events.ts'
+import {setAccessIdentity} from '/src/accessSession.ts'
+import Planner from '/src/views/Events/ServicePlanView.vue'
+import '/src/assets/base.css'
+axios.get=async()=>({data:[]})
+setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:[{permission:'services.view',scope:'global'}],superadmin:false})
+const occurrence={title:'Sunday Service',date:'2027-01-03',originalDate:'2027-01-03',seriesId:1,startTime:'09:00',endTime:'10:30',status:'scheduled',eventType:{name:'Service'}}
+eventsApi.plan=async()=>({occurrence,canEdit:false,canEditSongs:false,status:'draft',serviceLeader:{id:1,name:'Michael Dube'},rosterCoverage:[],rosterDuties:[],editableSongGroupIds:[],items:['Welcome','Announcements','Music','Community notices','Closing'].map((title,i)=>({id:i+1,title,itemType:'custom',durationMinutes:[5,8,20,4,5][i],position:i}))})
+const router=createRouter({history:createMemoryHistory(),routes:[{name:'service-plan',path:'/services/:seriesId/:date',component:Planner},{name:'services',path:'/services',component:Planner}]})
+await router.push('/services/1/2027-01-03')
+import {withShell,review} from './review-shell.js'
+const app=createApp(withShell(Planner,router))
+app.use(createPinia().use(createORM())).use(router).provide('axios',axios)
+app.mount('#app')
+setTimeout(()=>{
+  if(document.body.innerText.includes('Announcements') && document.documentElement.scrollWidth<=innerWidth) document.body.dataset.test='passed'
+},1200)
+</script></body></html>

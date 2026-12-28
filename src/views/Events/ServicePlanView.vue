@@ -1295,11 +1295,11 @@ const printPlan = () => window.print()
         :can-edit="fullEditor" :saving="saving" @updated="updateLeader"
         @use-rostered-reader="({ item, dutyId }) => useRosteredReader(item, dutyId)"
         @open-item="revealPlanItem" />
-      <section v-if="!isTemplate && plan" class="rounded-xl border border-indigo-200 border-l-4 border-l-indigo-500 bg-indigo-50/40 p-4 sm:p-5" aria-label="Sermon and service theme">
+      <section v-if="!isTemplate && plan" class="app-panel px-4" :class="mainSermon ? 'py-4' : 'py-2.5'" aria-label="Sermon and service theme">
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div class="min-w-0">
-            <p class="mb-1 text-xs font-bold uppercase tracking-widest text-indigo-800">Sermon</p>
-            <h2 class="break-words text-xl font-bold text-slate-900 sm:text-2xl">{{ mainSermon?.title?.trim() || (mainSermon?.scriptureReference?.trim() ? 'Sermon passage' : 'No sermon details yet') }}</h2>
+            <p v-if="mainSermon" class="mb-1 text-xs font-semibold uppercase tracking-widest text-sky-800">Sermon</p>
+            <h2 class="break-words" :class="mainSermon ? 'text-xl font-semibold text-ink' : 'text-sm font-medium text-muted'">{{ mainSermon?.title?.trim() || (mainSermon?.scriptureReference?.trim() ? 'Sermon passage' : 'No sermon details yet') }}</h2>
             <p v-if="mainSermon?.scriptureReference?.trim()" class="mt-1 break-words font-semibold text-indigo-800">{{ mainSermon.scriptureReference }}</p>
             <button v-if="fullEditor" type="button" class="mt-1 text-sm font-semibold text-indigo-700" @click="editSermon">{{ mainSermon ? 'Edit in sermon row ↓' : '+ Add sermon details' }}</button>
             <div v-if="mainSermon?.sermonId" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
