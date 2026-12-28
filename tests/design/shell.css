@@ -27,3 +27,20 @@
 .hamb{display:none}
 @media(max-width:1023px){.review{--rail:0px}.concept aside{display:none}.hamb{display:block}}
 @media(max-width:700px){.concept header{height:54px;padding:0 16px;gap:12px}.concept .lookup{width:auto;padding:0;background:none}.lookup span{display:none}.trail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}.review #app .app-page{--spacing-main-lr:16px;--spacing-main-tb:18px}.review #app h1{font-size:21px}.concept i{flex-shrink:0}}
+
+.concept .branch {margin:2px 0;font-size:14px;color:#42546a}
+.branch summary,.branch span,.branch a {display:flex;align-items:center;min-height:35px;padding:0 10px;list-style:none;text-decoration:none;color:inherit;border-radius:7px}
+.branch summary {cursor:pointer;font-weight:600;color:#1b354d}
+.branch summary::-webkit-details-marker{display:none}
+.branch summary::after {content:'';margin-left:auto;width:6px;height:6px;border:solid #56758d;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg)}
+.branch details[open]>summary::after,.branch[open]>summary::after{transform:rotate(45deg)}
+.branch>summary{background:#eef6fe;color:#095e96}
+.branch>summary::before{content:'◇';font-size:21px;margin-right:10px}
+.branch>span,.branch details{margin-left:20px;font-size:13px}
+.branch details{border-left:1px solid #d8e2ec;padding-left:6px}
+.branch details>summary{font-size:14px}
+.branch details>a,.branch details>span{margin-left:16px;padding-left:15px}
+.branch a:hover,.branch summary:hover{background:#f2f6fa}
+.branch a[aria-current]{background:#e1f0ff;color:#035e98;font-weight:650;box-shadow:inset 3px 0 #0875bb}
+.concept .hamb{background:none;border:0;padding:5px}
+@media(max-width:1023px){.concept.opened aside{display:block;position:fixed;top:54px;bottom:0;left:0;width:240px;z-index:50;box-shadow:8px 8px 24px #14283a26}}
