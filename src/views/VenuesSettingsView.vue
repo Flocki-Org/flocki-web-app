@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import './Events/eventDirectory.css'
 import { computed, onMounted, ref } from 'vue'
 import { axios } from '@/axios'
 import { hasPermission } from '@/accessSession'
@@ -7,6 +8,9 @@ import VenueEditor from '@/components/venues/VenueEditor.vue'
 import { CHURCH_VENUE_ID, ONLINE_VENUE_ID, venueSourceLabel, type Venue } from '@/api/venues'
 
 const venues = ref<Venue[]>([])
+const search = ref('')
+const visible = computed(() => venues.value.filter(v => [v.name, v.address, venueSourceLabel[v.addressSource]]
+  .some(value => value?.toLowerCase().includes(search.value.trim().toLowerCase()))))
 const loading = ref(false)
 const loadError = ref(false)
 const editor = ref(false)
@@ -41,7 +45,7 @@ function savedVenue(venue: Venue) {
 </script>
 
 <template>
-  <main class="app-page px-main-lr">
+  <main class="app-page px-main-lr event-directory">
     <div class="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold text-slate-900">Venues</h1>
@@ -56,13 +60,22 @@ function savedVenue(venue: Venue) {
     <p v-else-if="loadError" class="text-sm text-rose-700" role="alert">
       Could not load venues. <button type="button" class="underline" @click="load">Try again</button>
     </p>
-    <ul v-else class="grid gap-3 sm:grid-cols-2">
+    <div v-else class="app-panel">
+      <div class="event-tools">
+        <input v-model="search" type="text" class="app-field max-w-md" aria-label="Search venues" placeholder="Search by venue, address or source" />
+        <p class="text-sm text-slate-500">{{ visible.length }} {{ visible.length === 1 ? 'venue' : 'venues' }}</p>
+      </div>
+      <p v-if="!visible.length" class="app-empty-state">{{ search ? 'No matching venues.' : 'No venues yet.' }}</p>
+      <ul>
       <li
-        v-for="venue in venues"
+        v-for="venue in visible"
         :key="venue.id"
-        class="flex items-start justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4"
+        class="flex items-center gap-4 border-t border-slate-100 p-4"
       >
-        <div class="min-w-0">
+        <span class="event-stamp" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>
+        </span>
+        <div class="min-w-0 grow">
           <p class="text-xs font-semibold uppercase tracking-wide text-sky-800">
             {{ venueSourceLabel[venue.addressSource] }}
           </p>
@@ -88,6 +101,7 @@ function savedVenue(venue: Venue) {
         >
       </li>
     </ul>
+    </div>
     <VenueEditor v-if="editor" :venue="editingVenue" @close="editor = false" @saved="savedVenue" />
   </main>
 </template>

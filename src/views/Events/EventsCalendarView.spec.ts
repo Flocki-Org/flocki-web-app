@@ -1,3 +1,4 @@
+import DialogComponent from '@/components/Widgets/Dialog.vue'
 import { flushPromises, mount, RouterLinkStub } from '@vue/test-utils'
 import { defineComponent, h, type PropType } from 'vue'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -12,6 +13,7 @@ vi.mock('@/api/events', async importOriginal => {
   return { ...actual, eventsApi: { create, occurrences, types: async () => [] } }
 })
 vi.mock('@/api/rosters', () => ({ rostersApi: { calendar: async () => [] } }))
+vi.mock('@/accessSession', () => ({ hasPermission: () => true, canOpenRoute: () => true }))
 vi.mock('@/axios', () => ({ axios: { get: async () => ({ data: { items: [] } }) } }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ query: {} }), useRouter: () => ({ push }) }))
 
@@ -86,5 +88,24 @@ it('keeps the calendar open with a saved notice when the series has no scheduled
   expect(occurrences).toHaveBeenCalledTimes(2)
   expect(view.get('[role="status"]').text()).toContain('Event saved, but there is no scheduled date to open.')
   expect(view.find('form').exists()).toBe(false)
+  view.unmount()
+})
+
+it('reveals a busy day without starting event creation and filters locally', async () => {
+  const date = (await import('dayjs')).default().format('YYYY-MM-DD')
+  occurrences.mockResolvedValue(Array.from({length: 5}, (_, i) => ({
+    key: String(i), seriesId: i+1, originalDate: date, date, title: 'Meeting ' + i, eventType: { name: 'Group' },
+  })))
+  const view = mount(EventsCalendarView, {
+    global: { stubs: { RouterLink: RouterLinkStub, Dialog: true, EventForm: true } },
+  })
+  await flushPromises()
+  expect(view.findAll('.calendar-entry')).toHaveLength(3)
+  await view.get('.more-events').trigger('click')
+  expect(view.findAll('.calendar-entry')).toHaveLength(5)
+  expect(view.getComponent(DialogComponent).props('show')).toBe(false)
+  await view.get('input[type="search"]').setValue('meeting 4')
+  expect(view.findAll('.calendar-entry')).toHaveLength(1)
+  expect(occurrences).toHaveBeenCalledTimes(1)
   view.unmount()
 })

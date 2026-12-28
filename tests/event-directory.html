@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Event directory checks</title>
+<style>body{background:#f5f6f8}#app .app-page{margin-left:0}</style></head>
+<body><div id="app"></div>
+<script type="module">
+import {createApp} from 'vue'
+import {createRouter,createMemoryHistory} from 'vue-router'
+import dayjs from 'dayjs'
+import {setAccessIdentity} from '/src/accessSession.ts'
+import {axios} from '/src/axios.ts'
+import {eventsApi} from '/src/api/events.ts'
+import {rostersApi} from '/src/api/rosters.ts'
+import Calendar from '/src/views/Events/EventsCalendarView.vue'
+import List from '/src/views/Events/EventListView.vue'
+import Types from '/src/views/Events/EventTypesView.vue'
+import Venues from '/src/views/VenuesSettingsView.vue'
+import '/src/assets/base.css'
+const view=location.search.slice(1)
+const root={Calendar,List,Types,Venues}[view]
+const routes=['events','event-list','event-types','venue-settings','event-occurrence'].map((name,i)=>({name,path:['/','/list','/types','/venues','/events/:seriesId/:date'][i],component:root}))
+const router=createRouter({history:createMemoryHistory(),routes})
+setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:[],superadmin:true})
+const venues=[
+  [0,'Main auditorium','church','Rose Street, Midrand'],
+  [1,'Community hall','manual','21 Park Road, Halfway Gardens'],
+  [2,'The Dube home','person',''],
+  [3,'Youth centre','manual','15 Garden Road, Noordwyk'],
+  [-1,'Online meeting','online','']
+].map(([id,name,addressSource,address])=>({id,name,addressSource,address}))
+const types=['Service','Bible study','Youth','Training','Community'].map((name,i)=>({
+  id:i+1,name,colour:['#0284c7','#0d9488','#805aca','#d97706','#db5272'][i],hasOrderOfService:i===0,tracksAttendance:i<3,defaultLocation:i===1?'address':'church',active:true,ministryIds:[i+1]
+}))
+axios.get=async path=>({data:path==='/venues'?venues:path==='/departments'?types.map(t=>({id:t.id,name:t.name})): {items:[{id:1,name:'Midrand'}]}})
+eventsApi.types=async()=>types
+rostersApi.calendar=async()=>[]
+const events=[]
+function add(date,i,title,time,venue){
+  const key=events.length+1
+  events.push({key:String(key),seriesId:key,originalDate:date,date,startTime:time,endTime:dayjs(date+'T'+time).add(1,'hour').format('HH:mm'),title,eventType:types[i],status:'scheduled',isRecurring:i<3,venue:venues[venue]})
+}
+const start=dayjs().startOf('month')
+for(let d=0;d<start.daysInMonth();d++){
+  const day=start.add(d,'day'),date=day.format('YYYY-MM-DD')
+  if(day.day()===0)add(date,0,'Sunday Service','09:00',0)
+  if(day.day()===2)add(date,1,'Olive Bible Study','19:00',2)
+  if(day.day()===4)add(date,1,'Vine Bible Study','19:00',1)
+  if(day.day()===5)add(date,2,'Youth Group','18:00',3)
+  if(d===11)add(date,3,'Leader training','11:00',1)
+  if(d===17)add(date,4,'Community lunch','12:00',1)
+}
+const busy=start.add(13,'day').format('YYYY-MM-DD')
+for(const [i,title,time] of [[3,'Team training','08:00'],[4,'Welcome tea','10:00'],[2,'Youth outing','13:00'],[1,'Group study','17:00']])add(busy,i,title,time,1)
+eventsApi.occurrences=async({start})=>view==='List'?[2,4,5,0,2,4].map((weekday,i)=>{
+  const event=events.find(e=>dayjs(e.date).day()===weekday)
+  const date=dayjs(start).add((2-dayjs(start).day()+7)%7+[0,2,3,5,7,9][i],'day').format('YYYY-MM-DD')
+  return {...event,key:String(i),date,originalDate:date}
+}):events
+const app=createApp(root)
+app.use(router)
+await router.isReady()
+app.mount('#app')
+setTimeout(()=>{
+  if(view==='Calendar'){
+    const cell=document.querySelector('.more-events')?.parentElement
+    if(!cell)return
+    cell.querySelector(innerWidth<800?'.day-pick':'.more-events').click()
+  }
+  setTimeout(()=>{
+    if(document.documentElement.scrollWidth>innerWidth || !document.body.innerText.includes({Calendar:'Youth outing',List:'Sunday Service',Types:'Bible study',Venues:'Community hall'}[view]))return
+    document.body.dataset.test='passed'
+  },200)
+},700)
+</script></body></html>

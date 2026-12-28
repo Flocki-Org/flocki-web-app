@@ -3,6 +3,7 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 import { expect, it, vi } from 'vitest'
 import EventTypesView from './EventTypesView.vue'
 
+vi.mock('@/accessSession', () => ({ hasPermission: () => true, canOpenRoute: () => true }))
 vi.mock('@/axios', () => ({
   axios: {
     get: vi.fn(async (url: string) => ({

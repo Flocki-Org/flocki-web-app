@@ -150,3 +150,13 @@ it('marks recurring occurrences but not one-off events in the same Upcoming list
   expect(laterMeeting!.find(marker).exists()).toBe(true)
   view.unmount()
 })
+
+it('finds the first series occurrence matching a rotating venue', async () => {
+  occurrences.mockResolvedValue([thursday, { ...later, venue: { name: 'West hall' } }])
+  const { view } = await open('/events/list?view=recurring')
+  await view.get('input[type=search]').setValue('west hall')
+  expect(view.findAll('li')).toHaveLength(1)
+  expect(view.get('li time').attributes('datetime')).toBe(later.date)
+  expect(view.get('li a').attributes('href')).toContain(later.originalDate)
+  view.unmount()
+})
