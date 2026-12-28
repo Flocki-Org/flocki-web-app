@@ -13,6 +13,54 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  design-review:
+    if: github.head_ref == 'design/flocki-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+        env:
+          CYPRESS_INSTALL_BINARY: '0'
+      - name: Compare six sample screens
+        run: |
+          mkdir review
+          npm run dev -- --host 127.0.0.1 >/tmp/vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:5173/tests/dashboard.html >/dev/null
+          for pair in Dashboard:dashboard People:all-people Person:profile-details Groups:ministry-directory Roster:ministry-directory Planner:design/planner; do
+            page=${pair%:*}
+            cp tests/${pair#*:}.html tests/review-$page.html
+            echo '<link rel="stylesheet" href="/tests/design/shell.css"><script type="module" src="/tests/design/shell.js"></script>' >> tests/review-$page.html
+            for width in 1440 390 375 768 1024 1366 1920; do
+              for mode in after before; do
+                if [[ "$mode" == before && "$width" != 1440 && "$width" != 390 ]]; then continue; fi
+                name=$page-$width-$mode
+                height=1160
+                if (( width < 800 )); then height=1820; fi
+                chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$width,$height --virtual-time-budget=6000"
+                shot=""
+                if [[ "$width" == 1440 || "$width" == 390 ]]; then shot="--screenshot=review/$name.png"; fi
+                $chrome $shot --dump-dom "http://127.0.0.1:5173/tests/review-$page.html?$page#$page-$mode" > /tmp/review-dom 2>/dev/null
+                grep -q 'data-review="ok"' /tmp/review-dom || echo "CHECK $name" >> review/checks.txt
+              done
+            done
+          done
+          cat review/checks.txt || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: design-review
+          path: review/
+          retention-days: 3
   tests:
     name: Web tests and build
     if: ${{ !github.event.pull_request.draft }}

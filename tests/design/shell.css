@@ -1,0 +1,29 @@
+.review{--ink:#172b42;--muted:#52677f;--line:#e0e7ef;--brand:#036da6;--rail:228px;background:#f5f7fa!important;color:var(--ink)}
+.review #app{margin-left:var(--rail)}
+.review #app .app-page{margin-left:0!important;--spacing-main-lr:28px;--spacing-main-tb:25px}
+.review #app h1{font-size:26px;letter-spacing:-.03em;line-height:1.25;color:var(--ink)}
+.review #app .app-page-header{margin-bottom:20px;gap:10px}
+.review #app :is(.app-panel,.profile-card,.dashboard-columns>section,.roster-directory>section){border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px #253a5006}
+.review #app :is(.app-action-primary,.app-action-secondary,.app-link-btn,.app-field){border-radius:8px;min-height:36px;font-size:14px}
+.review #app .app-action-primary{background:var(--brand);color:white}
+.review #app :is(.app-link-btn,.app-action-secondary){background:white;border:1px solid #d5dfe9;color:#314861}
+.review #app :is(.text-slate-500,.text-gray-500){color:var(--muted)}
+.review #app :focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.review #app .app-data-table th{background:#f7f9fc;color:var(--muted);font-size:12px}
+.concept{font-size:14px;color:#41566f}
+.concept aside{position:fixed;inset:0 auto 0 0;width:var(--rail);padding:0 12px;background:white;border-right:1px solid var(--line);overflow:auto}
+.concept b,.concept header,.concept aside div,.concept .lookup{display:flex;align-items:center;gap:11px}
+.concept b{height:62px;font-size:21px;letter-spacing:-.03em;padding:0 10px;color:var(--ink)}
+.concept i{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;font-size:12px;font-weight:600;font-style:normal;color:#075985;background:#e0f2fe}
+.concept b i{background:var(--brand);color:white;font-size:19px}
+.concept small{display:block;margin:22px 12px 8px;font-weight:600;color:#65778d;letter-spacing:.08em;font-size:10px;text-transform:uppercase}
+.concept aside div{height:37px;padding:0 12px;border-radius:8px;margin:2px 0;font-weight:500}
+.concept aside .active{background:#e7f4ff;color:#03629b;font-weight:600}
+.concept aside .child{margin-left:21px;border-left:1px solid var(--line);border-radius:0;height:30px;font-size:13px;padding-left:19px}
+.concept aside .here{color:var(--brand);border-left:2px solid var(--brand);font-weight:600}
+.concept header{height:62px;background:white;border-bottom:1px solid var(--line);margin-left:var(--rail);padding:0 28px;gap:19px}
+.concept em{margin:0 7px;color:#8191a5;font-style:normal}
+.concept .lookup{margin-left:auto;background:#f5f7fa;border-radius:8px;padding:8px 12px;width:230px;font-size:13px}
+.hamb{display:none}
+@media(max-width:1023px){.review{--rail:0px}.concept aside{display:none}.hamb{display:block}}
+@media(max-width:700px){.concept header{height:54px;padding:0 16px;gap:12px}.concept .lookup{width:auto;padding:0;background:none}.lookup span{display:none}.trail{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}.review #app .app-page{--spacing-main-lr:16px;--spacing-main-tb:18px}.review #app h1{font-size:21px}.concept i{flex-shrink:0}}
