@@ -111,3 +111,19 @@ it('creates a venue directly for the group and retries an optional picture witho
   expect((post.mock.calls[1]?.[1] as FormData).get('file')).toEqual(file)
   expect(view.emitted('saved')).toEqual([[{ ...venue, hasImage: true }]])
 })
+
+it('filters venue addresses without exposing edit controls to viewers', async () => {
+  login(['church.view'])
+  vi.spyOn(axios, 'get').mockResolvedValue({ data: [
+    { id: 1, name: 'Hall', address: '11 Acacia Road', addressSource: 'manual' },
+    { id: 2, name: 'Home', addressSource: 'person' },
+  ] })
+  const view = mount(VenuesSettingsView, options)
+  await flushPromises()
+  expect(view.text()).toContain('Address restricted')
+  await view.get('[aria-label="Search venues"]').setValue('ACACIA')
+  expect(view.text()).toContain('Hall')
+  expect(view.text()).not.toContain('Home')
+  expect(view.find('[aria-label^="Edit "]').exists()).toBe(false)
+  view.unmount()
+})

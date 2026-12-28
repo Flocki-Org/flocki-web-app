@@ -144,7 +144,7 @@ function detailLink(event: Occurrence, edit?: 'series' | 'date') {
               </div>
               <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600">
                 <span>
-                  <span v-if="recurring" class="font-medium">{{ fromDate ? 'First in range: ' : 'Next: ' }}</span>
+                  <span v-if="recurring" class="font-medium">{{ search.trim() ? 'First match: ' : fromDate ? 'First in range: ' : 'Next: ' }}</span>
                   <time :datetime="event.date">{{ dayjs(event.date).format('ddd, D MMM YYYY') }}</time>
                   <template v-if="timeRange(event)"> · {{ timeRange(event) }}</template>
                 </span>
@@ -155,7 +155,7 @@ function detailLink(event: Occurrence, edit?: 'series' | 'date') {
                 <span v-if="event.groupName">{{ event.groupName }}</span>
               </div>
               <p v-if="recurring || event.venue?.name" class="mt-1 text-sm text-slate-600">
-                {{ recurring ? event.scheduleLabel : event.venue?.name }}
+                {{ recurring ? event.scheduleLabel : event.venue?.name }}<template v-if="recurring && event.venue?.name"> · {{ event.venue.name }}</template>
               </p>
             </div>
             <router-link v-if="hasPermission('events.edit')" class="app-action-secondary"

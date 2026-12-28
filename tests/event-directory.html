@@ -51,7 +51,11 @@ for(let d=0;d<start.daysInMonth();d++){
 }
 const busy=start.add(13,'day').format('YYYY-MM-DD')
 for(const [i,title,time] of [[3,'Team training','08:00'],[4,'Welcome tea','10:00'],[2,'Youth outing','13:00'],[1,'Group study','17:00']])add(busy,i,title,time,1)
-eventsApi.occurrences=async({start})=>view==='List'?events.slice(0,6).map((e,i)=>({...e,date:dayjs(start).add(i*2,'day').format('YYYY-MM-DD')})):events
+eventsApi.occurrences=async({start})=>view==='List'?[2,4,5,0,2,4].map((weekday,i)=>{
+  const event=events.find(e=>dayjs(e.date).day()===weekday)
+  const date=dayjs(start).add((2-dayjs(start).day()+7)%7+[0,2,3,5,7,9][i],'day').format('YYYY-MM-DD')
+  return {...event,key:String(i),date,originalDate:date}
+}):events
 const app=createApp(root)
 app.use(router)
 await router.isReady()

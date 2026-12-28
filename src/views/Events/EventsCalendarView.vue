@@ -11,7 +11,7 @@ import EventForm from '@/components/events/EventForm.vue'
 import Button from '@/components/Forms/Button.vue'
 import Dialog from '@/components/Widgets/Dialog.vue'
 import Toaster from '@/components/Widgets/Toaster.vue'
-import { groupByDate, isoDate, monthGrid, occurrenceRoute, startOfWeek, timeRange, typeColour } from '@/utils/events'
+import { formatTime, groupByDate, isoDate, monthGrid, occurrenceRoute, startOfWeek, timeRange, typeColour } from '@/utils/events'
 
 type ViewMode = 'month' | 'week' | 'agenda'
 
@@ -60,6 +60,8 @@ const filtered = computed(() => {
 })
 const byDate = computed(() => groupByDate(filtered.value))
 const selected = ref('')
+const visibleDuties = computed(() => standaloneDuties.value.filter(duty =>
+  [duty.label, duty.assigneeName, duty.ministry].some(value => value?.toLowerCase().includes(search.value.trim().toLowerCase()))))
 const selectedDate = computed(() => {
   if (selected.value) return selected.value
   const dates = [...byDate.value.keys()].sort()
@@ -259,7 +261,7 @@ function messageOf(err: unknown) {
             <router-link v-for="event in onDate(isoDate(day)).slice(0, expanded === isoDate(day) ? undefined : 3)" :key="event.key"
               :to="occurrenceRoute(event)" class="calendar-entry" :title="event.title + ' · ' + timeRange(event)"
               :class="{ 'line-through opacity-70': event.status === 'cancelled' }" :style="{ '--accent': typeColour(event.eventType.colour) }">
-              <span>{{ event.allDay ? 'All day' : event.startTime?.slice(0,5) }}</span> {{ event.title }}<template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} rostered</template>
+              <span>{{ event.allDay ? 'All day' : formatTime(event.startTime) }}</span> {{ event.title }}<template v-if="event.rosterDutyCount"> · {{ event.rosterDutyCount }} rostered</template>
             </router-link>
             <button v-if="onDate(isoDate(day)).length > 3" class="more-events" :aria-expanded="expanded === isoDate(day)"
               @click="expanded = expanded === isoDate(day) ? '' : isoDate(day)">{{ expanded === isoDate(day) ? 'Show less' : '+' + (onDate(isoDate(day)).length - 3) + ' more' }}</button>
@@ -273,7 +275,8 @@ function messageOf(err: unknown) {
           <p v-if="!onDate(selectedDate).length" class="px-3 pb-4 text-sm text-slate-500">Nothing scheduled for this day.</p>
           <router-link v-for="event in onDate(selectedDate)" :key="event.key" :to="occurrenceRoute(event)" class="day-event">
             <strong :class="{ 'line-through': event.status === 'cancelled' }">{{ event.title }}</strong>
-            <span>{{ timeRange(event) }} · {{ event.eventType.name }} {{ event.venue?.name }}</span>
+            <span>{{ timeRange(event) }} · {{ event.eventType.name }}<template v-if="event.venue?.name"> · {{ event.venue.name }}</template></span>
+            <span v-if="event.rosterDutyCount">{{ event.rosterDutyCount }} rostered</span>
             <span v-if="event.status === 'cancelled'" class="text-red-700">Cancelled</span>
           </router-link>
         </section>
@@ -321,10 +324,10 @@ function messageOf(err: unknown) {
           </button>
         </div>
       </div>
-      <section v-if="standaloneDuties.length && !search.trim()" class="app-panel mt-4 p-4">
+      <section v-if="visibleDuties.length" class="app-panel mt-4 p-4">
         <h2 class="font-semibold text-slate-800">Standalone ministry duties</h2>
         <ul class="mt-2 divide-y divide-slate-100">
-          <li v-for="duty in standaloneDuties" :key="duty.id" class="py-2 text-sm text-slate-700">
+          <li v-for="duty in visibleDuties" :key="duty.id" class="py-2 text-sm text-slate-700">
             <strong>{{ dayjs(duty.dutyDate).format('ddd D MMM') }} {{ duty.startTime?.slice(0, 5) }}</strong>
             · {{ duty.label }} · {{ duty.assigneeName }} <span class="text-slate-500">({{ duty.ministry }})</span>
           </li>

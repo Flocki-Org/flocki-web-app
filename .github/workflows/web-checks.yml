@@ -43,7 +43,7 @@ jobs:
           url=http://127.0.0.1:5173/tests/event-directory.html
           curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
           failed=0
-          for variant in Calendar-1360,1120 Calendar-390,1170 List-1360,1030 List-390,1840 Types-1360,600 Types-390,850 Venues-1360,700 Venues-390,900; do
+          for variant in Calendar-1360,1210 Calendar-390,1170 List-1360,1030 List-390,1680 Types-1360,600 Types-390,850 Venues-1360,840 Venues-390,900; do
             size=${variant#*-}
             page="$url?${variant%-*}"
             chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
