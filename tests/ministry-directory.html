@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ministry layout checks</title>
+<style>body{background:#f5f6f8}#app .app-page{margin-left:0}</style></head>
+<body><div id="app"></div>
+<script type="module">
+import {createApp} from 'vue'
+import {createRouter,createMemoryHistory} from 'vue-router'
+import {setAccessIdentity} from '/src/accessSession.ts'
+import {rostersApi} from '/src/api/rosters.ts'
+import Groups from '/src/views/Ministries/MinistryView.vue'
+import Roster from '/src/views/Ministries/MinistryScheduleView.vue'
+import '/src/assets/base.css'
+const groupsPage=location.search.includes('Groups')
+const root=groupsPage?Groups:Roster
+const routes=['ministry','ministries','ministry-schedule','ministry-rosters','ministry-events','ministry-tasks','group','person'].map(name=>({name,path:'/'+name+'/:id?',component:root}))
+const router=createRouter({history:createMemoryHistory(),routes})
+setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:['departments.view','departments.edit','groups.view','people.view'].map(permission=>({permission,scope:'global'})),ledMinistryIds:[1],superadmin:false})
+const members=['Lindiwe Dube','James Adams','Grace Jacobs','Michael Smith','Ruth Adams','David Martin','Sarah Naidoo','Sipho Peters','Ben Wilson'].map((name,i)=>({personId:i+1,firstName:name.split(' ')[0],lastName:name.split(' ')[1]}))
+const groups=['Welcome team','Refreshments','Guest follow-up','All Hospitality Members'].map((name,i)=>({id:i+1,name,automatic:i===3,rosterable:i<2,members:i===3?members:members.slice(i*3,i*3+3)}))
+const ministry={id:1,name:'Hospitality',ministryType:'custom',ministryTypeLabel:'Welcome and guest care',active:true,groups,members,rosterEnabled:true,tasksEnabled:true}
+const services=['03','10','17','24','31'].map((day,i)=>({seriesId:i+1,date:'2027-01-'+day,originalDate:'2027-01-'+day,time:'09:00',title:'Sunday Service',status:'scheduled'}))
+const slots=[0,0,2,3].map((n,i)=>({id:i+1,departmentId:1,revision:1,state:i===3?'draft':'published',assigneeName:['Lindiwe Dube','James Adams','Grace Jacobs','Michael Smith'][i],label:i===1?'Refreshments':'Welcome',serviceSeriesId:n+1,serviceOriginalDate:services[n].date,dutyDate:null,personId:i+1,groupId:null,response:['accepted',null,'declined',null][i],responseExpected:true}))
+rostersApi.load=async()=>({ministryName:'Hospitality',ministryType:'custom',canEdit:true,teams:[],people:[],services,slots,settings:{revision:0,templates:[],positions:[],duties:['Welcome','Refreshments']}})
+const app=createApp(root)
+app.provide('axios',{get:async path=>({data:path==='/groups'?{items:[]}:ministry})})
+await router.push({name:groupsPage?'ministry':'ministry-schedule',params:{id:1},query:{start:'2027-01-01'}})
+app.use(router)
+await router.isReady()
+app.mount('#app')
+setTimeout(()=>{
+  if(groupsPage)document.querySelector('.ministry-directory summary')?.click()
+  setTimeout(()=>{
+    if(document.documentElement.scrollWidth>innerWidth || !document.body.innerText.includes('Lindiwe Dube') || document.body.innerText.includes('Choose who serves'))return
+    document.body.dataset.test='passed'
+  },200)
+},700)
+</script></body></html>

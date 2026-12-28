@@ -249,6 +249,14 @@ const eventRows = computed(() =>
     return assigned.length ? assigned.map((s) => ({ ...e, slot: s.slot || 1 })) : [{ ...e, slot: 1 }]
   }),
 )
+const teamFilter = ref('all')
+const shownRows = computed(() => eventRows.value.filter(row => {
+  const current = sheet(row)
+  if (teamFilter.value === 'empty') return !current
+  if (teamFilter.value === 'draft') return current?.draft
+  if (teamFilter.value === 'attention') return current && attention(current)
+  return true
+}))
 const addSecond = (e: EventRow) => {
   const siblings = eventRows.value.filter(
     (r) => r.seriesId === e.seriesId && r.originalDate === e.originalDate,
@@ -1007,9 +1015,19 @@ async function reviewDrafts() {
           <p v-else-if="!eventRows.length" class="text-slate-600">
             No team dates in this window. Try the next 13 weeks.
           </p>
+          <template v-else>
+            <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <span class="text-sm text-slate-600">{{ shownRows.length }} of {{ eventRows.length }} team slots</span>
+              <select v-model="teamFilter" class="app-field max-w-52" aria-label="Filter scheduled teams">
+                <option value="all">All teams and dates</option>
+                <option value="empty">No team assigned</option>
+                <option value="draft">Draft line-ups</option>
+                <option value="attention">Needs attention</option>
+              </select>
+            </div>
+            <p v-if="!shownRows.length" class="py-3 text-sm text-slate-600">No matching team slots. <button class="app-link-btn" @click="teamFilter='all'">Show all</button></p>
           <div
-            v-for="e in eventRows"
-            v-else
+            v-for="e in shownRows"
             :key="e.seriesId + e.originalDate + e.slot"
             :class="{ 'bg-sky-50 rounded-lg p-3': e.seriesId === focusSeries && e.originalDate === focusDay }"
             class="flex flex-wrap items-center gap-3 border-t border-slate-100 pt-3 sm:grid sm:grid-cols-[1fr_auto_minmax(0,1.5fr)_10rem]"
@@ -1078,6 +1096,7 @@ async function reviewDrafts() {
               </option>
             </select>
           </div>
+          </template>
         </template>
       </template>
       <p v-if="error" role="alert" class="text-red-700">{{ error }}</p>

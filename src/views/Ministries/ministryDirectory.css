@@ -1,0 +1,39 @@
+.ministry-heading h1,.roster-directory h1 {font-size:clamp(22px,2vw,28px);letter-spacing:-.025em;overflow-wrap:anywhere}
+.ministry-heading>div {flex-basis:230px}
+.directory-head,.schedule-filters,.roster-window {display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.directory-head,.schedule-filters {padding:14px 16px;border-bottom:1px solid #e8edf3}
+.directory-head>div,.schedule-filters h2 {margin-right:auto}
+.directory-head input,.schedule-filters input {max-width:330px;min-width:0;flex:1 1 220px}
+.ministry-directory summary {border-radius:0}
+.ministry-directory summary>span:first-child {background:#eff6ff;color:#0369a1}
+.ministry-directory details[open] summary {background:#f8fafc}
+.ministry-directory summary>span:nth-child(2)>span:last-child {margin-top:3px}
+.roster-directory header>div {align-items:center}
+.roster-directory h2,.schedule-filters h2 {font-size:16px;font-weight:600;color:#1e293b}
+.schedule-filters h2 span {margin-left:6px;font-size:12px;font-weight:500;color:#64748b}
+.schedule-filters select {width:auto}
+.roster-window {gap:8px;width:100%}
+.roster-window>button:last-child {margin-left:auto}
+.roster-window>button:not(:last-child) {font-size:20px;line-height:1;min-width:36px;padding:6px}
+.roster-row {display:grid;grid-template-columns:8rem minmax(0,1fr) auto;align-items:start;gap:14px;padding:16px 18px;overflow-wrap:anywhere}
+.roster-date {display:flex;flex-direction:column;gap:3px;font-size:14px;color:#203449}
+.roster-date span {font-size:13px;color:#64748b}
+.roster-row>div:nth-child(2)>p:first-child {font-weight:600;color:#172538;font-size:15px}
+.duty-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;border-radius:6px;padding:3px 8px 3px 12px;border-left:3px solid #5ab3a4;background:#f4faf9;color:#24433f}
+.draft-duty {border-color:#e9b255;background:#fffbef;color:#754816}
+.duty-row>span:first-child {overflow-wrap:anywhere}
+@media(max-width:700px){
+  .directory-head,.schedule-filters {padding:12px;gap:10px}
+  .directory-head>div {width:100%}
+  .directory-head input {flex-basis:155px}
+  .directory-head>div button {padding-inline:9px}
+  .roster-row {grid-template-columns:minmax(0,1fr) auto;padding:14px;gap:8px}
+  .roster-row>div:nth-child(2) {grid-column:1/-1;grid-row:2}
+  .roster-row>button {grid-row:1;grid-column:2}
+  .roster-date {flex-direction:row;gap:8px;align-items:center}
+  .schedule-filters input {order:3;max-width:none;flex-basis:100%}
+  .roster-window>span {flex-basis:55%}
+  .roster-window> :nth-child(2) {min-width:0;flex:1}
+  .ministry-heading>div {flex-basis:calc(100% - 50px)}
+  .ministry-heading {gap:8px}
+}
