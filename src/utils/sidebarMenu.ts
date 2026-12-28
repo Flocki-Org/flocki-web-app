@@ -246,14 +246,13 @@ function sidebarLabel(item: MenuSection) {
   }
 }
 
-// Group adjacent visible items so saved positions and ministry pins stay intact.
+const sidebarGroupOrder = ['Personal', 'Church', 'Administration'] as const
+
+// Always show Personal, then Church, then Administration. Saved order and pins
+// still decide the order of links inside each of those sections.
 export function groupSidebarItems(items: MenuSection[]) {
-  const groups: { id: string; label: string; items: MenuSection[] }[] = []
-  for (const item of items) {
-    const label = sidebarLabel(item)
-    const previous = groups[groups.length - 1]
-    if (previous?.label === label) previous.items.push(item)
-    else groups.push({ id: 'sidebar-' + sectionKey(item), label, items: [item] })
-  }
-  return groups
+  return sidebarGroupOrder.flatMap(label => {
+    const grouped = items.filter(item => sidebarLabel(item) === label)
+    return grouped.length ? [{ id: 'sidebar-' + label.toLowerCase(), label, items: grouped }] : []
+  })
 }

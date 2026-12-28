@@ -36,6 +36,7 @@ function register(items){
   }
 }
 register(defaultMenu)
+if(!router.hasRoute('sermons'))router.addRoute({name:'sermons',path:'/sermons',component:root})
 const pinned=location.search.includes('Pinned')
 axios.get=async path=>({data:path==='/navigation/pinned-ministries'?[{id:1,name:'Hospitality',overview:true,ministryType:'custom',roster:true,tasks:true,groups:[]}]:path==='/navigation/menu-order'?{sections:pinned?[{key:'ministry-1',pinned:true,children:[]}]:[]}: {count:0,items:[]}})
 const app=createApp({setup(){
@@ -59,7 +60,7 @@ setTimeout(()=>{
       if(windowBar.scrollWidth>windowBar.clientWidth+1)return
     }
     const labels = Array.from(document.querySelectorAll('aside .group-heading'), el => el.textContent)
-    if(!pinned && labels.join('/') !== 'Personal/Church/Administration')return
+    if(labels.join('/') !== 'Personal/Church/Administration')return
     const current=document.querySelector('aside .branch[aria-label="Hospitality"] a[aria-current="page"]')
     if(current?.textContent.trim()!==(groupsPage?'Groups':'Roster'))return
     if(current.closest('.sidebar-group')?.querySelector('h2')?.textContent!=='Church')return

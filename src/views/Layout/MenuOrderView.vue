@@ -3,7 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { VueDraggable } from 'vue-draggable-plus'
 import { accessIdentity } from '@/accessSession'
 import { useNavigationMenu } from '@/composables/useNavigationMenu'
-import { arrangeMenu, sectionKey, linkKey, mergeMenuOrder, moveMenuItem, type MenuLink, type MenuSection } from '@/utils/sidebarMenu'
+import { arrangeMenu, groupSidebarItems, sectionKey, linkKey, mergeMenuOrder, moveMenuItem, type MenuLink, type MenuSection } from '@/utils/sidebarMenu'
 import MinistryIcon from '@/components/ministries/MinistryIcon.vue'
 import MenuDragHandle from '@/components/navigation/MenuDragHandle.vue'
 import MenuMoveButtons from '@/components/navigation/MenuMoveButtons.vue'
@@ -16,6 +16,7 @@ const expanded = ref(new Set<string>())
 const message = ref('')
 const error = ref('')
 const sections = computed(() => arrangeMenu(availableMenu.value.filter(item => !resetRequested.value || !item.shortcut), resetRequested.value ? [] : draft.value ?? order.value))
+const groupedSections = computed(() => groupSidebarItems(sections.value))
 const dirty = computed(() => resetRequested.value || (draft.value !== null &&
   JSON.stringify(draft.value) !== JSON.stringify(mergeMenuOrder(order.value, menu.visibleMenu.value))))
 const editable = computed(() => menuReady.value && orderState.value === 'ready')
@@ -44,10 +45,18 @@ function setDraft(next: MenuSection[], announcement: string) {
   error.value = ''
   message.value = announcement
 }
-function moveSection(index: number, step: -1 | 1) {
-  const item = sections.value[index]
-  const next = moveMenuItem(sections.value, index, step)
-  if (item && next !== sections.value) setDraft(next, `${item.name} moved to position ${index + step + 1}.`)
+function groupedDraft(label: string, items: MenuSection[]) {
+  return groupedSections.value.flatMap(group => group.label === label ? items : group.items)
+}
+function setGroup(label: string, items: MenuSection[], announcement: string) {
+  setDraft(groupedDraft(label, items), announcement)
+}
+function moveSection(label: string, index: number, step: -1 | 1) {
+  const group = groupedSections.value.find(row => row.label === label)
+  const item = group?.items[index]
+  if (!group || !item) return
+  const next = moveMenuItem(group.items, index, step)
+  if (next !== group.items) setGroup(label, next, `${item.name} moved to position ${index + step + 1} in ${label}.`)
 }
 function setLinks(section: MenuSection, links: MenuLink[], announcement: string) {
   setDraft(sections.value.map(row => row === section ? { ...row, subMenu: links } : row), announcement)
@@ -102,7 +111,7 @@ async function save() {
         <header class="mb-5 sm:mb-7">
           <p class="mb-1 text-xs font-semibold uppercase tracking-widest text-sky-800">Settings</p>
           <h1 class="text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">Menu order</h1>
-          <p class="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">Drag the handles or use the arrows to reorder your sidebar. Open Ministries to organise individual ministries and their links. Pin a ministry in the sidebar or here to add a shortcut. Only your menu changes.</p>
+          <p class="mt-2 max-w-xl text-sm leading-relaxed text-slate-600">The order of the side menu can be adjusted.</p>
         </header>
 
         <p v-if="!menuReady" class="text-sm text-slate-600" role="status">Loading your menu…</p>
@@ -115,13 +124,15 @@ async function save() {
             Some ministries couldn’t load. Their saved positions are kept.
             <button type="button" class="ml-1 font-semibold underline" @click="menu.refreshPins()">Retry</button>
           </p>
-          <VueDraggable tag="ol" aria-label="Menu sections" class="space-y-2"
-            v-bind="dragOptions" handle=".section-handle" :disabled="saving || sections.length < 2"
-            :model-value="sections" @update:model-value="setDraft($event, 'Menu sections reordered.')">
-            <li v-for="(section, index) in sections" :key="sectionKey(section)"
+          <section v-for="group in groupedSections" :key="group.id" class="mb-5">
+            <h2 class="mb-2 text-xs font-semibold uppercase tracking-widest text-slate-500">{{ group.label }}</h2>
+            <VueDraggable tag="ol" :aria-label="group.label + ' menu sections'" class="space-y-2"
+              v-bind="dragOptions" handle=".section-handle" :disabled="saving || group.items.length < 2"
+              :model-value="group.items" @update:model-value="setGroup(group.label, $event, group.label + ' menu sections reordered.')">
+            <li v-for="(section, index) in group.items" :key="sectionKey(section)"
               class="overflow-hidden rounded-xl border border-slate-200 bg-white">
               <div class="flex items-center gap-1 px-1 py-1 sm:gap-2 sm:px-3">
-                <MenuDragHandle class="section-handle" :item="section.name" :disabled="saving || sections.length < 2" />
+                <MenuDragHandle class="section-handle" :item="section.name" :disabled="saving || group.items.length < 2" />
                 <component :is="section.subMenu && !section.shortcut ? 'button' : 'span'"
                   :type="section.subMenu && !section.shortcut ? 'button' : undefined"
                   :aria-expanded="section.subMenu && !section.shortcut ? expanded.has(sectionKey(section)) : undefined"
@@ -137,7 +148,7 @@ async function save() {
                   <span v-else-if="section.subMenu" class="hidden shrink-0 text-xs text-slate-500 sm:inline">{{ section.subMenu.length }} {{ section.subMenu.length === 1 ? 'link' : 'links' }}</span>
                   <svg v-if="section.subMenu && !section.shortcut" :class="{ 'rotate-180': expanded.has(sectionKey(section)) }" class="size-4 shrink-0 text-slate-500" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
                 </component>
-                <MenuMoveButtons :item="section.name" :first="index === 0" :last="index === sections.length - 1" :busy="saving" @move="moveSection(index, $event)" />
+                <MenuMoveButtons :item="section.name" :first="index === 0" :last="index === group.items.length - 1" :busy="saving" @move="moveSection(group.label, index, $event)" />
               </div>
               <VueDraggable v-if="section.subMenu && !section.shortcut" v-show="expanded.has(sectionKey(section))" tag="ol"
                 :id="`menu-links-${sectionKey(section)}`" v-bind="dragOptions" handle=".link-handle"
@@ -180,7 +191,8 @@ async function save() {
                 </li>
               </VueDraggable>
             </li>
-          </VueDraggable>
+            </VueDraggable>
+          </section>
           <div class="sticky bottom-0 mt-4 rounded-xl border border-slate-200 bg-white px-3 py-2 shadow-sm sm:px-4">
             <p v-if="menu.pinError.value" role="alert" class="mb-2 text-sm text-red-700">{{ menu.pinError.value }}</p>
             <p v-if="error" role="alert" class="mb-2 text-sm text-red-700">{{ error }}</p>

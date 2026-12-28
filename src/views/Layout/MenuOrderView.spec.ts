@@ -47,6 +47,10 @@ function clickText(wrapper: ReturnType<typeof render>, label: string) {
 function firstInSidebar(view: ReturnType<typeof render>) {
   return view.get('[aria-label="Main navigation"] ul > li:first-child').text()
 }
+function firstInChurch(view: ReturnType<typeof render>) {
+  const church = view.findAll('.sidebar-group').find(group => group.get('h2').text() === 'Church')
+  return church!.get('ul.tree > li').text()
+}
 function namesInSection(view: ReturnType<typeof render>, key: string) {
   return view.findAll(`#menu-links-${key} > li > div > span, #menu-links-${key} > li > span`).map(li => li.text())
 }
@@ -54,7 +58,8 @@ function namesInSection(view: ReturnType<typeof render>, key: string) {
 it('reorders sections and their own links on save, preserving invisible saved keys without exposing them', async () => {
   const view = render()
   await flushPromises()
-  expect(firstInSidebar(view)).toBe('Services')
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  expect(firstInChurch(view)).toBe('Services')
   expect(view.get('main').text()).not.toContain('Users & Access')
   expect(namesInSection(view, 'services')).not.toContain('Sermons')
   expect(namesInSection(view, 'settings')).toEqual(['Church details', 'Integrations', 'People custom fields', 'Flow defaults', 'Menu order'])
@@ -63,15 +68,17 @@ it('reorders sections and their own links on save, preserving invisible saved ke
   await clickText(view, 'Services2 links')
   await button(view, 'Move Services down').trigger('click')
   await button(view, 'Move Service templates in Services up').trigger('click')
-  expect(firstInSidebar(view)).toBe('Services')
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  expect(firstInChurch(view)).toBe('Services')
   expect(put).not.toHaveBeenCalled()
   expect(namesInSection(view, 'services').slice(0, 2)).toEqual(['Service templates', 'All Services'])
   await clickText(view, 'Save order')
   await flushPromises()
   expect(firstInSidebar(view)).toBe('Dashboard')
   const saved = put.mock.calls[0]![1].sections
-  expect(saved[1]).toEqual(sections[1])
+  expect(saved.findIndex((s: { key: string }) => s.key === 'dashboard')).toBeLessThan(saved.findIndex((s: { key: string }) => s.key === 'services'))
   expect(saved.find((s: { key: string }) => s.key === 'services').links).toEqual(['sermons', 'named-service-templates', 'bible-reading', 'services'])
+  expect(saved.some((s: { key: string }) => s.key === 'ministry-90')).toBe(true)
   expect(saved.some((s: { key: string }) => s.key === 'ministry-4')).toBe(true)
   view.unmount()
 })
@@ -84,10 +91,12 @@ it('keeps the sidebar unchanged on save failure and restores defaults only after
   await clickText(view, 'Save order')
   await flushPromises()
   expect(view.get('[role="alert"]').text()).toContain('Your changes are still here')
-  expect(firstInSidebar(view)).toBe('Services')
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  expect(firstInChurch(view)).toBe('Services')
   await clickText(view, 'Restore default')
   expect(remove).not.toHaveBeenCalled()
-  expect(firstInSidebar(view)).toBe('Services')
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  expect(firstInChurch(view)).toBe('Services')
   await clickText(view, 'Save order')
   await flushPromises()
   expect(remove.mock.calls[0]![0]).toBe(PATH)
@@ -117,7 +126,8 @@ it('keeps a pinned ministry’s order when its name changes and does not move it
     : [renamed] }))
   const view = render()
   await flushPromises()
-  expect(firstInSidebar(view)).toBe('Renamed Reading Team')
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  expect(firstInChurch(view)).toBe('Renamed Reading Team')
   await clickText(view, 'Ministries4 links')
   expect(namesInSection(view, 'ministry-4')).toEqual(['Roster', 'Groups'])
   expect(namesInSection(view, 'services')).not.toContain('Roster')
@@ -158,7 +168,7 @@ it('drafts multi-position drops on separate section and link lists, then saves t
   const view = render()
   await flushPromises()
   await clickText(view, 'People4 links')
-  const top = view.getComponent<typeof VueDraggable>('ol[aria-label="Menu sections"]')
+  const top = view.getComponent<typeof VueDraggable>('ol[aria-label="Church menu sections"]')
   const people = view.getComponent<typeof VueDraggable>('#menu-links-people')
   expect(top.props('handle')).toBe('.section-handle')
   expect(people.props('handle')).toBe('.link-handle')
@@ -173,22 +183,25 @@ it('drafts multi-position drops on separate section and link lists, then saves t
   await flushPromises()
   expect(namesInSection(view, 'people')).toEqual(['People Flows', 'Address map', 'Households', 'All people'])
   expect(namesInSection(view, 'services')).toEqual(['All Services', 'Service templates'])
-  expect(firstInSidebar(view)).toBe('Services')
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  expect(firstInChurch(view)).toBe('Services')
   expect(put).not.toHaveBeenCalled()
   await clickText(view, 'Save order')
   await flushPromises()
-  expect(firstInSidebar(view)).toBe('People')
-  expect(put.mock.calls[0]![1].sections.slice(0, 2)).toEqual([
-    { key: 'people', links: ['people-flows', 'people-address-map', 'households', 'people'] },
-    sections[1],
-  ])
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  expect(firstInChurch(view)).toBe('People')
+  const saved = put.mock.calls[0]![1].sections as { key: string; links: string[] }[]
+  expect(saved.find(section => section.key === 'people')).toEqual({
+    key: 'people', links: ['people-flows', 'people-address-map', 'households', 'people'],
+  })
+  expect(saved.findIndex(section => section.key === 'dashboard')).toBeLessThan(saved.findIndex(section => section.key === 'people'))
   view.unmount()
 })
 
 it('discards a drop and disables dragging while saving', async () => {
   const view = render()
   await flushPromises()
-  const top = view.getComponent<typeof VueDraggable>('ol[aria-label="Menu sections"]')
+  const top = view.getComponent<typeof VueDraggable>('ol[aria-label="Church menu sections"]')
   const rows = top.props('modelValue') as MenuSection[]
   top.vm.$emit('update:modelValue', [...rows].reverse())
   await flushPromises()
@@ -272,11 +285,33 @@ it('groups the default sidebar and omits sections with no visible links', () => 
   expect(groupSidebarItems(groups[1]!.items).map(group => group.label)).toEqual(['Church'])
 })
 
-it('keeps a pinned ministry and custom menu order across category boundaries', () => {
+it('keeps menu-order moves inside Personal, Church and Administration', async () => {
+  const view = render()
+  await flushPromises()
+  expect(view.findAll('main h2').map(heading => heading.text())).toEqual(['Personal', 'Church', 'Administration'])
+  expect(view.get('ol[aria-label="Personal menu sections"]').text()).toContain('Dashboard')
+  expect(view.get('ol[aria-label="Church menu sections"]').text()).toContain('Services')
+  expect(view.get('ol[aria-label="Administration menu sections"]').text()).toContain('Settings')
+  expect(button(view, 'Move Dashboard up').attributes('aria-disabled')).toBe('true')
+  expect(button(view, 'Move Services up').attributes('aria-disabled')).toBe('true')
+  await button(view, 'Move Dashboard down').trigger('click')
+  await button(view, 'Move Services down').trigger('click')
+  const names = (label: string) => view.get(`ol[aria-label="${label} menu sections"]`).findAll(':scope > li').map(row => row.get('span.font-semibold').text())
+  expect(names('Personal').slice(0, 2)).toEqual(['My Tasks', 'Dashboard'])
+  expect(names('Church')[0]).not.toBe('Services')
+  expect(names('Church')).toContain('Services')
+  expect(firstInSidebar(view)).toBe('Dashboard')
+  view.unmount()
+})
+
+it('keeps Personal first, then Church, then Administration, even when a pin or custom order comes first', () => {
   const pin = { name: 'Hospitality', key: 'ministry-1', shortcut: true, svgIcon: '' }
-  const items = [pin, defaultMenu[0]!, defaultMenu.find(item => sectionKey(item) === 'services')!]
+  const services = defaultMenu.find(item => sectionKey(item) === 'services')!
+  const items = [pin, defaultMenu[0]!, services, defaultMenu.find(item => sectionKey(item) === 'settings')!]
   const groups = groupSidebarItems(items)
-  expect(groups.map(group => group.label)).toEqual(['Church','Personal','Church'])
-  expect(groups.flatMap(group => group.items)).toEqual(items)
+  expect(groups.map(group => group.label)).toEqual(['Personal', 'Church', 'Administration'])
+  expect(groups[0]!.items.map(sectionKey)).toEqual(['dashboard'])
+  expect(groups[1]!.items.map(item => item.name)).toEqual(['Hospitality', 'Services'])
+  expect(groups[2]!.items.map(sectionKey)).toEqual(['settings'])
   expect(new Set(groups.map(group => group.id)).size).toBe(3)
 })
