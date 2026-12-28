@@ -34,6 +34,9 @@ function pinnedItem(pin: Pin): MenuSection {
   if (pin.ministryMap || pin.hasStudyMaps) {
     subMenu.push({ name: 'Address map', key: featureKey + '-map', to: { name: 'ministry-address-map', params: { ministryId } } })
   }
+  if (pin.ministryType === 'preaching' && canOpenRoute('sermons')) {
+    subMenu.push({ name: 'Sermons', to: { name: 'sermons' }, openForPath: '/sermons' })
+  }
   if (pin.worship) {
     const worship = defaultMenu.find(item => item.to?.name === 'songs')
     subMenu.unshift(...(worship?.subMenu ?? []).filter(link => canOpenRoute(link.to.name)))
@@ -206,6 +209,10 @@ export function provideNavigationMenu() {
         ministryId: ministry.ministryId, to: ministry.subMenu![0]!.to, subMenu: ministry.subMenu,
       }))
       const links = [...(subMenu ?? []), ...children]
+      // A sermon viewer may have no visible ministry, even when one exists.
+      if (canOpenRoute('sermons') && !children.some(child => child.subMenu?.some(link => link.to.name === 'sermons'))) {
+        links.push({ name: 'Sermons', to: { name: 'sermons' }, openForPath: '/sermons' })
+      }
       if (!links.length) return []
       return [{ ...item, key: 'ministries', to: links[0]!.to, subMenu: links },
         ...ministryItems.value.filter(ministry => isPinned(ministry.key!)).map(ministry => ({ ...ministry, shortcut: true }))]

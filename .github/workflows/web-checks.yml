@@ -34,6 +34,32 @@ jobs:
         run: npm run test:unit -- --run
       - name: Type-check and build
         run: npm run build
+      - name: Check service-directory layouts
+        if: contains(github.head_ref, 'services-hub')
+        run: |
+          npm run dev -- --host 127.0.0.1 > /tmp/service-directory-vite.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          url=http://127.0.0.1:5173/tests/services-hub.html
+          curl -fsS --retry 10 --retry-connrefused "$url" > /dev/null
+          failed=0
+          for variant in Services-1360,820 Services-390,1620 Templates-1360,800 Templates-390,1210; do
+            size=${variant#*-}
+            page="$url?${variant%-*}"
+            chrome="google-chrome --headless --disable-gpu --hide-scrollbars --window-size=$size --virtual-time-budget=8000"
+            $chrome --screenshot="${variant%,*}.png" "$page"
+            $chrome --dump-dom "$page" > /tmp/service-directory-dom
+            grep -q 'data-test="passed"' /tmp/service-directory-dom || { tail -c 600 /tmp/service-directory-dom; failed=1; }
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@v4
+        if: always() && contains(github.head_ref, 'services-hub')
+        with:
+          name: services-hub
+          path: |
+            Services-*.png
+            Templates-*.png
+          retention-days: 3
       - name: Check profile layouts
         if: contains(github.head_ref, 'profile-details')
         run: |

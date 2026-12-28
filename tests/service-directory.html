@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Service directory checks</title>
+<style>body{background:#f5f6f8}#app .app-page{margin-left:0}</style></head>
+<body><div id="app"></div>
+<script type="module">
+import {createApp,nextTick} from 'vue'
+import {createRouter,createMemoryHistory} from 'vue-router'
+import {setAccessIdentity} from '/src/accessSession.ts'
+import {eventsApi,namedTemplatesApi} from '/src/api/events.ts'
+import Services from '/src/views/Events/ServicesView.vue'
+import Templates from '/src/views/Events/ServiceTemplatesView.vue'
+import '/src/assets/base.css'
+const templates=location.search.includes('Templates')
+const root=templates?Templates:Services
+const router=createRouter({history:createMemoryHistory(),routes:[
+  {path:'/',name:'services',component:Services},
+  {path:'/services/:seriesId/:date',name:'service-plan',component:Services},
+  {path:'/services/new',name:'new-service-plan',component:Services},
+  {path:'/templates',name:'named-service-templates',component:Templates},
+  {path:'/templates/new',name:'new-service-template',component:Templates},
+  {path:'/templates/:templateId',name:'named-service-template',component:Templates}]})
+setAccessIdentity({user:{id:1,firstName:'Alex',lastName:'Jones'},roles:[],grants:[],superadmin:true})
+eventsApi.upcomingServices=async()=>['03','03','10','17','24'].map((day,i)=>({
+ key:'event'+i,seriesId:i+1,date:'2027-01-'+day,originalDate:'2027-01-'+day,status:'scheduled',
+ title:i===1?'Evening Service':i===3?'Family Service':'Sunday Service',
+ startTime:i===1?'18:00':'09:00',endTime:i===1?'19:00':'10:30',eventType:{name:i===1?'Evening worship':'Morning worship',colour:'#0d9488'},
+ leaderEnabled:true,leaderName:['Michael Dube','Alex Adams',null,'James Martin','Grace Smith'][i],
+ leaderReply:['accepted','declined',null,'pending',null][i],planState:['final','draft','draft','not_started','not_started'][i],planItemCount:[12,8,7,0,0][i]
+}))
+eventsApi.plan=async()=>({rosterCoverage:[{ministryId:1,name:'Worship',state:'rostered',duties:[{label:'Leader',names:['Naledi Dube']}]},{ministryId:2,name:'Hospitality',state:'unassigned',duties:[]}]})
+namedTemplatesApi.list=async()=>['Sunday morning','Sunday evening','Communion service','Family service','Christmas Day'].map((name,i)=>({id:i+1,name,itemCount:[5,7,12,8,10][i]}))
+namedTemplatesApi.get=async()=>({items:['Welcome','Worship','Announcements','Reading','Closing'].map((title,i)=>({title,durationMinutes:[5,20,4,5,5][i]}))})
+const app=createApp(root)
+app.use(router)
+await router.isReady()
+app.mount('#app')
+setTimeout(async()=>{
+  document.querySelector('.directory-toggle').click()
+  await new Promise(resolve=>setTimeout(resolve,300))
+  if(!document.body.innerText.includes(templates?'Announcements':'Hospitality') || document.documentElement.scrollWidth>innerWidth)return
+  document.body.dataset.test='passed'
+},600)
+</script></body></html>

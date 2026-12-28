@@ -1,9 +1,15 @@
 <script setup lang="ts">
 import LoadingIndicator from '@/components/Widgets/LoadingIndicator.vue'
-import { ref } from 'vue'
+import './serviceDirectory.css'
+import ServicePreview from './ServicePreview.vue'
+import { hasPermission, canOpenRoute } from '@/accessSession'
+import { computed, ref } from 'vue'
 import { namedTemplatesApi, type NamedTemplateSummary } from '@/api/events'
 
 const templates = ref<NamedTemplateSummary[]>([])
+const query = ref('')
+const expanded = ref<number | null>(null)
+const visible = computed(() => templates.value.filter(t => t.name.toLowerCase().includes(query.value.trim().toLowerCase())))
 const pending = ref(true)
 const error = ref('')
 const removing = ref(false)
@@ -38,32 +44,44 @@ void load()
 </script>
 
 <template>
-  <div class="app-page">
-    <div class="app-page-header">
-      <router-link class="app-link-btn" :to="{ name: 'services' }">Back to services</router-link>
+  <main class="app-page service-directory">
+    <header class="app-page-header">
+      <router-link v-if="canOpenRoute('services')" class="app-action-secondary" aria-label="Back to services" :to="{name:'services'}">←</router-link>
       <h1 class="grow">Service templates</h1>
-      <router-link class="app-link-btn" :to="{ name: 'new-service-template' }">Create template</router-link>
-    </div>
-    <div class="app-page-section mx-auto max-w-5xl space-y-4">
-      <p class="text-sm text-slate-600">Edit a saved template for future services. Plans that already used it won’t change.</p>
-      <div v-if="error" class="app-panel app-panel-pad p-4 text-sm text-red-700" role="alert">
-        {{ error }}
-        <button type="button" class="app-link-btn ml-2" @click="load">Try again</button>
+      <router-link v-if="hasPermission('service_templates.create')" class="app-action-primary" :to="{name:'new-service-template'}">+ Create template</router-link>
+    </header>
+    <div class="app-page-section">
+      <div class="app-panel">
+        <div class="directory-tools">
+          <p class="grow text-sm text-slate-600">Changes apply to future plans. Existing services stay unchanged.</p>
+          <input type="search" class="app-field max-w-sm" v-model="query" aria-label="Search templates" placeholder="Search templates" />
+        </div>
+        <p v-if="error" class="p-4 text-sm text-red-700" role="alert">{{ error }} <button class="app-link-btn" @click="load">Reload list</button></p>
+        <LoadingIndicator v-if="pending" label="Loading templates…" />
+        <p v-else-if="!error && !templates.length" class="app-empty-state">No service templates yet.</p>
+        <p v-else-if="templates.length && !visible.length" class="app-empty-state">No matching templates. <button class="app-link-btn" @click="query=''">Clear search</button></p>
+        <ul v-else>
+          <li v-for="t in visible" :key="t.id">
+            <div class="template-row">
+              <div class="date-tile">
+                <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+              </div>
+              <div>
+                <router-link class="directory-name" :to="{name:'named-service-template',params:{templateId:t.id}}">{{ t.name }}</router-link>
+                <p class="directory-meta">{{ t.itemCount }} {{ t.itemCount===1?'item':'items' }}</p>
+              </div>
+              <div class="row-actions">
+                <button class="directory-toggle" :aria-expanded="expanded===t.id" @click="expanded=expanded===t.id?null:t.id">Preview</button>
+                <router-link class="app-action-secondary" :to="{name:'named-service-template',params:{templateId:t.id}}">{{ hasPermission('service_templates.edit')?'Edit':'Open' }}</router-link>
+                <button v-if="hasPermission('service_templates.delete')" class="rounded-md p-2 text-slate-500 hover:bg-red-50 hover:text-red-700" :aria-label="'Delete '+t.name" title="Delete template" :disabled="removing" @click="remove(t)">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg>
+                </button>
+              </div>
+            </div>
+            <ServicePreview v-if="expanded===t.id" :template-id="t.id" />
+          </li>
+        </ul>
       </div>
-      <LoadingIndicator v-if="pending" label="Loading templates…" />
-      <p v-else-if="!error && templates.length === 0" class="app-empty-state">No templates available.</p>
-      <ul v-if="!pending && templates.length" class="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
-        <li v-for="template in templates" :key="template.id" class="flex flex-wrap items-center justify-between gap-3 p-4">
-          <div>
-            <router-link class="font-semibold text-slate-800 underline-offset-4 hover:underline" :to="{ name: 'named-service-template', params: { templateId: template.id } }">{{ template.name }}</router-link>
-            <p class="text-sm text-slate-500">{{ template.itemCount }} {{ template.itemCount === 1 ? 'item' : 'items' }}</p>
-          </div>
-          <div class="flex gap-2">
-            <router-link class="app-link-btn" :to="{ name: 'named-service-template', params: { templateId: template.id } }">Edit</router-link>
-            <button type="button" class="app-danger-btn" :disabled="removing" @click="remove(template)">Delete</button>
-          </div>
-        </li>
-      </ul>
     </div>
-  </div>
+  </main>
 </template>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { accessIdentity, hasPermission } from '@/accessSession'
+import { accessIdentity, hasPermission, canOpenRoute } from '@/accessSession'
 import CoordinatorSetup from './CoordinatorSetup.vue'
 import LeadershipPanel from './LeadershipPanel.vue'
 import LeaderMigration from './LeaderMigration.vue'
@@ -308,6 +308,7 @@ const unassignGroup = async (groupId: number, name: string) => {
     <nav v-if="ministry" aria-label="Ministry sections" class="mx-main-lr mb-4 flex flex-wrap items-center gap-2 border-b border-slate-200">
       <button v-for="tab in sections" :key="tab" type="button" class="border-b-2 px-4 py-3 text-sm font-semibold" :aria-pressed="section === tab"
         :class="section === tab ? 'border-sky-700 text-sky-800' : 'border-transparent text-slate-600'" @click="section = tab">{{ tab }}</button>
+      <RouterLink v-if="ministry.ministryType === 'preaching' && canOpenRoute('sermons')" :to="{ name: 'sermons' }" class="border-b-2 border-transparent px-4 py-3 text-sm font-semibold text-slate-600 no-underline hover:text-sky-700">Sermons</RouterLink>
     </nav>
     <CoordinatorSetup class="mx-main-lr"
       @members="memberView = 'groups'"
