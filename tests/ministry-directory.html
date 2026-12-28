@@ -33,6 +33,10 @@ setTimeout(()=>{
   setTimeout(()=>{
     if(document.documentElement.scrollWidth>innerWidth || !document.body.innerText.includes('Lindiwe Dube') || document.body.innerText.includes('Choose who serves'))return
     if(!groupsPage && document.querySelector('.roster-window input[type=date]').getBoundingClientRect().width < 150)return
+    if(!groupsPage){
+      const windowBar=document.querySelector('.roster-window')
+      if(windowBar.scrollWidth>windowBar.clientWidth+1)return
+    }
     document.body.dataset.test='passed'
   },200)
 },700)
