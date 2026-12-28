@@ -393,6 +393,8 @@ export const eventsApi = {
         paramsSerializer: { indexes: null },
       })
       .then((r) => r.data),
+  pastServices: (days = 28) =>
+    axios.get<Occurrence[]>('/services/past', { params: { days } }).then(r => r.data),
   upcomingServices: (days = 28) =>
     axios.get<Occurrence[]>('/services/upcoming', { params: { days } }).then((r) => r.data),
   create: (draft: EventDraft) => axios.post<CreatedEventSeries>('/events', draftPayload(draft)).then((r) => r.data),

@@ -8,11 +8,12 @@ import { provideNavigationMenu } from '@/composables/useNavigationMenu'
 import MenuOrderView from './MenuOrderView.vue'
 import MainSidebar from './MainSidebar.vue'
 
+const sermonAccess = vi.hoisted(() => ({ allowed: false }))
 const { get, put, remove } = vi.hoisted(() => ({ get: vi.fn(), put: vi.fn(), remove: vi.fn() }))
 vi.mock('@/axios', () => ({ axios: { get, put, delete: remove } }))
 vi.mock('@/accessSession', () => ({
   accessIdentity: ref({ user: { id: 1 } }),
-  canOpenRoute: (name: string) => name !== 'users-and-access' && name !== 'sermons',
+  canOpenRoute: (name: string) => name !== 'users-and-access' && (name !== 'sermons' || sermonAccess.allowed),
 }))
 vi.mock('vue-router', () => ({ useRoute: () => ({ name: 'menu-order', path: '/settings/menu', params: {} }) }))
 vi.mock('@/composables/useSidebar', () => ({ useSidebar: () => ({ isOpen: ref(false), close: vi.fn() }) }))
@@ -26,6 +27,7 @@ const sections = [
 ]
 const pins = [{ id: 4, name: 'Scripture Team', groups: [{ id: 2 }], roster: true }]
 beforeEach(() => {
+  sermonAccess.allowed = false
   vi.resetAllMocks()
   get.mockImplementation(async (url: string) => ({ data: url === PATH ? { sections } : pins }))
   put.mockImplementation(async (_path, payload) => ({ data: payload }))
@@ -240,5 +242,22 @@ it('reorders ministry children and third-level features and saves their separate
   const saved = put.mock.calls[0]![1].sections
   expect(saved.find((s: any) => s.key === 'ministries').links).toEqual(['ministry-rosters', 'ministries', 'ministry-4', 'groups'])
   expect(saved.find((s: any) => s.key === 'ministry-4').links).toEqual(['ministry-4-roster', 'ministry-4-groups'])
+  view.unmount()
+})
+
+it.each([true,false])('keeps sermons reachable with a visible preaching ministry %s', async visible => {
+  sermonAccess.allowed = true
+  get.mockImplementation(async url => ({data: url === PATH ? { sections } : visible
+    ? [{id:12, name:'Pulpit team', ministryType:'preaching', overview:true, groups:[]}]
+    : []}))
+  let navigation!: ReturnType<typeof provideNavigationMenu>
+  const view = mount(defineComponent({setup() { navigation = provideNavigationMenu(); return () => null }}))
+  await flushPromises()
+  const menu = navigation.visibleMenu.value
+  const links = menu.find(item => item.key === 'ministries')!.subMenu!
+  const parent = links.find(link => link.ministryId === 12)
+  expect((visible ? parent!.subMenu! : links).some(link => link.to.name === 'sermons')).toBe(true)
+  expect(links.some(link => link.to.name === 'sermons')).toBe(!visible)
+  expect(menu.find(item => item.key === 'services')?.subMenu?.some(link => link.to.name === 'sermons')).toBe(false)
   view.unmount()
 })

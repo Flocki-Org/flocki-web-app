@@ -3,11 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import ServicesView from './ServicesView.vue'
 import CcliReportView from '../Worship/CcliReportView.vue'
 
-const { upcomingServices, songUsage } = vi.hoisted(() => ({
+const { upcomingServices, pastServices, songUsage } = vi.hoisted(() => ({
   upcomingServices: vi.fn(),
+  pastServices: vi.fn(),
   songUsage: vi.fn(),
 }))
-vi.mock('@/api/events', () => ({ eventsApi: { upcomingServices, songUsage } }))
+vi.mock('@/api/events', () => ({ eventsApi: { upcomingServices, pastServices, songUsage } }))
 
 function deferred<T>() {
   let resolve!: (result: T) => void
@@ -67,4 +68,16 @@ describe('request loading feedback', () => {
     expect(view.text()).toContain('Be Thou My Vision')
     view.unmount()
   })
+})
+
+it('loads past plans separately and returns to the selected upcoming range', async () => {
+  upcomingServices.mockResolvedValue([])
+  pastServices.mockResolvedValue([])
+  const view = mount(ServicesView, config)
+  await view.get('select').setValue('90')
+  await view.get('.period button:last-child').trigger('click')
+  expect(pastServices).toHaveBeenCalledWith(90)
+  await view.get('.period button:first-child').trigger('click')
+  expect(upcomingServices).toHaveBeenLastCalledWith(90)
+  view.unmount()
 })

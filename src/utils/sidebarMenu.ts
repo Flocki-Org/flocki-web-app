@@ -142,7 +142,6 @@ export const defaultMenu: MenuSection[] = [
     svgIcon: "M4,3H20V5H4V3M4,8H20V10H4V8M4,13H20V15H4V13M4,18H15V20H4V18Z",
     subMenu: [
       { name: "All Services", to: { name: 'services' }, openForPath: '/services' },
-      { name: "Sermons", to: { name: 'sermons' }, openForPath: '/sermons' },
       { name: "Service templates", to: { name: 'named-service-templates' }, openForPath: '/services/templates' },
     ],
   },
